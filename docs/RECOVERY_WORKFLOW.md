@@ -1,0 +1,5 @@
+# Recovery workflow
+Phase 1 operations: lost report (open), found item (available), minimal audit event.
+Phase 2 contracts: match suggested or no match; student submits private claim; authorized staff reviews. Approve reserves item and records decision in a transaction, reject leaves item available; later issue random single-use expiring token (store digest only); staff confirms collection and atomically consumes token, records recovery, sets item returned and report resolved. Concurrent claims and replay must fail safely or return existing receipt. Release is never AI-controlled.
+Statuses: report open -> claim_pending -> resolved (or closed); inventory available -> reserved -> returned; claim submitted -> approved/rejected/withdrawn; approved -> returned. If approval must be revoked, design audited atomic transition and invalidate token before making inventory available. Do not auto-release on a high score. Failed ownership evidence results in rejection or review, not a guilt verdict.
+No match keeps report open. Provider failure may use clearly labeled rules-only fallback. No claim approval or QR endpoints are implemented in the foundation.

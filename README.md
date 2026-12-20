@@ -56,4 +56,21 @@ AI suggests. Evidence verifies. Authorized staff decides. The backend enforces. 
 - Dec 27: Submit before 10 AM MST.
 
 ## Status and disclosure
-Repository initialization only. Application features, deployment, integration, tests, AI metrics and institutional adoption are not yet implemented or verified. Pre-event research and design must be disclosed accurately; preserve event-period commit history. Production data requires institutional approval and privacy/security review.
+Repository initialized during the event. See Phase 1 development foundation below for the current status; deployment, live database integration, AI metrics and institutional adoption are not yet verified. Pre-event research and design must be disclosed accurately; preserve event-period commit history. Production data requires institutional approval and privacy/security review.
+
+## Phase 1 development foundation
+The feature branch now contains a Next.js scaffold, shared typed contracts, SQL migration, development sign-in, identity API, student report and staff custody-intake APIs. Full AI ranking, UI/PWA, claims and secure handover are reserved for the next phase. No actual recovery/AI metrics are claimed.
+
+```sh
+npm ci
+# Copy .env.example to .env.local; configure dedicated test project locally.
+npm run dev
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+See [Supabase setup](docs/SUPABASE_SETUP.md), [API contracts](docs/API_CONTRACTS.md), [team handoff](docs/TEAM_HANDOFF.md), [architecture](docs/ARCHITECTURE.md), [database schema](docs/DATABASE_SCHEMA.md), [security model](docs/SECURITY_MODEL.md), [recovery workflow](docs/RECOVERY_WORKFLOW.md), and [QA checklist](docs/QA_CHECKLIST.md).
+
+Local embedded PostgreSQL tests validate migration/role behavior with a synthetic auth adapter. They do not replace actual Supabase login, hosted storage and independent device tests. Keep all demo data synthetic and all credential files untracked.

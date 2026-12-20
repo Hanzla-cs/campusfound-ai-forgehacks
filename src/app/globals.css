@@ -1,0 +1,4 @@
+@import "tailwindcss";
+:root { --cf-primary:#6236e8; --cf-ink:#19182e; --cf-surface:#f6f5fc; --cf-success:#16794c; --cf-warning:#a15c00; --cf-danger:#b42318; }
+body { color:var(--cf-ink); background:var(--cf-surface); font-family:Arial, sans-serif; }
+:focus-visible { outline:3px solid var(--cf-primary); outline-offset:3px; }

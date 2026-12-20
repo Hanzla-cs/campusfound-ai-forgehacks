@@ -1,0 +1,10 @@
+# Database
+Migration: supabase/migrations/202612200001_foundation.sql. 13 logical tables:
+- institutions; memberships (auth.users + institutional role; no user role self-assignment); campus_locations
+- lost_reports; found_items; found_evidence (restricted)
+- item_images; match_candidates (not directly readable by clients)
+- claims; claim_evidence; verification_events
+- handover_authorizations (hashed token, expiry, revocation/consumption; no client access); case_events (minimal trace)
+Institution-aware composite foreign keys enforce the association of report, owner, location, candidate, claim and found inventory. Partial unique indexes prevent multiple active claims on one pair, multiple approved/returned claims for an item and multiple consumed handovers. These are guards, not a complete transactional recovery engine.
+All 13 tables have RLS. Grant scoped reads; revoke direct authenticated/anon writes. Only two security-definer RPCs, with fixed search path and explicit auth.uid + active role checks, are exposed for intake. The bucket is private; no client upload/read policy yet.
+No retention duration has been chosen for real data. Before pilot: agree privacy policy, purpose-limited student identifiers, staff access logging, retention/deletion schedule, incident review and appeal with the institution. Never capture government IDs, credentials or actual student records in the demo. Do not assume suspicious behavior proves fraud.
