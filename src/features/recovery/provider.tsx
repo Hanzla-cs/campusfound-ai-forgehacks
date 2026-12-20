@@ -1,0 +1,51 @@
+"use client";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { liveClient, RecoveryError, type RecoveryClient } from "./client";
+import { demoClient } from "./demo";
+
+const Ctx = createContext<RecoveryClient | null>(null);
+
+export function RecoveryProvider({ demo, institutionId, children }: { demo: boolean; institutionId: string; children: ReactNode }) {
+  const client = useMemo(() => (demo ? demoClient() : liveClient(institutionId)), [demo, institutionId]);
+  return <Ctx.Provider value={client}>{children}</Ctx.Provider>;
+}
+
+export function useRecovery(): RecoveryClient {
+  const client = useContext(Ctx);
+  if (!client) throw new Error("useRecovery needs a RecoveryProvider");
+  return client;
+}
+
+export interface Loaded<T> { data?: T; error?: RecoveryError; loading: boolean; reload: () => void }
+
+const asError = (e: unknown) => e instanceof RecoveryError ? e : new RecoveryError("INTERNAL", "Something went wrong. Try again.");
+
+/** Loads data, and loads it again whenever the client says it may have changed. Pass a stable `load`. */
+export function useLoad<T>(load: (client: RecoveryClient) => Promise<T>): Loaded<T> {
+  const client = useRecovery();
+  const [tick, setTick] = useState(0);
+  const [state, setState] = useState<{ load?: unknown; data?: T; error?: RecoveryError }>({});
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+  useEffect(() => client.subscribe(reload), [client, reload]);
+  useEffect(() => {
+    let current = true;
+    load(client).then(
+      (data) => { if (current) setState({ load, data }); },
+      (e: unknown) => { if (current) setState({ load, error: asError(e) }); },
+    );
+    return () => { current = false; };
+  }, [client, load, tick]);
+  const fresh = state.load === load;
+  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, loading: !fresh, reload };
+}
+
+/** Runs one action at a time and keeps its error, so a double click can't submit twice. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<RecoveryError | null>(null);
+  const run = useCallback(async (action: () => Promise<void>) => {
+    setBusy(true); setError(null);
+    try { await action(); } catch (e) { setError(asError(e)); } finally { setBusy(false); }
+  }, []);
+  return { busy, error, run };
+}
