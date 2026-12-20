@@ -1,8 +1,8 @@
 # Dedicated development database setup
 Do not use an unrelated project. Create/reuse CampusFound-specific free Supabase development project from your authenticated account. Use a unique DB password in your password manager, never commit/share it.
-1. Run the versioned migration using dedicated project's SQL editor or authorized Supabase CLI. Review before applying; no destructive commands. Verify private bucket and all RLS policies. Stop on error.
+1. Run every file in `supabase/migrations/` in filename order (the second adds rules matching). Run the versioned migration using dedicated project's SQL editor or authorized Supabase CLI. Review before applying; no destructive commands. Verify private bucket and all RLS policies. Stop on error.
 2. In Authentication > Users, provision synthetic test accounts (students at A, staff in A and B). Keep credentials private and test accounts in the development environment only. Do not give staff access through self-registration.
-3. Run the seed SQL below after replacing UUID placeholders with the actual synthetic auth user IDs. Never run on an unrelated or production DB. Repeat only after checking existing rows:
+3. Prefer `supabase/seed/demo_seed.sql` (idempotent, also adds campus locations). Or run the seed SQL below after replacing UUID placeholders with the actual synthetic auth user IDs. Never run on an unrelated or production DB. Repeat only after checking existing rows:
 ```sql
 insert into public.institutions(id,name) values
  ('11111111-1111-4111-8111-111111111111','Demo Campus A'),

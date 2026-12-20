@@ -16,6 +16,7 @@ test("embedded database foundation",async t=>{
  grant execute on function auth.uid() to authenticated,anon;
  create table storage.buckets(id text primary key,name text not null,public boolean not null,file_size_limit bigint,allowed_mime_types text[]);`);
  await db.exec(await readFile("supabase/migrations/202612200001_foundation.sql","utf8"));
+ await db.exec(await readFile("supabase/migrations/202612200002_rules_matching.sql","utf8"));
  await db.exec(`insert into auth.users values ('${S}'),('${S2}'),('${F}'),('${F2}'); insert into public.institutions(id,name) values ('${A}','Demo A'),('${B}','Demo B');
  insert into public.memberships(institution_id,user_id,role) values ('${A}','${S}','student'),('${A}','${S2}','student'),('${A}','${F}','staff'),('${B}','${F2}','staff');`);
  const as=async(id:string,role="authenticated")=>{await db.exec("reset role;");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec("set role "+role)};
@@ -31,6 +32,40 @@ test("embedded database foundation",async t=>{
  await t.test("student cannot register staff inventory",async()=>{await as(S);await assert.rejects(found(A),/forbidden/);});
  await t.test("student cannot report for a different institution",async()=>{await as(S);await assert.rejects(report(B),/forbidden/);});
  await t.test("staff registers item and evidence in one operation",async()=>{await as(F);itemId=(await found(A)).rows[0].id;assert.equal((await db.query("select id from public.found_items")).rows.length,1);assert.equal((await db.query("select identifying_detail from public.found_evidence")).rows.length,1);});
+
+ await t.test("owner runs rules matching and gets a labeled, reasoned candidate",async()=>{
+  await as(S);
+  const n=await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,reportId]);
+  assert.equal(n.rows[0].n,1);
+  const c=await db.query<{rank:number;method:string;reasons:string[];score:string}>("select * from public.cf_report_candidates($1,$2)",[A,reportId]);
+  assert.equal(c.rows.length,1);assert.equal(c.rows[0].rank,1);assert.equal(c.rows[0].method,"rules_only");
+  assert.ok(c.rows[0].reasons.includes("Same category"));assert.ok(Number(c.rows[0].score)>=0.45&&Number(c.rows[0].score)<=1);
+ });
+ await t.test("candidate projection never exposes private evidence",async()=>{
+  await as(S);const c=await db.query("select * from public.cf_report_candidates($1,$2)",[A,reportId]);
+  assert.ok(!JSON.stringify(c.rows).includes("unique synthetic scratch"));
+ });
+ await t.test("matching is idempotent and replaces stale candidates",async()=>{
+  await as(S);await db.query("select public.cf_run_rules_match($1,$2)",[A,reportId]);
+  await db.exec("reset role");assert.equal((await db.query("select id from public.match_candidates")).rows.length,1);
+ });
+ await t.test("other student cannot run or read matches for a report",async()=>{
+  await as(S2);await assert.rejects(db.query("select public.cf_run_rules_match($1,$2)",[A,reportId]),/forbidden/);
+  await assert.rejects(db.query("select * from public.cf_report_candidates($1,$2)",[A,reportId]),/forbidden/);
+ });
+ await t.test("other institution staff cannot read candidates; own staff can",async()=>{
+  await as(F2);await assert.rejects(db.query("select * from public.cf_report_candidates($1,$2)",[A,reportId]),/forbidden/);
+  assert.equal((await db.query("select * from public.cf_report_candidates($1,$2)",[B,reportId])).rows.length,0);
+  await as(F);assert.equal((await db.query("select * from public.cf_report_candidates($1,$2)",[A,reportId])).rows.length,1);
+ });
+ await t.test("staff cannot run student matching and clients cannot forge candidates",async()=>{
+  await as(F);await assert.rejects(db.query("select public.cf_run_rules_match($1,$2)",[A,reportId]),/forbidden/);
+  await as(S);await assert.rejects(db.query("insert into public.match_candidates(institution_id,report_id,found_item_id,rank,score,method,version,reasons) values($1,$2,$3,1,1,'rules_only','x','[]')",[A,reportId,itemId]),/permission denied/);
+ });
+ await t.test("different category yields explicit no match",async()=>{
+  await as(S);const k=await db.query<{id:string}>("select public.cf_create_lost_report($1,'keys','Blue keyring with two keys',null,null,now()) as id",[A]);
+  assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,k.rows[0].id])).rows[0].n,0);
+ });
  await t.test("student cannot read found inventory or restricted evidence",async()=>{await as(S);assert.equal((await db.query("select * from public.found_items")).rows.length,0);assert.equal((await db.query("select * from public.found_evidence")).rows.length,0);});
  await t.test("other institution staff cannot read inventory or evidence",async()=>{await as(F2);assert.equal((await db.query("select * from public.found_items")).rows.length,0);assert.equal((await db.query("select * from public.found_evidence")).rows.length,0);await assert.rejects(found(A),/forbidden/);});
  await t.test("direct role escalation and status mutation blocked",async()=>{await as(S);await assert.rejects(db.query("update public.memberships set role='staff'"),/permission denied/);await assert.rejects(db.query("update public.lost_reports set status='resolved'"),/permission denied/);await as(F);await assert.rejects(db.query("update public.found_items set status='returned'"),/permission denied/);});
