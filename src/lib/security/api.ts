@@ -39,6 +39,7 @@ export async function jsonBody(req:Request){
 }
 export function dbError(error:{code?:string}):never{
  if(error.code==="42501") throw new ApiError(403,"FORBIDDEN","Access denied");
+ if(error.code==="CF429") throw new ApiError(429,"RATE_LIMITED","Too many reports. Try again later");
  if(error.code==="23505") throw new ApiError(409,"CONFLICT","Record conflicts with existing state");
  if(["23503","23514","23502","22023","22P02"].includes(error.code??"")) throw new ApiError(400,"INVALID_INPUT","Record violates validation constraints");
  throw new ApiError(500,"INTERNAL","Database operation failed");

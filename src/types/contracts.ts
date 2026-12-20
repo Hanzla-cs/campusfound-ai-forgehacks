@@ -28,7 +28,7 @@ export type LostReportInput = z.infer<typeof LostReportInput>;
 export type FoundItemInput = z.infer<typeof FoundItemInput>;
 export type MatchInput = z.infer<typeof MatchInput>;
 export type Candidate = z.infer<typeof Candidate>;
-export type ErrorCode = "UNAUTHENTICATED"|"FORBIDDEN"|"INVALID_INPUT"|"NOT_FOUND"|"CONFLICT"|"NOT_CONFIGURED"|"NOT_IMPLEMENTED"|"INTERNAL";
+export type ErrorCode = "UNAUTHENTICATED"|"FORBIDDEN"|"INVALID_INPUT"|"NOT_FOUND"|"CONFLICT"|"NOT_CONFIGURED"|"NOT_IMPLEMENTED"|"RATE_LIMITED"|"INTERNAL";
 export type ApiResult<T> = {data:T;error:null}|{data:null;error:{code:ErrorCode;message:string}};
 export interface Membership { institution_id:string; role:Role; institutions:{name:string}|null }
 export interface CurrentUser { id:string; memberships:Membership[] }

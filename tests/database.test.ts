@@ -66,12 +66,39 @@ test("embedded database foundation",async t=>{
   await as(S);const k=await db.query<{id:string}>("select public.cf_create_lost_report($1,'keys','Blue keyring with two keys',null,null,now()) as id",[A]);
   assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,k.rows[0].id])).rows[0].n,0);
  });
+
+ await t.test("category + color with no description overlap reveals nothing (anti-fishing)",async()=>{
+  await as(F);await db.query("select public.cf_register_found_item($1,'wallets','Chase debit card ending 4421','black',null,now(),'synthetic hidden mark',null)",[A]);
+  await as(S);const g=await db.query<{id:string}>("select public.cf_create_lost_report($1,'wallets','zzqx qqzv blorp','black',null,now()) as id",[A]);
+  assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,g.rows[0].id])).rows[0].n,0);
+ });
+ await t.test("typing the color into the description does not bypass the overlap gate",async()=>{
+  await as(S);const g=await db.query<{id:string}>("select public.cf_create_lost_report($1,'wallets','black zzqx qqzv','black',null,now()) as id",[A]);
+  assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,g.rows[0].id])).rows[0].n,0);
+ });
+ await t.test("a genuine description still matches",async()=>{
+  await as(S);const g=await db.query<{id:string}>("select public.cf_create_lost_report($1,'wallets','lost my chase debit card in a wallet','black',null,now()) as id",[A]);
+  assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,g.rows[0].id])).rows[0].n,1);
+ });
+ await t.test("loss dates older than 60 days are rejected",async()=>{
+  await as(S);await assert.rejects(db.query("select public.cf_create_lost_report($1,'wallets','Black leather wallet',null,null,'2000-01-01T00:00:00Z')",[A]),/invalid occurrence/);
+ });
+ await t.test("staff can read own institution lost reports, not others",async()=>{
+  await as(F);assert.ok((await db.query("select id from public.lost_reports")).rows.length>=1);
+  await as(F2);assert.equal((await db.query("select id from public.lost_reports")).rows.length,0);
+ });
  await t.test("student cannot read found inventory or restricted evidence",async()=>{await as(S);assert.equal((await db.query("select * from public.found_items")).rows.length,0);assert.equal((await db.query("select * from public.found_evidence")).rows.length,0);});
  await t.test("other institution staff cannot read inventory or evidence",async()=>{await as(F2);assert.equal((await db.query("select * from public.found_items")).rows.length,0);assert.equal((await db.query("select * from public.found_evidence")).rows.length,0);await assert.rejects(found(A),/forbidden/);});
  await t.test("direct role escalation and status mutation blocked",async()=>{await as(S);await assert.rejects(db.query("update public.memberships set role='staff'"),/permission denied/);await assert.rejects(db.query("update public.lost_reports set status='resolved'"),/permission denied/);await as(F);await assert.rejects(db.query("update public.found_items set status='returned'"),/permission denied/);});
  await t.test("private digest and candidate tables unavailable to clients",async()=>{await as(S);await assert.rejects(db.query("select * from public.handover_authorizations"),/permission denied/);await assert.rejects(db.query("select * from public.match_candidates"),/permission denied/);});
  await t.test("anonymous RPC and table reads denied",async()=>{await as("","anon");await assert.rejects(report(A),/permission denied/);await assert.rejects(db.query("select * from public.lost_reports"),/permission denied/);});
- await t.test("invalid evidence rolls back found item and leaves one audit entry",async()=>{await as(F);await assert.rejects(found(A,"x"),/check constraint/);assert.equal((await db.query("select id from public.found_items")).rows.length,1);const r=await db.query<{entity_id:string}>("select entity_id from public.case_events where event_kind='found_registered'");assert.deepEqual(r.rows,[{entity_id:itemId}]);});
+ await t.test("invalid evidence rolls back found item and leaves one audit entry",async()=>{await as(F);const items=async()=>(await db.query("select id from public.found_items")).rows.length;const audits=async()=>(await db.query("select id from public.case_events where event_kind='found_registered'")).rows.length;
+ const [i0,a0]=[await items(),await audits()];await assert.rejects(found(A,"x"),/check constraint/);assert.equal(await items(),i0);assert.equal(await audits(),a0);assert.equal(a0,i0);});
+ await t.test("a student is capped at 10 new reports per 24 hours",async()=>{
+  await as(S);let err:unknown=null;for(let i=0;i<12&&!err;i++){try{await report(A);}catch(e){err=e;}}
+  assert.match(String(err),/report limit reached/);
+  await db.exec("reset role");assert.equal((await db.query<{n:number}>("select count(*)::int as n from public.lost_reports where owner_id=$1",[S])).rows[0].n,10);
+ });
  await t.test("inactive membership revokes future operations",async()=>{await db.exec("reset role");await db.query("update public.memberships set active=false where user_id=$1",[S]);await as(S);assert.equal((await db.query("select * from public.lost_reports")).rows.length,0);await assert.rejects(report(A),/forbidden/);});
  }finally{await db.close();}
 });
