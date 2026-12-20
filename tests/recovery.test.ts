@@ -67,12 +67,14 @@ test("staff suggestions leave out the student's identity and reports that alread
   const claimed = new Set((await c.claims()).map((x) => x.reportId));
   for (const s of list) assert.equal(claimed.has(s.report.id), false);
 });
-test("analytics are counted from the records", async () => {
-  const before = await c.analytics();
-  const items = await c.inventory();
-  assert.equal(before.handedIn, items.length);
-  assert.equal(before.returned, items.filter((i) => i.status === "returned").length);
-  const claim = (await c.claims()).find((x) => x.status === "submitted")!;
-  await c.decide(claim.id, "reject", "Details differ");
-  assert.equal((await c.analytics()).rejected, before.rejected! + 1);
+test("return times come from real handovers", async () => {
+  const before = (await c.analytics()).returns!;
+  assert.equal(before.length, (await c.inventory()).filter((i) => i.status === "returned").length);
+  for (const r of before) assert.ok(Date.parse(r.returnedAt) > Date.parse(r.loggedAt));
+  const id = (await c.cases())[0].report.id;
+  const claim = (await c.claims()).find((x) => x.reportId === id)!;
+  await c.decide(claim.id, "approve", "Details match");
+  await c.issuePickup(claim.id);
+  await c.handover((await c.caseById(id)).pickup!.code);
+  assert.equal((await c.analytics()).returns!.length, before.length + 1);
 });

@@ -34,11 +34,10 @@ export interface ClaimDetail extends ClaimListItem {
 }
 /** An open report and the found items that may belong to it, for staff. Suggestions only. */
 export interface Suggestion { report: ReportSummary; locationName: string | null; candidates: Candidate[] }
-export interface Analytics {
-  handedIn: number; returned: number;
-  /** Null when the campus system can't provide it yet. */
-  averageHours: number | null; rejected: number | null;
-}
+/** When an item was logged at the desk and when its owner collected it. */
+export interface ReturnTime { loggedAt: string; returnedAt: string }
+/** Null when the campus system can't provide return times yet. */
+export interface Analytics { returns: ReturnTime[] | null }
 export interface HistoryEvent { id: string; at: string; text: string; itemId: string; itemName?: string }
 
 export class RecoveryError extends Error {
@@ -123,10 +122,7 @@ export function liveClient(institutionId: string): RecoveryClient {
     issuePickup: planned,
     handover: planned,
     suggestions: planned,
-    analytics: async () => {
-      const items = await call<InventorySummary[]>(`/api/inventory${q}`);
-      return { handedIn: items.length, returned: items.filter((i) => i.status === "returned").length, averageHours: null, rejected: null };
-    },
+    analytics: async () => ({ returns: null }),
     history: planned,
     subscribe: (onChange) => {
       window.addEventListener("focus", onChange);

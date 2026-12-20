@@ -57,6 +57,20 @@ export function StaffShell({ children }: { children: ReactNode }) {
 }
 
 /* ---------- Dashboard ---------- */
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const v = [...values].sort((a, b) => a - b), m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
+const hoursBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 3_600_000;
+function span(hours: number | null) {
+  if (hours === null) return "–";
+  return hours < 48 ? `${Math.max(1, Math.round(hours))} h` : `${Math.round(hours / 24)} days`;
+}
+/** A row of key facts at the top of a page. */
+function Facts({ items }: { items: [string | number | undefined, string][] }) {
+  return <dl className="facts">{items.map(([n, label]) => <div key={label} className="card"><dd className="code">{n ?? "–"}</dd><dt>{label}</dt></div>)}</dl>;
+}
 function Bars({ rows }: { rows: { name: string; n: number }[] }) {
   return <ul className="bars">{rows.map((r) => <li key={r.name}><span>{r.name}</span><i style={{ width: `${(r.n / rows[0].n) * 100}%` }} /><span>{r.n}</span></li>)}</ul>;
 }
@@ -92,7 +106,7 @@ export function Dashboard() {
     [claims.data ? String(open.length) : "–", "Claims to review", "/staff/claims"],
     [claims.data ? String(ready.length) : "–", "Ready for pickup", "/staff/handover"],
     [String(count((i) => new Date(i.created_at).toDateString() === today) ?? "–"), "Handed in today", "/staff/items"],
-    [stats.data?.averageHours != null ? (stats.data.averageHours < 48 ? `${Math.round(stats.data.averageHours)} h` : `${Math.round(stats.data.averageHours / 24)} d`) : "–", "Average time to return", "/staff/analytics"],
+    [stats.data ? span(stats.data.returns && median(stats.data.returns.map((r) => hoursBetween(r.loggedAt, r.returnedAt)))) : "–", "Median time to pickup", "/staff/analytics"],
   ];
   const twice = [...new Map(open.filter((c) => c.competing > 0).map((c) => [c.item.id, c])).values()];
   const attention = [
@@ -108,7 +122,7 @@ export function Dashboard() {
         <div className="row" style={{ flexWrap: "wrap" }}><Link className="btn plain" href="/staff/handover">Hand over an item</Link><Link className="btn" href="/staff/items/new">Add a found item</Link></div>
       </div>
       {(items.error || claims.error) && <ErrorNote message={claims.error?.code === "NOT_IMPLEMENTED" ? "Claims and matching aren’t connected to the campus system yet." : (items.error ?? claims.error)!.message} />}
-      <div className="tiles">{tiles.map(([n, label, href]) => <Link key={label} href={href} className="card tile"><span className="code">{n}</span>{label}</Link>)}</div>
+      <div className="tiles">{tiles.map(([n, label, href]) => <Link key={label} href={href} className="card tile"><span className="code">{n}</span>{label}<span className="view">View details<Icon name="next" size={16} /></span></Link>)}</div>
       <section className="card">
         <h2>Where items are now</h2>
         <ol className="stops">{stops.map(([label, n, dot]) => <li key={label} style={{ "--dot": dot } as CSSProperties}><span className="code">{n ?? "–"}</span>{label}</li>)}</ol>
@@ -152,6 +166,7 @@ export function Items() {
   return (
     <>
       <div className="between" style={{ flexWrap: "wrap" }}><h1>Found items</h1><Link className="btn" href="/staff/items/new">Add a found item</Link></div>
+      {data && <Facts items={[[data.filter((i) => new Date(i.created_at).toDateString() === new Date().toDateString()).length, "Handed in today"], [data.filter((i) => i.status === "available").length, "At the desk"], [data.filter((i) => i.status === "reserved").length, "Reserved for pickup"], [data.filter((i) => i.status === "returned").length, "Returned"]]} />}
       <label className="field" style={{ maxWidth: 420 }}>Search<input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
       {error && <ErrorNote message={error.message} retry={reload} />}
       {!data && !error && <Loading />}
@@ -255,10 +270,13 @@ function QueueRow({ c }: { c: ClaimListItem }) {
 export function ClaimsLayout({ children }: { children: ReactNode }) {
   const { data, error, reload } = useLoad(allClaims);
   const open = data?.filter((c) => c.status === "submitted") ?? [], ready = data?.filter((c) => c.status === "approved") ?? [];
+  const oldest = open.reduce<string | null>((o, c) => !o || c.submittedAt < o ? c.submittedAt : o, null);
   return (
+    <>
+    <h1>{data ? `${open.length} ${open.length === 1 ? "claim" : "claims"} to review` : "Claims"}</h1>
+    {data && <Facts items={[[open.length, "Waiting for a decision"], [oldest ? waited(oldest).replace("Waiting ", "") : "–", "Longest wait"], [new Set(open.filter((c) => c.competing).map((c) => c.item.id)).size, "Items claimed by two or more"], [ready.length, "Ready for pickup"]]} />}
     <div className="review">
       <section className="queue" aria-label="Claims">
-        <h1>{data ? `${open.length} ${open.length === 1 ? "claim" : "claims"} to review` : "Claims"}</h1>
         {error && <ErrorNote message={error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
         {!data && !error && <Loading />}
         {open.map((c) => <QueueRow key={c.id} c={c} />)}
@@ -267,6 +285,7 @@ export function ClaimsLayout({ children }: { children: ReactNode }) {
       </section>
       <div className="stack" style={{ gap: 20 }}>{children}</div>
     </div>
+    </>
   );
 }
 export function ClaimReview({ id }: { id: string }) {
@@ -344,6 +363,7 @@ export function Handover() {
   return (
     <>
       <h1>Hand over an item</h1>
+      <Facts items={[[ready?.length, "Ready for pickup"], ["1×", "Each pass works once"], ["4 h", "Until a pass expires"]]} />
       <form className="card stack form" onSubmit={submit} key={done?.id ?? "open"}>
         <label className="field">Pickup code<small>Under the QR code on the student’s pass</small><input className="input" name="code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
         <label className="check"><input type="checkbox" required />I checked their student ID.</label>
@@ -372,35 +392,44 @@ export function History() {
 }
 
 /* ---------- Analytics ---------- */
-function duration(hours: number) {
-  return hours < 48 ? `${Math.max(1, Math.round(hours))} h` : `${Math.round(hours / 24)} days`;
-}
-function tally(names: string[]) {
-  const n = new Map<string, number>();
-  names.forEach((x) => n.set(x, (n.get(x) ?? 0) + 1));
-  return [...n].map(([name, count]) => ({ name, n: count })).sort((a, b) => b.n - a.n);
-}
+const RANGES = [["7", "Last 7 days", 7], ["30", "Last 30 days", 30], ["all", "All time", null]] as const;
 export function AnalyticsPage() {
+  const { demo } = useRecovery();
   const { data, error, reload } = useLoad(allAnalytics);
   const { data: items } = useLoad(allItems), { data: locations } = useLoad(allLocations);
-  const numbers: [string, string][] = data ? [
-    [String(data.handedIn), "Items handed in"],
-    [String(data.returned), "Returned to their owner"],
-    [data.averageHours === null ? "–" : duration(data.averageHours), "Average time until returned"],
-    [data.rejected === null ? "–" : String(data.rejected), "Claims rejected"],
-  ] : [];
-  const places = tally((items ?? []).flatMap((i) => locations?.find((l) => l.id === i.location_id)?.name ?? []));
-  const types = tally((items ?? []).map((i) => CATEGORY_LABEL[i.category]));
+  const [range, setRange] = useState<(typeof RANGES)[number][0]>("30");
+  const [now] = useState(() => Date.now());
+  const days = RANGES.find((r) => r[0] === range)![2];
+  const from = days === null ? null : now - days * 86_400_000;
+  const inRange = (iso: string) => from === null || Date.parse(iso) >= from;
+  const logged = items?.filter((i) => inRange(i.created_at));
+  const back = data?.returns?.filter((r) => inRange(r.loggedAt));
+  const typical = back ? median(back.map((r) => hoursBetween(r.loggedAt, r.returnedAt))) : null;
+  const places = (locations ?? []).map((l) => ({ name: l.name, n: logged?.filter((i) => i.location_id === l.id).length ?? 0 })).filter((x) => x.n).sort((x, y) => y.n - x.n);
+  const since = from === null ? "since the desk started" : `since ${new Date(from).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   return (
     <>
-      <div><h1>Analytics</h1><p className="mute" style={{ marginTop: 6 }}>Counted from the items and claims at this desk.</p></div>
-      {error && <ErrorNote message={error.message} retry={reload} />}
-      {!data && !error && <Loading />}
-      {data && <dl className="numbers card">{numbers.map(([n, label]) => <div key={label}><dd className="code">{n}</dd><dt>{label}</dt></div>)}</dl>}
-      <div className="two">
-        {places.length > 0 && <section className="card" style={{ alignSelf: "start" }}><h2>Places on campus</h2><p className="mute small">Where items were found</p><Bars rows={places} /></section>}
-        {types.length > 0 && <section className="card" style={{ alignSelf: "start" }}><h2>Types of items</h2><p className="mute small">What gets handed in</p><Bars rows={types} /></section>}
+      <div className="between" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
+        <div><h1>Analytics</h1><p className="mute" style={{ marginTop: 6 }}>Are items getting back to students, and how long does it take?</p></div>
+        <div className="segments" role="group" aria-label="Date range">
+          {RANGES.map(([key, label]) => <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)}>{label}</button>)}
+        </div>
       </div>
+      {demo && <div className="note"><Icon name="alert" /><p>Demo data: these numbers aren’t real until they come from the campus system.</p></div>}
+      {error && <ErrorNote message={error.message} retry={reload} />}
+      {(!items || !data) && !error && <Loading />}
+      {logged && data && (
+        <>
+          <Facts items={[[logged.length, "Items logged"], [back ? back.length : "–", "Returned to their owner"], [back ? span(typical) : "–", "Median time from intake to pickup"]]} />
+          <p>{back
+            ? <><strong>{back.length} of {logged.length}</strong> items logged {since} are back with their owner{typical !== null && <>, usually after about <strong>{span(typical)}</strong></>}.</>
+            : "Return times appear here once handovers are recorded by the campus system."}</p>
+          <section className="card" style={{ maxWidth: 760 }}>
+            <h2>Where most items are handed in</h2><p className="mute small">Items logged {since}</p>
+            {places.length ? <Bars rows={places} /> : <p className="mute" style={{ marginTop: 12 }}>No places recorded in this period.</p>}
+          </section>
+        </>
+      )}
     </>
   );
 }

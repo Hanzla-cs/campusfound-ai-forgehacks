@@ -262,14 +262,11 @@ export function demoClient(): RecoveryClient {
     },
     analytics: async () => {
       const s = read();
-      const hours = s.passes.filter((p) => p.usedAt).map((p) => {
-        const item = s.items.find((i) => i.id === s.claims.find((c) => c.id === p.claimId)!.itemId)!;
-        return (Date.parse(p.usedAt!) - Date.parse(item.created_at)) / 3_600_000;
-      });
       return {
-        handedIn: s.items.length, returned: s.items.filter((i) => i.status === "returned").length,
-        averageHours: hours.length ? hours.reduce((a, b) => a + b, 0) / hours.length : null,
-        rejected: s.claims.filter((c) => c.status === "rejected").length,
+        returns: s.passes.filter((p) => p.usedAt).map((p) => ({
+          loggedAt: s.items.find((i) => i.id === s.claims.find((c) => c.id === p.claimId)!.itemId)!.created_at,
+          returnedAt: p.usedAt!,
+        })),
       };
     },
     history: async () => {
