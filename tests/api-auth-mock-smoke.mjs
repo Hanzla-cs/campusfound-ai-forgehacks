@@ -15,6 +15,10 @@ const tokens=new Map(Object.keys(users).map(id=>[jwt(id),id]));
 const cookie=id=>"sb-127-auth-token=base64-"+b64({access_token:jwt(id),refresh_token:"mock-refresh",expires_at:now+3600,expires_in:3600,token_type:"bearer",user:users[id]});
 const report={id:R,institution_id:A,category:"electronics",description:"Silver headphones",color:"silver",location_id:L,occurred_at:occurredAt,status:"open",created_at:occurredAt};
 const item={...report,id:I,status:"available"};
+const claim={id:C,institution_id:A,report_id:R,candidate_id:C,status:"submitted",risk:"high",created_at:occurredAt,updated_at:occurredAt};
+const token="7".repeat(64);
+const receipt={claim_id:C,report_id:R,item_id:I,returned_at:occurredAt};
+const claimInput={institutionId:A,reportId:R,candidateId:C,privateEvidence:{details:"Hidden zipper tab",context:"Campus reading room",provenance:"Verified purchase receipt"}};
 const candidate={id:C,rank:1,score:"0.83",description:"Silver headphones",category:"electronics",color:"silver",location_label:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v1",privateEvidence:"mock-only-hidden"};
 const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";
 const input={institutionId:A,category:"electronics",description:"Silver headphones",color:"silver",locationId:L,occurredAt};
@@ -35,6 +39,11 @@ const mock=createServer(async(req,res)=>{
    return reply(res,200,[{institution_id:A,role,institutions:{name:"Synthetic campus"}}]);
   }
   if(p==="/rest/v1/campus_locations"){assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),"id,name");return reply(res,200,[{id:L,name:"Library"}]);}
+  if(p==="/rest/v1/claims"){
+   assert.equal(q.get("institution_id"),"eq."+A);
+   assert.ok(!q.get("select").includes("found_item_id"));
+   return reply(res,200,[claim]);
+  }
   if(p==="/rest/v1/lost_reports"||p==="/rest/v1/found_items"){
    if(mode==="read_failure")return error(res,500,"XX000");
    assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),safeFields);
@@ -59,6 +68,36 @@ const mock=createServer(async(req,res)=>{
    if(args.p_report_id!==R)return error(res,403,"42501");
    if(p.endsWith("cf_run_rules_match")){assert.equal(role,"student");runs++;if(mode==="conflict")return error(res,409,"23505");return reply(res,200,mode==="no_match"?0:1);}
    return reply(res,200,mode==="no_match"?[]:[candidate]);
+  }
+  if(p.endsWith("/cf_submit_claim")){
+   assert.equal(role,"student");assert.equal(args.p_details,claimInput.privateEvidence.details);
+   assert.equal(args.p_provenance,claimInput.privateEvidence.provenance);
+   return reply(res,200,C);
+  }
+  if(p.endsWith("/cf_claim_staff_detail")){
+   assert.equal(role,"staff");assert.equal(args.p_claim_id,C);
+   return reply(res,200,{id:C,reportId:R,itemId:I,status:"submitted",risk:"high",flags:[],evidence:{details:"Hidden zipper tab",context:null,provenance:null},itemEvidence:null,verification:[],custody:[]});
+  }
+  if(p.endsWith("/cf_review_claim")){
+   assert.equal(role,"staff");assert.equal(args.p_claim_id,C);
+   if(mode==="verification_required")return error(res,400,"CF409");
+   return reply(res,200,"approved");
+  }
+  if(p.endsWith("/cf_issue_pickup")){
+   assert.equal(role,"student");return reply(res,200,{token,expires_at:occurredAt});
+  }
+  if(p.endsWith("/cf_redeem_pickup")){
+   assert.equal(role,"staff");assert.equal(args.p_token,token);assert.equal(args.p_identity_checked,true);
+   if(mode==="db_failure")return error(res,500,"XX000");
+   if(mode==="malformed_receipt")return reply(res,200,{claim_id:C,returned_at:null});
+   if(mode==="replayed")return error(res,400,"CF409");
+   return reply(res,200,receipt);
+  }
+  if(p.endsWith("/cf_close_report")){
+   assert.equal(role,"student");return reply(res,200,"closed");
+  }
+  if(p.endsWith("/cf_recovery_analytics")){
+   assert.equal(role,"staff");return reply(res,200,{openReports:1,pendingClaims:2,awaitingPickup:0,recoveries:0,medianRecoverySeconds:null});
   }
   throw Error("unexpected mock route "+p);
  }catch(e){badRequests.push(String(e));return error(res,500,"MOCK_FAILURE");}
@@ -110,6 +149,33 @@ try{
  mode="rate";await call("report-rate limit","/api/reports",S,429,input,p=>assert.equal(p.error.code,"RATE_LIMITED"));
  mode="membership_failure";await call("membership failure","/api/locations"+q,S,500);
  mode="read_failure";await call("inventory database fault","/api/inventory"+q,F,500);
+ mode="normal";
+ const claims="/api/recovery/claims", detail=claims+"/"+C, action=detail+"/actions", pickup="/api/recovery/pickup/redeem";
+ const redemption={institutionId:A,token,identityChecked:true};
+ await call("student claim list",claims+q,S,200,undefined,p=>assert.deepEqual(p.data,[claim]));
+ await call("submit private claim",claims,S,201,claimInput,p=>assert.deepEqual(p.data,{id:C,status:"submitted"}));
+ await call("staff cannot submit a claim",claims,F,403,claimInput);
+ await call("AI cannot inject approval in a claim",claims,S,400,{...claimInput,status:"approved",aiScore:1});
+ await call("student cannot read private claim detail",detail+q,S,403);
+ await call("staff scoped private claim detail",detail+q,F,200,undefined,p=>assert.equal(p.data.evidence.details,"Hidden zipper tab"));
+ await call("other institution cannot fetch private claim",detail+"?institutionId="+B,F,403);
+ await call("student cannot approve",action,S,403,{institutionId:A,action:"approve",checks:["details_match"]});
+ await call("AI output cannot supply privileged action fields",action,F,400,{institutionId:A,action:"approve",checks:["details_match"],aiConfidence:1});
+ mode="verification_required";
+ await call("deterministic review conflict",action,F,409,{institutionId:A,action:"approve",checks:["details_match"]});
+ mode="normal";
+ await call("staff confirms ownership",action,F,200,{institutionId:A,action:"approve",checks:["details_match","context_match","provenance_verified"]});
+ await call("owner receives pickup token",action,S,201,{institutionId:A,action:"issue_pickup"},p=>assert.equal(p.data.token,token));
+ await call("staff cannot mint an owner's token",action,F,403,{institutionId:A,action:"issue_pickup"});
+ await call("identity confirmation required",pickup,F,400,{...redemption,identityChecked:false});
+ await call("student cannot redeem",pickup,S,403,redemption);
+ mode="db_failure";await call("database failure gives no recovery receipt",pickup,F,500,redemption);
+ mode="malformed_receipt";await call("incomplete receipt does not confirm recovery",pickup,F,503,redemption);
+ mode="normal";await call("staff receives a committed receipt",pickup,F,200,redemption,p=>assert.deepEqual(p.data,receipt));
+ mode="replayed";await call("replay gives conflict and no receipt",pickup,F,409,redemption);
+ mode="normal";await call("owner closes open report","/api/reports/"+R+"/close",S,200,{institutionId:A});
+ await call("staff recovery analytics","/api/recovery/analytics"+q,F,200,undefined,p=>assert.equal(p.data.recoveries,0));
+ await call("student analytics denied","/api/recovery/analytics"+q,S,403);
  assert.equal(reportCreates,1);assert.equal(intakeCreates,1);assert.deepEqual(badRequests,[]);
  console.log(checks+" mock authenticated HTTP checks passed; mock accounts only, no hosted SQL.");
 }catch(e){console.error(log.slice(-4000));console.error(badRequests);throw e;}

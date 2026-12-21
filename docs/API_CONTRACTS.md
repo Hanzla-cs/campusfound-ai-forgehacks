@@ -1,5 +1,6 @@
-# CampusFound API contract v1 — Phase 1
+# CampusFound API contract v1 — Foundation
 Keep shared types in `src/types/contracts.ts`; the matching engine interface is `src/features/matching/contract.ts`.
+The local recovery branch adds [claims, verification, collection, custody, and analytics contracts](CORE_RECOVERY_API.md). Use that document and `src/types/recovery.ts` for recovery integration.
 All endpoints are same-origin, JSON, session-authenticated. Response envelope: `{data:T,error:null}` or `{data:null,error:{code,message}}`. Errors: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 unavailable resource, 409 conflict, 429 report rate limit, 503 not configured, 500 unexpected server failure. Never send raw SQL/provider errors.
 Institution context is explicit in a request and checked against an active membership on the server and in PostgreSQL. No client-supplied user ID, role, status, score or decision actor is trusted. Use UUIDs, ISO-8601 timestamps with offset, category enum, capped text lengths. Mutations do not auto-retry; clients disable duplicate submissions. Status-changing endpoints must be transactional and idempotent before release.
 
@@ -14,14 +15,6 @@ Institution context is explicit in a request and checked against an active membe
 | GET /api/locations?institutionId=UUID | any member | institution | {id,name}[] | implemented |
 | POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 RulesMatchResult | implemented locally (rules_only; 0002 required) |
 | GET /api/reports/:id/matches?institutionId=UUID | owner student or scoped staff | institution | Candidate[] | implemented locally; 0002 required |
-| POST /api/claims | student, owns report/candidate | ClaimInput | 201 claim id/status | planned |
-| GET /api/claims?institutionId=UUID | student, own | institution | safe claim list | planned |
-| GET /api/staff/claims?institutionId=UUID | staff/admin | institution | scoped claim queue | planned |
-| GET /api/staff/claims/:id?institutionId=UUID | staff/admin | institution | restricted case detail | planned |
-| POST /api/staff/claims/:id/decision | staff/admin | DecisionInput | decision status (409 concurrent conflict) | planned |
-| POST /api/staff/claims/:id/pickup | staff/admin | institutionId | authorization id, expiry; token shown only to proper student | planned |
-| POST /api/staff/handover | staff/admin | institutionId, token | returned status/idempotent receipt | planned |
-| GET /api/cases/:id/events?institutionId=UUID | owner or scoped staff | institution | permitted event list | planned |
 | POST /api/items/:id/image | authorized owner/staff | bounded image file; no IDs/documents | private image reference | planned |
 
 Examples (synthetic only):
@@ -42,4 +35,4 @@ Scoring runs in PostgreSQL (`cf_run_rules_match`), so clients cannot submit scor
 ## Live adapter readiness
 The location, student report and staff intake routes are based on the foundation. The rules routes require the reviewed 0002 migration; until it is deployed a missing RPC returns HTTP 503 / NOT_CONFIGURED in the integration proposal, never a successful no-match response. GET matches returns persisted rows only and MUST NOT run matching; an empty array alone does not establish that matching was ever run. POST matches is an explicit owner action; a successful no-match uses state "no_match". A repeat POST may replace candidate IDs until a claim exists. Never run POST automatically on load, focus or background refresh. No automatic retry of POST. For status/change errors display the saved report and a clear retry action. Never use match scores as proof of ownership.
 
-The date limit and rate limit are enforced by 0002, not by the currently deployed foundation. Results are limited to 100 recent rows for the report and inventory list; use the proposed direct report GET for detail views rather than searching the first 100. No staff-wide suggestion list, student found-item intake, photo upload, claims, verification, QR or analytics has been implemented by this integration.
+The date and report-rate limits are enforced by the rules migration, which is applied on test-database. Report and inventory lists return up to 100 recent rows. Use the direct report GET for detail views. Staff-wide suggestions, student found-item intake, and photo upload remain outside the foundation contract.
