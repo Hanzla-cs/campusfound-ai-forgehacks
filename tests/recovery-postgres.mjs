@@ -14,6 +14,10 @@ const otherStudent = "44444444-4444-4444-8444-444444444444";
 const staff = "55555555-5555-4555-8555-555555555555";
 const secondStaff = "66666666-6666-4666-8666-666666666666";
 const outsideStaff = "77777777-7777-4777-8777-777777777777";
+const thirdStudent = "88888888-8888-4888-8888-888888888888";
+const desk = "99999999-9999-4999-8999-999999999999";
+const classroom = "99999999-9999-4999-8999-999999999998";
+const otherDesk = "99999999-9999-4999-8999-999999999997";
 const ownerDetails = "Scratch across inside corner";
 
 function docker(args) {
@@ -124,6 +128,9 @@ async function race(first, second) {
   return outcomes;
 }
 
+// For operations serialized by a row lock rather than the campus lock.
+const race2 = (...clients) => Promise.all(clients.map(([statement, user]) => capture(connection(), execute(statement, user))));
+
 function oneWinner(outcomes) {
   assert.equal(outcomes.filter(({ code }) => code === 0).length, 1, JSON.stringify(outcomes));
   assert.match(outcomes.find(({ code }) => code !== 0).errors, /\bCF409\b/);
@@ -140,18 +147,26 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "create table auth.users(id uuid primary key);"
     + "create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;"
     + "grant usage on schema auth, public to authenticated, anon;"
-    + "create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[])");
-  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine"]) {
+    + "create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);"
+    + "create table storage.objects(bucket_id text,name text); alter table storage.objects enable row level security;"
+    + "grant usage on schema storage to authenticated; grant select,insert on storage.objects to authenticated;"
+    // Hosted Supabase grants new public functions to every API role by default, so mirror that here.
+    + "grant usage on schema public to service_role;"
+    + "alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;"
+    + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
+  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff"]) {
     const result = await capture(connection(), await readFile("supabase/migrations/" + name + ".sql", "utf8"));
     assert.equal(result.code, 0, result.errors);
   }
   await sql(
-    "insert into auth.users values " + [student, otherStudent, staff, secondStaff, outsideStaff].map((id) => "(" + literal(id) + ")").join(",")
+    "insert into auth.users values " + [student, otherStudent, thirdStudent, staff, secondStaff, outsideStaff].map((id) => "(" + literal(id) + ")").join(",")
     + "; insert into public.institutions(id,name) values (" + campus + ",'A'),(" + literal(otherInstitution) + ",'B'); "
     + "insert into public.memberships(institution_id,user_id,role) values "
-    + [[institution,student,"student"],[institution,otherStudent,"student"],[institution,staff,"staff"],
+    + [[institution,student,"student"],[institution,otherStudent,"student"],[institution,thirdStudent,"student"],[institution,staff,"staff"],
       [institution,secondStaff,"staff"],[otherInstitution,outsideStaff,"staff"]]
-      .map((values) => "(" + values.map(literal).join(",") + ")").join(","),
+      .map((values) => "(" + values.map(literal).join(",") + ")").join(",")
+    + "; insert into public.campus_locations(id,institution_id,name,is_dropoff) values (" + literal(desk) + "," + campus + ",'Library desk',true),("
+    + literal(classroom) + "," + campus + ",'Classroom',false),(" + literal(otherDesk) + "," + literal(otherInstitution) + ",'Other desk',true)",
   );
 
   let item;
@@ -198,6 +213,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.equal(oneWinner(outcomes), "approved");
     winner = outcomes[0].code === 0 ? { ...primary, owner: student } : { ...competing, owner: otherStudent };
     assert.equal(await sql("select string_agg(status::text,',' order by status::text) from public.claims"), "approved,rejected");
+    await fails(approve(winner.id), secondStaff, "CF409");
     assert.equal(await sql("select status from public.found_items where id=" + literal(item)), "reserved");
     assert.equal(await sql("select status from public.lost_reports where id=" + literal(winner.report)), "claim_pending");
     const losing = winner.owner === student ? competing : primary;
@@ -299,5 +315,169 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     await fails(approve(claim), staff, "CF409");
     assert.equal(await sql("select status from public.lost_reports where id=" + literal(bag.report)), "open");
     await fails(submit(bag.report, bag.candidate), student, "CF409");
+  });
+
+  const count = (table) => sql("select count(*) from public." + table);
+  const match = (report, user) => sql(call("cf_run_rules_match", campus, literal(report)), user);
+  const report = (user, category, description, color = "null") =>
+    sql(call("cf_create_lost_report", campus, literal(category), literal(description), color, "null", "now()"), user);
+
+  await t.test("vague reports cannot list other people's items, specific ones still match", async () => {
+    await makeItem("wallets", "Bifold leather wallet with coin sleeve");
+    for (const probe of ["wallet", "lost my green wallet", "wallet item thing", "leather wallet"]) {
+      const color = probe === "wallet" ? "'green'" : "null"; // Matching color with no usable words at all.
+      assert.equal(await match(await report(thirdStudent, "wallets", probe, color), thirdStudent), "0", probe);
+    }
+    assert.equal(await match(await report(thirdStudent, "wallets", "leather wallet, bifold style"), thirdStudent), "1");
+  });
+
+  await t.test("two staff approving the same claim at once create one approval", async () => {
+    const label = "Steel flask with mountain decal";
+    await makeItem("bottles", label);
+    const target = await makeReport(thirdStudent, "bottles", label);
+    const claim = await sql(submit(target.report, target.candidate), thirdStudent);
+    assert.equal(oneWinner(await race([approve(claim), staff], [approve(claim), secondStaff])), "approved");
+    assert.equal(await sql("select count(*) from public.case_events where event_kind='claim_approved' and entity_id=" + literal(claim)), "1");
+  });
+
+  await t.test("a new rival voids earlier attestations, and revocation lets the bypassed rival claim again", async () => {
+    const label = "Graphite tablet folio sleeve";
+    const itemId = await makeItem("electronics", label);
+    const first = await makeReport(student, "electronics", label);
+    const second = await makeReport(otherStudent, "electronics", label);
+    const third = await makeReport(thirdStudent, "electronics", label);
+    const claim = await sql(submit(first.report, first.candidate, "Engraving on the corner"), student);
+    const rival = await sql(submit(second.report, second.candidate, "Different detail entirely"), otherStudent);
+    await sql(allChecks(claim, "verify"), staff);
+    await sql(call("cf_review_claim", campus, literal(rival), "'reject'", "'{}'", "'evidence_mismatch'"), staff);
+    const newcomer = await sql(submit(third.report, third.candidate, "Third account of the item"), thirdStudent);
+    await fails(approve(claim), secondStaff, "CF409");
+    await sql(allChecks(claim, "verify"), staff);
+    assert.equal(await sql(approve(claim), secondStaff), "approved");
+    assert.equal(await sql("select status from public.claims where id=" + literal(newcomer)), "rejected");
+    assert.equal(await sql(call("cf_cancel_claim", campus, literal(claim), "'revoke'"), staff), "rejected");
+    // Judged claims stay closed. The one nobody judged may be submitted again.
+    await fails(submit(first.report, first.candidate), student, "CF409");
+    await fails(submit(second.report, second.candidate), otherStudent, "CF409");
+    assert.match(await sql(submit(third.report, third.candidate, "Third account of the item"), thirdStudent), /^[a-f0-9-]{36}$/);
+    await fails(submit(third.report, third.candidate), thirdStudent, "CF409");
+    assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "available");
+  });
+
+  await t.test("an audit write failure rolls back approval and deposit verification", async () => {
+    const label = "Canvas pencil roll with leather tie";
+    const itemId = await makeItem("stationery", label);
+    const target = await makeReport(otherStudent, "stationery", label);
+    const claim = await sql(submit(target.report, target.candidate), otherStudent);
+    const deposit = await sql(call("cf_quick_intake", campus, "'bottles'", literal(desk), "true"), staff);
+    await sql("create function public.test_fail_audit() returns trigger language plpgsql as $$ begin raise exception 'Synthetic audit failure'; end $$; "
+      + "create trigger test_fail_audit before insert on public.case_events for each row execute function public.test_fail_audit()");
+    try {
+      await fails(approve(claim), staff, "P0001");
+      await fails(call("cf_verify_deposit", campus, literal(deposit), "'Steel flask'", "'Dent near base'", "'Shelf A'"), staff, "P0001");
+      const deposits = await count("found_items");
+      await fails(call("cf_quick_intake", campus, "'bottles'", literal(desk), "true"), staff, "P0001");
+      assert.equal(await count("found_items"), deposits);
+    } finally {
+      await sql("drop trigger test_fail_audit on public.case_events; drop function public.test_fail_audit()");
+    }
+    assert.equal(await sql("select status from public.claims where id=" + literal(claim)), "submitted");
+    assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "available");
+    assert.equal(await sql("select status from public.found_items where id=" + literal(deposit)), "unverified");
+    assert.equal(await sql("select count(*) from public.found_evidence where item_id=" + literal(deposit)), "0");
+  });
+
+  await t.test("drop-offs need staff, custody and an authorized desk, and stay locked until verified", async () => {
+    const quick = (location, custody = "true", site = institution) =>
+      call("cf_quick_intake", literal(site), "'bags'", literal(location), custody, "'red'", "'Nylon satchel with whale charm'");
+    await fails(quick(desk), student, "42501");
+    await fails(quick(desk), outsideStaff, "42501");
+    await fails(quick(desk, "false"), staff, "22023");
+    await fails(quick(classroom), staff, "22023");
+    await fails(quick(otherDesk), staff, "22023");
+    const deposit = await sql(quick(desk), staff);
+    const row = JSON.parse(await sql("select row_to_json(f) from public.found_items f where id=" + literal(deposit)));
+    assert.match(row.reference, /^CF-[0-9A-F]{10}$/);
+    assert.equal(row.status, "unverified");
+    assert.equal(row.received_location_id, desk);
+    assert.ok(Math.abs(Date.now() - Date.parse(row.received_at)) < 60_000);
+
+    const lost = await report(thirdStudent, "bags", "Nylon satchel with whale charm", "'red'");
+    assert.equal(await match(lost, thirdStudent), "0");
+    // Even a candidate, claim and approval forged by the database owner cannot release it.
+    await sql("insert into public.match_candidates(institution_id,report_id,found_item_id,rank,score,method,version,reasons) values ("
+      + [campus, literal(lost), literal(deposit), "1", "1", "'multimodal'", "'forged'", "'[]'"].join(",") + ")");
+    const forged = await sql("select id from public.match_candidates where report_id=" + literal(lost));
+    await fails(submit(lost, forged), thirdStudent, "CF409");
+    const claim = await sql("insert into public.claims(institution_id,report_id,found_item_id,candidate_id,claimant_id,risk) values ("
+      + [campus, literal(lost), literal(deposit), literal(forged), literal(thirdStudent), "'medium'"].join(",") + ") returning id");
+    await sql("insert into public.claim_evidence values (" + [campus, literal(claim), "'Whale charm initials'", "'Left near the lockers'", "null"].join(",") + ")");
+    await fails(approve(claim), staff, "CF409");
+    await sql("delete from public.claim_evidence where claim_id=" + literal(claim) + "; delete from public.claims where id=" + literal(claim));
+
+    const verify = call("cf_verify_deposit", campus, literal(deposit), "'Nylon satchel with whale charm'", "'Initials inside flap'", "'Shelf B'");
+    await fails(verify, student, "42501");
+    await fails(verify, outsideStaff, "42501");
+    await fails(call("cf_verify_deposit", literal(otherInstitution), literal(deposit), "'Nylon satchel'", "'Initials'", "'Shelf B'"), outsideStaff, "42501");
+    await fails(call("cf_verify_deposit", campus, literal(deposit), "'Nylon satchel'", "'Initials'", "' '"), staff, "22023");
+    assert.equal(oneWinner(await race2([verify, staff], [verify, secondStaff])), "available");
+    assert.equal(await match(lost, thirdStudent), "1");
+    assert.equal(await sql("select string_agg(event_kind,',' order by created_at) from public.case_events where entity_id=" + literal(deposit)), "deposit_received,deposit_verified");
+  });
+
+  await t.test("item photos are limited to staff of the item's institution", async () => {
+    const itemId = await sql("select id from public.found_items where institution_id=" + campus + " limit 1");
+    const path = [institution, itemId, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"].join("/");
+    const store = (name) => "insert into storage.objects(bucket_id,name) values ('campusfound-items'," + literal(name) + ")";
+    const attach = (name) => call("cf_attach_item_image", campus, literal(itemId), literal(name));
+    await fails(store(path), student, "42501");
+    await fails(store(path), outsideStaff, "42501");
+    await fails(store("elsewhere/" + itemId + "/x.jpg"), staff, "42501");
+    await fails(attach(path), staff, "22023");
+    await sql(store(path), staff);
+    await fails(attach(path), student, "42501");
+    await fails(attach("../" + path), staff, "22023");
+    assert.match(await sql(attach(path), staff), /^[a-f0-9-]{36}$/);
+    assert.equal(await sql("select count(*) from storage.objects", student), "0");
+    assert.equal(await sql("select count(*) from public.item_images", student), "0");
+    assert.equal(await sql("select count(*) from public.item_images", outsideStaff), "0");
+    assert.equal(await sql("select count(*) from public.item_images", staff), "1");
+  });
+
+  await t.test("AI suggestions are server-only, re-checked, and change nothing but candidates", async () => {
+    const service = async (statement) => sql("set role service_role;" + statement);
+    const refused = async (statement) => fails("set role service_role;" + statement, undefined, "22023");
+    const label = "Matte headset with braided cable";
+    const itemId = await makeItem("electronics", label);
+    const bottle = await makeItem("bottles", "Clear flask with loop cap");
+    const deposit = await sql(call("cf_quick_intake", campus, "'electronics'", literal(desk), "true"), staff);
+    const lost = await report(otherStudent, "electronics", label);
+    const vague = await report(otherStudent, "electronics", "headset");
+    const context = (id, owner = otherStudent) => call("cf_ai_match_context", campus, literal(id), literal(owner));
+    const store = (candidates, id = lost) => call("cf_store_ai_matches", campus, literal(id), literal(otherStudent), "'multimodal'", "'test-model'",
+      literal(JSON.stringify(candidates)) + "::jsonb");
+    const suggestion = (id, score = 1) => ({ found_item_id: id, score, reasons: ["Similar photo"] });
+
+    for (const user of [student, staff]) {
+      await fails(context(lost), user, "42501");
+      await fails(store([suggestion(itemId)]), user, "42501");
+    }
+    const payload = await service(context(lost));
+    assert.ok(payload.includes(itemId));
+    for (const secret of [deposit, bottle, "Test inventory evidence", staff, otherStudent, "custody"]) assert.ok(!payload.includes(secret), secret);
+    assert.deepEqual(JSON.parse(await service(context(vague))).items, []);
+    await refused(store([suggestion(itemId)], vague));
+    await fails("set role service_role;" + context(lost, student), undefined, "42501");
+
+    const before = await sql("select md5(string_agg(status::text,',' order by id)) from public.found_items") + await count("claims") + await count("handover_authorizations");
+    for (const bad of [[suggestion(bottle)], [suggestion(deposit)], [suggestion(staff)], [suggestion(itemId), suggestion(bottle)],
+      Array(4).fill(suggestion(itemId)), [{ ...suggestion(itemId), reasons: [] }]]) await refused(store(bad));
+    assert.equal(await sql("select count(*) from public.match_candidates where report_id=" + literal(lost)), "0");
+    assert.equal(await service(store([{ ...suggestion(itemId), status: "approved", approval: true }])), "1");
+    assert.equal(await sql("select md5(string_agg(status::text,',' order by id)) from public.found_items") + await count("claims") + await count("handover_authorizations"), before);
+    assert.equal(await sql("select status from public.lost_reports where id=" + literal(lost)), "open");
+    // Contradictory photo and description: the engine must answer no_match, which clears old suggestions.
+    assert.equal(await service(store([])), "0");
+    assert.equal(await sql("select count(*) from public.cf_report_candidates(" + campus + "," + literal(lost) + ")", otherStudent), "0");
   });
 });

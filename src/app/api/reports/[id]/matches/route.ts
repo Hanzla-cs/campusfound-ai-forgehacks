@@ -1,4 +1,7 @@
-import { CandidateList, RulesMatchRequest, RulesMatchResult, uuid } from "@/types/contracts";
+import { CandidateList, MatchRunResult, RulesMatchRequest, uuid } from "@/types/contracts";
+import { matchingEngine } from "@/lib/matching/engine";
+import { runAiMatch } from "@/lib/matching/run";
+import { supabaseMatchingAdmin } from "@/lib/supabase/admin";
 import { ApiError, dbError, failure, institutionParam, jsonBody, scoped, success } from "@/lib/security/api";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -44,22 +47,30 @@ export async function GET(req: Request, ctx: Ctx) {
   }
 }
 
-// POST: owner student (re)runs matching. Phase 1 uses the database rules engine only;
-// the AI engine will plug in server-side and keep rules_only as a labeled fallback.
+// POST: owner student (re)runs matching. A connected AI engine goes first and the database rules
+// matcher covers every case where it is absent, unavailable or returns something ineligible.
 export async function POST(req: Request, ctx: Ctx) {
   try {
     const id = reportId((await ctx.params).id);
     const parsed = RulesMatchRequest.safeParse(await jsonBody(req));
     if (!parsed.success) throw new ApiError(400, "INVALID_INPUT", "Invalid match request");
     const { institutionId } = parsed.data;
-    const { db } = await scoped(institutionId, ["student"]);
+    const { db, user } = await scoped(institutionId, ["student"]);
+    const engine = matchingEngine(), admin = engine && supabaseMatchingAdmin();
+    const ai = engine && admin
+      ? await runAiMatch(engine, (name, args) => admin.rpc(name, args), { institutionId, reportId: id, studentId: user.id })
+      : null;
+    if (ai) {
+      const candidates = await readCandidates(db, institutionId, id);
+      return success(MatchRunResult.parse({ ...ai, candidates }));
+    }
     const { error } = await db.rpc("cf_run_rules_match", { p_institution_id: institutionId, p_report_id: id });
     if (error) matchingDbError(error);
     const candidates = await readCandidates(db, institutionId, id);
-    return success(RulesMatchResult.parse({
+    return success(MatchRunResult.parse({
       state: candidates.length ? "matched" : "no_match",
       method: "rules_only",
-      version: "rules-v1",
+      version: "rules-v2",
       candidates,
     }));
   } catch (e) {

@@ -6,6 +6,8 @@ test("demo seed is idempotent and produces a live match",async()=>{const db=new 
  grant usage on schema auth,public to authenticated,anon; grant execute on function auth.uid() to authenticated,anon;
  create table storage.buckets(id text primary key,name text not null,public boolean not null,file_size_limit bigint,allowed_mime_types text[]);`);
  await db.exec(await readFile("supabase/migrations/20261220183702_campusfound_foundation.sql","utf8"));await db.exec(await readFile("supabase/migrations/20261220183703_rules_matching.sql","utf8"));
+ await db.exec("create role service_role; create table storage.objects(bucket_id text,name text)");
+ for(const f of ["20261221072112_core_recovery_engine","20261221210000_recovery_hardening_and_dropoff"])await db.exec(await readFile("supabase/migrations/"+f+".sql","utf8"));
  await db.exec(`insert into auth.users values ('${ids.S}'),('${ids.S2}'),('${ids.F}'),('${ids.F2}')`);
  const seed=(await readFile("supabase/seed/demo_seed.sql","utf8")).replace("<STUDENT_A_UUID>",ids.S).replace("<OTHER_STUDENT_A_UUID>",ids.S2).replace("<STAFF_A_UUID>",ids.F).replace("<STAFF_B_UUID>",ids.F2);
  await db.exec(seed);await db.exec(seed);

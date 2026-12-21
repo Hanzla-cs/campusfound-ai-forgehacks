@@ -25,9 +25,9 @@ test("matching run accepts only institutionId; no client score or owner",()=>{
  for(const patch of [{score:1},{reportId:valid.institutionId},{ownerId:valid.institutionId},{institutionId:"invalid"}])
   assert.equal(RulesMatchRequest.safeParse({institutionId:valid.institutionId,...patch}).success,false);
 });
-const rulesCandidate={id:valid.institutionId,rank:1,score:0.83,description:"Silver headset",category:"electronics",color:null,locationLabel:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v1"};
+const rulesCandidate={id:valid.institutionId,rank:1,score:0.83,description:"Silver headset",category:"electronics",color:null,locationLabel:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v2"};
 test("rules match run distinguishes matched from no_match and rejects fake AI",()=>{
- const base={method:"rules_only",version:"rules-v1"};
+ const base={method:"rules_only",version:"rules-v2"};
  assert.equal(RulesMatchResult.safeParse({...base,state:"matched",candidates:[rulesCandidate]}).success,true);
  assert.equal(RulesMatchResult.safeParse({...base,state:"no_match",candidates:[]}).success,true);
  for(const bad of [{...base,state:"matched",candidates:[]},{...base,state:"no_match",candidates:[rulesCandidate]},{...base,state:"matched",candidates:[{...rulesCandidate,method:"multimodal"}]},{...base,state:"unavailable",candidates:[]},{...base,state:"matched",candidates:[{...rulesCandidate,privateEvidence:"hidden"}]}])

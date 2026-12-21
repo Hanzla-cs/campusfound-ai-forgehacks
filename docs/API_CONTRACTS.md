@@ -13,23 +13,24 @@ Institution context is explicit in a request and checked against an active membe
 | GET /api/inventory?institutionId=UUID | staff/admin | institution | InventorySummary[] (safe projection) | implemented |
 | POST /api/inventory | staff/admin | FoundItemInput incl. restricted detail | 201 InventorySummary (never echo evidence) | implemented |
 | GET /api/locations?institutionId=UUID | any member | institution | {id,name}[] | implemented |
-| POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 RulesMatchResult | implemented locally (rules_only; 0002 required) |
+| POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 MatchRunResult | implemented; AI method only when an engine is connected |
 | GET /api/reports/:id/matches?institutionId=UUID | owner student or scoped staff | institution | Candidate[] | implemented locally; 0002 required |
-| POST /api/items/:id/image | authorized owner/staff | bounded image file; no IDs/documents | private image reference | planned |
+| Quick Drop-off and staff item photos | staff/admin | see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md) | see link | implemented locally; pending migration |
+| Lost-report photo | student owner | bounded image file | private image reference | planned |
 
 Examples (synthetic only):
 ```json
 {"institutionId":"11111111-1111-4111-8111-111111111111","category":"electronics","description":"Silver over-ear headphones","color":"silver","locationId":null,"occurredAt":"2026-12-20T16:00:00Z"}
 ```
 Found inventory uses the same shape plus `privateEvidence` (3–1000 chars), optional `custodyNote`. UI must never display those fields in student routes, query strings, logs, model inputs or API success envelopes.
-Report creation returns `{data:{id,institution_id,category,description,color,location_id,occurred_at,status,created_at},error:null}`. Report status: open, claim_pending, resolved, closed. Inventory status: available, reserved, returned. Claim status: submitted, approved, rejected, returned, withdrawn.
+Report creation returns `{data:{id,institution_id,category,description,color,location_id,occurred_at,status,created_at},error:null}`. Report status: open, claim_pending, resolved, closed. Inventory status: unverified, available, reserved, returned. Claim status: submitted, approved, rejected, returned, withdrawn.
 
 AI: operate on at most institution-scoped eligible inventory, no IDs of people or confidential evidence. Keep images private; only approved public-safe image input may be processed. Rank up to three, return method and version, score 0–1 as similarity not ownership probability, and factual reasons. No-match and unavailable must be explicit. Only core server can persist a candidate or authorize a later transition. Do not invent scores; rules_only is explicitly labeled. The matching interface accepts opaque item IDs, not user IDs.
 
 Planned endpoints DO NOT exist yet; UI may develop against explicitly labeled synthetic fixtures. No fake 200 responses or silently mocked production mode.
 
-## Rules-only matching (rules-v1)
-Scoring runs in PostgreSQL (`cf_run_rules_match`), so clients cannot submit scores. Same category is required; then 0.30 base + 0.30 description word overlap + 0.15 color + 0.10 location + 0.15 time proximity (14-day decay). Items found over 1 day before or over 60 days after the loss are excluded. At least one description token must overlap and score must be at least 0.45; top 3 kept with factual reasons. A loss can be reported up to 60 days previously (and at most one day in the future); no more than 10 reports per student per institution per rolling 24h. The local-only 0002 changes serialize creation per membership and matching per report. Re-running replaces candidates unless a claim already references them (409). AI ranking will persist through a server-only path and keep rules_only as the labeled fallback.
+## Rules-only matching (rules-v2)
+Scoring runs in PostgreSQL (`cf_run_rules_match`), so clients cannot submit scores. Same category is required; then 0.30 base + 0.30 description word overlap + 0.15 color + 0.10 location + 0.15 time proximity (14-day decay). Items found over 1 day before or over 60 days after the loss are excluded. Two specific shared words are required, or one plus the same colour or location; words that restate the category, a colour or filler do not count. Overlap must be at least 0.2 and score at least 0.45; top 3 kept with factual reasons. A loss can be reported up to 60 days previously (and at most one day in the future); no more than 10 reports per student per institution per rolling 24h. The local-only 0002 changes serialize creation per membership and matching per report. Re-running replaces candidates unless a claim already references them (409). AI ranking will persist through a server-only path and keep rules_only as the labeled fallback.
 
 
 ## Live adapter readiness

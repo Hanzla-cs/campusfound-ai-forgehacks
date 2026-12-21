@@ -14,12 +14,12 @@ const jwt=id=>[b64({alg:"HS256",typ:"JWT"}),b64({sub:id,exp:now+3600,role:"authe
 const tokens=new Map(Object.keys(users).map(id=>[jwt(id),id]));
 const cookie=id=>"sb-127-auth-token=base64-"+b64({access_token:jwt(id),refresh_token:"mock-refresh",expires_at:now+3600,expires_in:3600,token_type:"bearer",user:users[id]});
 const report={id:R,institution_id:A,category:"electronics",description:"Silver headphones",color:"silver",location_id:L,occurred_at:occurredAt,status:"open",created_at:occurredAt};
-const item={...report,id:I,status:"available"};
+const item={...report,id:I,status:"available",reference:"CF-0123456789",received_at:occurredAt,received_location_id:L,storage_location:null};
 const claim={id:C,institution_id:A,report_id:R,candidate_id:C,status:"submitted",risk:"high",created_at:occurredAt,updated_at:occurredAt};
 const token="7".repeat(64);
 const receipt={claim_id:C,report_id:R,item_id:I,returned_at:occurredAt};
 const claimInput={institutionId:A,reportId:R,candidateId:C,privateEvidence:{details:"Hidden zipper tab",context:"Campus reading room",provenance:"Verified purchase receipt"}};
-const candidate={id:C,rank:1,score:"0.83",description:"Silver headphones",category:"electronics",color:"silver",location_label:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v1",privateEvidence:"mock-only-hidden"};
+const candidate={id:C,rank:1,score:"0.83",description:"Silver headphones",category:"electronics",color:"silver",location_label:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v2",privateEvidence:"mock-only-hidden"};
 const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";
 const input={institutionId:A,category:"electronics",description:"Silver headphones",color:"silver",locationId:L,occurredAt};
 let mode="normal", runs=0, reportCreates=0, intakeCreates=0;
@@ -46,7 +46,7 @@ const mock=createServer(async(req,res)=>{
   }
   if(p==="/rest/v1/lost_reports"||p==="/rest/v1/found_items"){
    if(mode==="read_failure")return error(res,500,"XX000");
-   assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),safeFields);
+   assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),p.endsWith("found_items")?safeFields+",reference,received_at,received_location_id,storage_location":safeFields);
    if(p.endsWith("lost_reports")){assert.equal(role,"student");assert.equal(q.get("owner_id"),"eq."+S);}
    else assert.equal(role,"staff");
    let rows=[p.endsWith("lost_reports")?report:item];if(q.has("id"))rows=rows.filter(row=>"eq."+row.id===q.get("id"));
@@ -68,6 +68,14 @@ const mock=createServer(async(req,res)=>{
    if(args.p_report_id!==R)return error(res,403,"42501");
    if(p.endsWith("cf_run_rules_match")){assert.equal(role,"student");runs++;if(mode==="conflict")return error(res,409,"23505");return reply(res,200,mode==="no_match"?0:1);}
    return reply(res,200,mode==="no_match"?[]:[candidate]);
+  }
+  if(p.endsWith("/cf_quick_intake")){
+   assert.equal(role,"staff");assert.equal(args.p_custody_confirmed,true);assert.equal(args.p_received_location_id,L);return reply(res,200,I);
+  }
+  if(p.endsWith("/cf_verify_deposit")){
+   assert.equal(role,"staff");assert.equal(args.p_item_id,I);assert.equal(args.p_private_evidence,"mock-only-hidden");
+   if(mode==="replayed")return error(res,400,"CF409");
+   return reply(res,200,"available");
   }
   if(p.endsWith("/cf_submit_claim")){
    assert.equal(role,"student");assert.equal(args.p_details,claimInput.privateEvidence.details);
@@ -140,7 +148,7 @@ try{
  await call("explicit run",path,S,200,{institutionId:A},p=>{assert.equal(p.data.state,"matched");assert.equal(p.data.method,"rules_only");assert.equal(runs,1);});
  await call("staff run denied",path,F,403,{institutionId:A});
  await call("other report denied","/api/reports/"+I+"/matches"+q,S,403);
- mode="no_match";await call("explicit no match",path,S,200,{institutionId:A},p=>assert.deepEqual(p.data,{state:"no_match",method:"rules_only",version:"rules-v1",candidates:[]}));
+ mode="no_match";await call("explicit no match",path,S,200,{institutionId:A},p=>assert.deepEqual(p.data,{state:"no_match",method:"rules_only",version:"rules-v2",candidates:[]}));
  mode="missing_rpc";await call("missing RPC GET",path+q,S,503,undefined,p=>assert.equal(p.error.code,"NOT_CONFIGURED"));
  await call("missing RPC POST",path,S,503,{institutionId:A},p=>assert.equal(p.error.code,"NOT_CONFIGURED"));
  mode="sql_missing";await call("missing SQL function",path,S,503,{institutionId:A},p=>assert.equal(p.error.code,"NOT_CONFIGURED"));
@@ -176,6 +184,17 @@ try{
  mode="normal";await call("owner closes open report","/api/reports/"+R+"/close",S,200,{institutionId:A});
  await call("staff recovery analytics","/api/recovery/analytics"+q,F,200,undefined,p=>assert.equal(p.data.recoveries,0));
  await call("student analytics denied","/api/recovery/analytics"+q,S,403);
+ const deposit={institutionId:A,category:"bags",receivedLocationId:L,custodyConfirmed:true};
+ const verification={institutionId:A,description:"Canvas satchel",privateEvidence:"mock-only-hidden",storageLocation:"Shelf B"};
+ await call("quick intake with minimal fields","/api/inventory/quick-intake",F,201,deposit,p=>assert.equal(p.data.reference,"CF-0123456789"));
+ await call("student cannot use quick intake","/api/inventory/quick-intake",S,403,deposit);
+ await call("quick intake requires sign-in","/api/inventory/quick-intake",null,401,deposit);
+ await call("quick intake requires custody","/api/inventory/quick-intake",F,400,{...deposit,custodyConfirmed:false});
+ await call("quick intake cannot set a status","/api/inventory/quick-intake",F,400,{...deposit,status:"available"});
+ await call("deposit verification","/api/inventory/"+I+"/verify",F,200,verification,p=>assert.deepEqual(p.data,{status:"available"}));
+ mode="replayed";await call("deposit verified once","/api/inventory/"+I+"/verify",F,409,verification);mode="normal";
+ await call("student cannot verify a deposit","/api/inventory/"+I+"/verify",S,403,verification);
+ await call("inventory status filter is validated","/api/inventory"+q+"&status=stolen",F,400);
  assert.equal(reportCreates,1);assert.equal(intakeCreates,1);assert.deepEqual(badRequests,[]);
  console.log(checks+" mock authenticated HTTP checks passed; mock accounts only, no hosted SQL.");
 }catch(e){console.error(log.slice(-4000));console.error(badRequests);throw e;}

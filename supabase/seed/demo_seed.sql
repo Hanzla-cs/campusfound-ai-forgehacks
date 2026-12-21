@@ -22,6 +22,8 @@ begin
  insert into public.campus_locations(institution_id,name) values
   (A,'Main Library'),(A,'Student Union'),(A,'Engineering Building'),(A,'Recreation Center'),(A,'Campus Shuttle'),(B,'Central Hall')
  on conflict (institution_id,name) do nothing;
+ -- Desks that may receive drop-offs. Needs the 20261221210000 migration.
+ update public.campus_locations set is_dropoff=true where institution_id=A and name in ('Main Library','Student Union');
  select id into loc_lib     from public.campus_locations where institution_id=A and name='Main Library';
  select id into loc_union   from public.campus_locations where institution_id=A and name='Student Union';
  select id into loc_eng     from public.campus_locations where institution_id=A and name='Engineering Building';

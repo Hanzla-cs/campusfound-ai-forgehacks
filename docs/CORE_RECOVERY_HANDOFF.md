@@ -1,6 +1,6 @@
 # Recovery integration handoff
 
-Built from integration commit `5b743763281f29ca50293c7cdba2c99a85e36705` on `feat/core-recovery-engine`. The proposed migration is [20261221072112_core_recovery_engine.sql](../supabase/migrations/20261221072112_core_recovery_engine.sql). The hosted development ledger contains foundation and rules matching. The recovery migration requires separate approval and a fresh hosted migration list and dry-run before deployment.
+Built from integration commit `5b743763281f29ca50293c7cdba2c99a85e36705` on `feat/core-recovery-engine`. The proposed migration is [20261221072112_core_recovery_engine.sql](../supabase/migrations/20261221072112_core_recovery_engine.sql). The hosted development ledger contains foundation and rules matching. The later [hardening and drop-off migration](../supabase/migrations/20261221210000_recovery_hardening_and_dropoff.sql) is also pending. Integration steps for each teammate are in [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md). Both migrations require separate approval and a fresh hosted migration list and dry-run before deployment.
 
 The migration reuses the existing claims, evidence, handover, and audit tables. It adds constraints for duplicate claims and outstanding collection authorizations. Existing rows are retained. Check for legacy duplicates before deploy if another environment has already written directly to those tables. The hosted two-account fixture has one reviewer. A hosted high-risk approval test will need a second synthetic authorized reviewer.
 
@@ -26,11 +26,11 @@ Gate handover on the staff identity check and on a valid server receipt. Show ex
 
 ## Local verification
 
-Passing results on this branch were 43 automated tests, 51 authenticated HTTP mock checks, and 9 PostgreSQL test results including the parent suite. Lint, explicit typecheck, and production build passed. The PostgreSQL suite also injected an audit write failure and confirmed that the handover and token consumption rolled back together.
+Passing results on this branch were 47 automated tests, 60 authenticated HTTP mock checks, 16 PostgreSQL test results including the parent suite, and 8 end-to-end tests against a local Supabase stack. Lint, explicit typecheck, and production build passed. The PostgreSQL suite also injected an audit write failure and confirmed that the handover and token consumption rolled back together.
 
 Run `npm test`, `npm run lint`, `npm run build`, `npm run typecheck`, and `npm run test:http-auth` after the build. The HTTP suite uses real Next.js handlers with mocked auth and backend responses.
 
-Run `npm run test:postgres` with a fresh offline PostgreSQL 17 test container using the following example. It applies all three migrations to empty local schemas, uses separate authenticated database sessions for competing submissions, approvals, and redemption, and verifies both race clients are waiting on the transaction lock before releasing them. Test cases use synthetic records. Remove this disposable container when finished.
+Run `npm run test:postgres` with a fresh offline PostgreSQL 17 test container using the following example. It applies all four migrations to empty local schemas, uses separate authenticated database sessions for competing submissions, approvals, and redemption, and verifies both race clients are waiting on the transaction lock before releasing them. Test cases use synthetic records. Remove this disposable container when finished.
 
 ```powershell
 docker run --detach --pull never --rm --name campusfound-core-recovery-test --network none --tmpfs /recovery-test:rw,nosuid,nodev,size=512m --entrypoint bash public.ecr.aws/supabase/postgres:17.12.0.002 -c 'chown postgres:postgres /recovery-test && su -s /bin/bash postgres -c "initdb --encoding=UTF8 --no-locale --auth=trust -D /recovery-test/data" >/dev/null && exec su -s /bin/bash postgres -c "postgres -D /recovery-test/data -c listen_addresses= -c unix_socket_directories=/recovery-test"'
@@ -39,3 +39,5 @@ docker rm -f campusfound-core-recovery-test
 ```
 
 The SQL rehearsal uses a PostgreSQL instance with the Supabase Auth/Storage interfaces stubbed for fixtures. Hosted Phase A verified independent password sign-in for the two existing synthetic accounts, then checked reporting, inventory, matching, and authorization through hosted Auth and the Data API. The recovery APIs have only been exercised locally. The Phase A test rows were removed after verification.
+
+`npm run test:e2e` needs a built app and a local Supabase stack with all four migrations. Set `CF_E2E_URL`, `CF_E2E_ANON_KEY` and `CF_E2E_SERVICE_KEY` from that stack. The suite refuses any host that is not local.
