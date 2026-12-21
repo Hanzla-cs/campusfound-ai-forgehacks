@@ -19,6 +19,8 @@ test("embedded database foundation",async t=>{
  await db.exec(await readFile("supabase/migrations/202612200002_rules_matching.sql","utf8"));
  await db.exec(`insert into auth.users values ('${S}'),('${S2}'),('${F}'),('${F2}'); insert into public.institutions(id,name) values ('${A}','Demo A'),('${B}','Demo B');
  insert into public.memberships(institution_id,user_id,role) values ('${A}','${S}','student'),('${A}','${S2}','student'),('${A}','${F}','staff'),('${B}','${F2}','staff');`);
+ const LA="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", LB="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+ await db.query("insert into public.campus_locations(id,institution_id,name) values($1,$2,'Library A'),($3,$4,'Library B')",[LA,A,LB,B]);
  const as=async(id:string,role="authenticated")=>{await db.exec("reset role;");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec("set role "+role)};
  const report=(inst:string)=>db.query<{id:string}>("select public.cf_create_lost_report($1,'electronics','Silver headphones',null,null,now()) as id",[inst]);
  const found=(inst:string,evidence="unique synthetic scratch")=>db.query<{id:string}>("select public.cf_register_found_item($1,'electronics','Silver headphones',null,null,now(),$2,null) as id",[inst,evidence]);
@@ -26,6 +28,16 @@ test("embedded database foundation",async t=>{
  await t.test("migration creates thirteen RLS-enabled tables and private bucket",async()=>{
  const r=await db.query<{count:number}>("select count(*)::int as count from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity");
  assert.equal(r.rows[0].count,13);assert.equal((await db.query<{public:boolean}>("select public from storage.buckets where id='campusfound-items'")).rows[0].public,false);
+ });
+ await t.test("locations are institution-scoped for student and staff",async()=>{
+  await as(S);assert.deepEqual((await db.query("select id,name from public.campus_locations")).rows,[{id:LA,name:"Library A"}]);
+  await as(F);assert.deepEqual((await db.query("select id,name from public.campus_locations")).rows,[{id:LA,name:"Library A"}]);
+  await as(F2);assert.deepEqual((await db.query("select id,name from public.campus_locations")).rows,[{id:LB,name:"Library B"}]);
+  await as("","anon");await assert.rejects(db.query("select id,name from public.campus_locations"),/permission denied/);
+ });
+ await t.test("cross-institution location IDs are rejected by intake foreign keys",async()=>{
+  await as(S);await assert.rejects(db.query("select public.cf_create_lost_report($1,'electronics','Silver headphones',null,$2,now())",[A,LB]),/foreign key/);
+  await as(F);await assert.rejects(db.query("select public.cf_register_found_item($1,'electronics','Silver headphones',null,$2,now(),'Hidden mark',null)",[A,LB]),/foreign key/);
  });
  await t.test("student can create and read own persisted report",async()=>{await as(S);reportId=(await report(A)).rows[0].id;const r=await db.query<{id:string}>("select id from public.lost_reports");assert.deepEqual(r.rows,[{id:reportId}]);});
  await t.test("other student cannot see report",async()=>{await as(S2);assert.equal((await db.query("select * from public.lost_reports")).rows.length,0);});
@@ -68,7 +80,7 @@ test("embedded database foundation",async t=>{
  });
 
  await t.test("category + color with no description overlap reveals nothing (anti-fishing)",async()=>{
-  await as(F);await db.query("select public.cf_register_found_item($1,'wallets','Chase debit card ending 4421','black',null,now(),'synthetic hidden mark',null)",[A]);
+  await as(F);await db.query("select public.cf_register_found_item($1,'wallets','Leather wallet with front snap','black',null,now(),'synthetic hidden mark',null)",[A]);
   await as(S);const g=await db.query<{id:string}>("select public.cf_create_lost_report($1,'wallets','zzqx qqzv blorp','black',null,now()) as id",[A]);
   assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,g.rows[0].id])).rows[0].n,0);
  });
@@ -77,7 +89,7 @@ test("embedded database foundation",async t=>{
   assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,g.rows[0].id])).rows[0].n,0);
  });
  await t.test("a genuine description still matches",async()=>{
-  await as(S);const g=await db.query<{id:string}>("select public.cf_create_lost_report($1,'wallets','lost my chase debit card in a wallet','black',null,now()) as id",[A]);
+  await as(S);const g=await db.query<{id:string}>("select public.cf_create_lost_report($1,'wallets','lost my leather wallet with front snap','black',null,now()) as id",[A]);
   assert.equal((await db.query<{n:number}>("select public.cf_run_rules_match($1,$2) as n",[A,g.rows[0].id])).rows[0].n,1);
  });
  await t.test("loss dates older than 60 days are rejected",async()=>{
@@ -94,6 +106,14 @@ test("embedded database foundation",async t=>{
  await t.test("anonymous RPC and table reads denied",async()=>{await as("","anon");await assert.rejects(report(A),/permission denied/);await assert.rejects(db.query("select * from public.lost_reports"),/permission denied/);});
  await t.test("invalid evidence rolls back found item and leaves one audit entry",async()=>{await as(F);const items=async()=>(await db.query("select id from public.found_items")).rows.length;const audits=async()=>(await db.query("select id from public.case_events where event_kind='found_registered'")).rows.length;
  const [i0,a0]=[await items(),await audits()];await assert.rejects(found(A,"x"),/check constraint/);assert.equal(await items(),i0);assert.equal(await audits(),a0);assert.equal(a0,i0);});
+ await t.test("claim reference blocks replacement and preserves prior candidate",async()=>{
+  await as(S);await db.query("select public.cf_run_rules_match($1,$2)",[A,reportId]);
+  const before=(await db.query<{id:string}>("select id from public.cf_report_candidates($1,$2)",[A,reportId])).rows[0].id;
+  await db.exec("reset role");
+  await db.query("insert into public.claims(institution_id,report_id,found_item_id,candidate_id,claimant_id) values($1,$2,$3,$4,$5)",[A,reportId,itemId,before,S]);
+  await as(S);await assert.rejects(db.query("select public.cf_run_rules_match($1,$2)",[A,reportId]),/claim exists/);
+  assert.equal((await db.query<{id:string}>("select id from public.cf_report_candidates($1,$2)",[A,reportId])).rows[0].id,before);
+ });
  await t.test("a student is capped at 10 new reports per 24 hours",async()=>{
   await as(S);let err:unknown=null;for(let i=0;i<12&&!err;i++){try{await report(A);}catch(e){err=e;}}
   assert.match(String(err),/report limit reached/);

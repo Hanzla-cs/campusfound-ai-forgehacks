@@ -23,6 +23,19 @@ export const MatchInput = z.object({category:Category, description:SafeDescripti
 export const Candidate = z.object({id:uuid,rank:z.number().int().min(1).max(3),score:z.number().min(0).max(1),
   description:SafeDescription,category:Category,color:z.string().nullable(),locationLabel:z.string().nullable(),
   reasons:z.array(z.string().max(200)).max(5),method:MatchMethod,version:z.string().min(1)}).strict();
+// Shared live adapter schemas; no import from a server-only module.
+export const LocationSummary = z.object({id:uuid,name:z.string().min(1).max(120)}).strict();
+export const LocationList = z.array(LocationSummary);
+export const RulesMatchRequest = z.object({institutionId:uuid}).strict();
+export const CandidateList = z.array(Candidate).max(3);
+const RulesCandidate = Candidate.extend({method:z.literal("rules_only"),version:z.literal("rules-v1")});
+export const RulesMatchResult = z.discriminatedUnion("state",[
+  z.object({state:z.literal("matched"),method:z.literal("rules_only"),version:z.literal("rules-v1"),candidates:z.array(RulesCandidate).min(1).max(3)}).strict(),
+  z.object({state:z.literal("no_match"),method:z.literal("rules_only"),version:z.literal("rules-v1"),candidates:z.tuple([])}).strict(),
+]);
+export type LocationSummary = z.infer<typeof LocationSummary>;
+export type RulesMatchRequest = z.infer<typeof RulesMatchRequest>;
+export type RulesMatchResult = z.infer<typeof RulesMatchResult>;
 export type Role = z.infer<typeof Role>;
 export type LostReportInput = z.infer<typeof LostReportInput>;
 export type FoundItemInput = z.infer<typeof FoundItemInput>;

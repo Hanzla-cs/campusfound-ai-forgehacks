@@ -1,3 +1,4 @@
+import { LocationList } from "@/types/contracts";
 import { dbError, failure, institutionParam, scoped, success } from "@/lib/security/api";
 
 // Campus locations for report/intake pickers. Any active member of the institution.
@@ -11,7 +12,7 @@ export async function GET(req: Request) {
       .eq("institution_id", institutionId)
       .order("name");
     if (error) dbError(error);
-    return success(data);
+    return success(LocationList.parse(data ?? []));
   } catch (e) {
     return failure(e);
   }

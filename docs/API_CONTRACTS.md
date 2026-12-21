@@ -1,6 +1,6 @@
 # CampusFound API contract v1 — Phase 1
 Keep shared types in `src/types/contracts.ts`; the matching engine interface is `src/features/matching/contract.ts`.
-All endpoints are same-origin, JSON, session-authenticated. Response envelope: `{data:T,error:null}` or `{data:null,error:{code,message}}`. Errors: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 unavailable resource, 409 conflict, 503 not configured, 500 unexpected server failure. Never send raw SQL/provider errors.
+All endpoints are same-origin, JSON, session-authenticated. Response envelope: `{data:T,error:null}` or `{data:null,error:{code,message}}`. Errors: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 unavailable resource, 409 conflict, 429 report rate limit, 503 not configured, 500 unexpected server failure. Never send raw SQL/provider errors.
 Institution context is explicit in a request and checked against an active membership on the server and in PostgreSQL. No client-supplied user ID, role, status, score or decision actor is trusted. Use UUIDs, ISO-8601 timestamps with offset, category enum, capped text lengths. Mutations do not auto-retry; clients disable duplicate submissions. Status-changing endpoints must be transactional and idempotent before release.
 
 | Method and route | Access | Request | Successful response | Phase 1 scope |
@@ -8,11 +8,12 @@ Institution context is explicit in a request and checked against an active membe
 | GET /api/me | signed in | none | user id, memberships (institution, role) | implemented |
 | GET /api/reports?institutionId=UUID | student, own | institution | ReportSummary[] | implemented |
 | POST /api/reports | student | LostReportInput | 201 ReportSummary | implemented |
+| GET /api/reports/:id?institutionId=UUID | student, own | institution | ReportSummary (404 when unavailable) | local integration proposal |
 | GET /api/inventory?institutionId=UUID | staff/admin | institution | InventorySummary[] (safe projection) | implemented |
 | POST /api/inventory | staff/admin | FoundItemInput incl. restricted detail | 201 InventorySummary (never echo evidence) | implemented |
 | GET /api/locations?institutionId=UUID | any member | institution | {id,name}[] | implemented |
-| POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 {state: matched/no_match, method, version, candidates} | implemented (rules_only, DB-side scoring) |
-| GET /api/reports/:id/matches?institutionId=UUID | owner student or scoped staff | institution | Candidate[] | implemented |
+| POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 RulesMatchResult | implemented locally (rules_only; 0002 required) |
+| GET /api/reports/:id/matches?institutionId=UUID | owner student or scoped staff | institution | Candidate[] | implemented locally; 0002 required |
 | POST /api/claims | student, owns report/candidate | ClaimInput | 201 claim id/status | planned |
 | GET /api/claims?institutionId=UUID | student, own | institution | safe claim list | planned |
 | GET /api/staff/claims?institutionId=UUID | staff/admin | institution | scoped claim queue | planned |
@@ -35,4 +36,10 @@ AI: operate on at most institution-scoped eligible inventory, no IDs of people o
 Planned endpoints DO NOT exist yet; UI may develop against explicitly labeled synthetic fixtures. No fake 200 responses or silently mocked production mode.
 
 ## Rules-only matching (rules-v1)
-Scoring runs in PostgreSQL (`cf_run_rules_match`), so clients cannot submit scores. Same category is required; then 0.30 base + 0.30 description word overlap + 0.15 color + 0.10 location + 0.15 time proximity (14-day decay). Items found more than 1 day before the loss are excluded; scores below 0.45 are not candidates; top 3 kept with factual reasons. Re-running replaces candidates unless a claim already references them (409). AI ranking will persist through a server-only path and keep rules_only as the labeled fallback.
+Scoring runs in PostgreSQL (`cf_run_rules_match`), so clients cannot submit scores. Same category is required; then 0.30 base + 0.30 description word overlap + 0.15 color + 0.10 location + 0.15 time proximity (14-day decay). Items found over 1 day before or over 60 days after the loss are excluded. At least one description token must overlap and score must be at least 0.45; top 3 kept with factual reasons. A loss can be reported up to 60 days previously (and at most one day in the future); no more than 10 reports per student per institution per rolling 24h. The local-only 0002 changes serialize creation per membership and matching per report. Re-running replaces candidates unless a claim already references them (409). AI ranking will persist through a server-only path and keep rules_only as the labeled fallback.
+
+
+## Live adapter readiness
+The location, student report and staff intake routes are based on the foundation. The rules routes require the reviewed 0002 migration; until it is deployed a missing RPC returns HTTP 503 / NOT_CONFIGURED in the integration proposal, never a successful no-match response. GET matches returns persisted rows only and MUST NOT run matching; an empty array alone does not establish that matching was ever run. POST matches is an explicit owner action; a successful no-match uses state "no_match". A repeat POST may replace candidate IDs until a claim exists. Never run POST automatically on load, focus or background refresh. No automatic retry of POST. For status/change errors display the saved report and a clear retry action. Never use match scores as proof of ownership.
+
+The date limit and rate limit are enforced by 0002, not by the currently deployed foundation. Results are limited to 100 recent rows for the report and inventory list; use the proposed direct report GET for detail views rather than searching the first 100. No staff-wide suggestion list, student found-item intake, photo upload, claims, verification, QR or analytics has been implemented by this integration.

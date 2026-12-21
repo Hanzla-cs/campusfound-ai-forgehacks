@@ -35,7 +35,8 @@ returns integer language plpgsql security definer set search_path='' as $$
    raise exception 'forbidden' using errcode='42501';
   end if;
   select * into v_report from public.lost_reports
-   where id = p_report_id and institution_id = p_institution_id and owner_id = v_actor;
+   where id = p_report_id and institution_id = p_institution_id and owner_id = v_actor
+   for update; -- serialize runs for this report; future claim creation must take the same lock
   if not found then raise exception 'forbidden' using errcode='42501'; end if;
   if v_report.status <> 'open' then raise exception 'report not open' using errcode='22023'; end if;
   -- Candidates already referenced by a claim are evidence; never silently replace them.
@@ -126,6 +127,10 @@ create or replace function public.cf_create_lost_report(
  begin
  if v_actor is null or not public.cf_has_role(p_institution_id,array['student']::public.cf_role[]) then raise exception 'forbidden' using errcode='42501'; end if;
  if p_occurred_at is null or p_occurred_at>now()+interval '1 day' or p_occurred_at<now()-interval '60 days' then raise exception 'invalid occurrence' using errcode='22023'; end if;
+ -- Serialize report creation per membership so concurrent requests cannot evade the daily cap.
+ perform 1 from public.memberships m where m.institution_id=p_institution_id
+  and m.user_id=v_actor and m.active and m.role='student' for update;
+ if not found then raise exception 'forbidden' using errcode='42501'; end if;
  if (select count(*) from public.lost_reports l where l.owner_id=v_actor and l.institution_id=p_institution_id and l.created_at>now()-interval '24 hours')>=10 then
   raise exception 'report limit reached' using errcode='CF429';
  end if;
