@@ -1,5 +1,5 @@
 # Database
-Migration: supabase/migrations/202612200001_foundation.sql. 13 logical tables:
+Migration: supabase/migrations/20261220183702_campusfound_foundation.sql. 13 logical tables:
 - institutions; memberships (auth.users + institutional role; no user role self-assignment); campus_locations
 - lost_reports; found_items; found_evidence (restricted)
 - item_images; match_candidates (not directly readable by clients)

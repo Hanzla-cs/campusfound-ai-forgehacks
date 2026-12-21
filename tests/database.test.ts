@@ -15,8 +15,8 @@ test("embedded database foundation",async t=>{
  grant usage on schema auth,public to authenticated,anon;
  grant execute on function auth.uid() to authenticated,anon;
  create table storage.buckets(id text primary key,name text not null,public boolean not null,file_size_limit bigint,allowed_mime_types text[]);`);
- await db.exec(await readFile("supabase/migrations/202612200001_foundation.sql","utf8"));
- await db.exec(await readFile("supabase/migrations/202612200002_rules_matching.sql","utf8"));
+ await db.exec(await readFile("supabase/migrations/20261220183702_campusfound_foundation.sql","utf8"));
+ await db.exec(await readFile("supabase/migrations/20261220183703_rules_matching.sql","utf8"));
  await db.exec(`insert into auth.users values ('${S}'),('${S2}'),('${F}'),('${F2}'); insert into public.institutions(id,name) values ('${A}','Demo A'),('${B}','Demo B');
  insert into public.memberships(institution_id,user_id,role) values ('${A}','${S}','student'),('${A}','${S2}','student'),('${A}','${F}','staff'),('${B}','${F2}','staff');`);
  const LA="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", LB="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

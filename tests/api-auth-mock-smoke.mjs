@@ -1,0 +1,116 @@
+// Actual Next HTTP handlers + local mock Auth/PostgREST, not real Supabase / RLS.
+// No external URL or project secret. Run after npm run build.
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {spawn} from "node:child_process";
+import {setTimeout as delay} from "node:timers/promises";
+const A="11111111-1111-4111-8111-111111111111", B="22222222-2222-4222-8222-222222222222";
+const S="33333333-3333-4333-8333-333333333333", F="55555555-5555-4555-8555-555555555555";
+const R="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", I="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", L="cccccccc-cccc-4ccc-8ccc-cccccccccccc", C="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const b64=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
+const now=Math.floor(Date.now()/1000), occurredAt=new Date().toISOString();
+const users=Object.fromEntries([[S,"student"],[F,"staff"]].map(([id,role])=>[id,{id,aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:occurredAt,mockRole:role}]));
+const jwt=id=>[b64({alg:"HS256",typ:"JWT"}),b64({sub:id,exp:now+3600,role:"authenticated"}),"bW9jay1zaWduYXR1cmU"].join(".");
+const tokens=new Map(Object.keys(users).map(id=>[jwt(id),id]));
+const cookie=id=>"sb-127-auth-token=base64-"+b64({access_token:jwt(id),refresh_token:"mock-refresh",expires_at:now+3600,expires_in:3600,token_type:"bearer",user:users[id]});
+const report={id:R,institution_id:A,category:"electronics",description:"Silver headphones",color:"silver",location_id:L,occurred_at:occurredAt,status:"open",created_at:occurredAt};
+const item={...report,id:I,status:"available"};
+const candidate={id:C,rank:1,score:"0.83",description:"Silver headphones",category:"electronics",color:"silver",location_label:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v1",privateEvidence:"mock-only-hidden"};
+const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";
+const input={institutionId:A,category:"electronics",description:"Silver headphones",color:"silver",locationId:L,occurredAt};
+let mode="normal", runs=0, reportCreates=0, intakeCreates=0;
+const badRequests=[];
+const reply=(res,status,data)=>{res.writeHead(status,{"content-type":"application/json"});res.end(JSON.stringify(data));};
+const error=(res,status,code)=>reply(res,status,{code,message:"Synthetic provider failure: never echo this",details:"mock hidden detail",hint:null});
+const mock=createServer(async(req,res)=>{
+ try{
+  const u=new URL(req.url,"http://127.0.0.1"), p=u.pathname, q=u.searchParams;
+  const id=tokens.get(req.headers.authorization?.replace(/^Bearer /,"")); const role=users[id]?.mockRole;
+  if(p==="/auth/v1/user"){if(!id)return error(res,401,"bad_jwt");return reply(res,200,users[id]);}
+  if(!id)return error(res,401,"bad_jwt");
+  if(p==="/rest/v1/memberships"){
+   if(mode==="membership_failure")return error(res,500,"XX000");
+   assert.equal(q.get("user_id"),"eq."+id);assert.equal(q.get("active"),"eq.true");
+   if(q.has("institution_id"))return reply(res,200,q.get("institution_id")==="eq."+A?[{role}]:[]);
+   return reply(res,200,[{institution_id:A,role,institutions:{name:"Synthetic campus"}}]);
+  }
+  if(p==="/rest/v1/campus_locations"){assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),"id,name");return reply(res,200,[{id:L,name:"Library"}]);}
+  if(p==="/rest/v1/lost_reports"||p==="/rest/v1/found_items"){
+   if(mode==="read_failure")return error(res,500,"XX000");
+   assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),safeFields);
+   if(p.endsWith("lost_reports")){assert.equal(role,"student");assert.equal(q.get("owner_id"),"eq."+S);}
+   else assert.equal(role,"staff");
+   let rows=[p.endsWith("lost_reports")?report:item];if(q.has("id"))rows=rows.filter(row=>"eq."+row.id===q.get("id"));
+   return reply(res,200,req.headers.accept?.includes("vnd.pgrst.object")?rows[0]:rows);
+  }
+  let body="";for await(const chunk of req)body+=chunk;const args=body?JSON.parse(body):{};
+  assert.equal(args.p_institution_id,A);
+  if(p==="/rest/v1/rpc/cf_create_lost_report"){
+   assert.equal(role,"student");if(mode==="rate")return error(res,400,"CF429");
+   assert.equal(args.p_description,input.description);reportCreates++;return reply(res,200,R);
+  }
+  if(p==="/rest/v1/rpc/cf_register_found_item"){
+   assert.equal(role,"staff");assert.equal(args.p_private_evidence,"mock-only-hidden");intakeCreates++;return reply(res,200,I);
+  }
+  if(p==="/rest/v1/rpc/cf_run_rules_match"||p==="/rest/v1/rpc/cf_report_candidates"){
+   if(mode==="missing_rpc")return error(res,404,"PGRST202");
+   if(mode==="sql_missing")return error(res,400,"42883");
+   if(mode==="db_failure")return error(res,500,"XX000");
+   if(args.p_report_id!==R)return error(res,403,"42501");
+   if(p.endsWith("cf_run_rules_match")){assert.equal(role,"student");runs++;if(mode==="conflict")return error(res,409,"23505");return reply(res,200,mode==="no_match"?0:1);}
+   return reply(res,200,mode==="no_match"?[]:[candidate]);
+  }
+  throw Error("unexpected mock route "+p);
+ }catch(e){badRequests.push(String(e));return error(res,500,"MOCK_FAILURE");}
+});
+await new Promise(resolve=>mock.listen(0,"127.0.0.1",resolve));
+const mockUrl="http://127.0.0.1:"+mock.address().port, APP_PORT=3201, base="http://127.0.0.1:"+APP_PORT;
+const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port",String(APP_PORT)],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:mockUrl,NEXT_PUBLIC_SUPABASE_ANON_KEY:"mock-anon-not-a-real-key",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
+let log="";app.stdout.on("data",d=>log+=d);app.stderr.on("data",d=>log+=d);
+let checks=0;
+try{
+ let ready=false;for(let i=0;i<60;i++){try{await fetch(base+"/api/me");ready=true;break;}catch{await delay(150);}}assert.ok(ready,"local Next app not ready");
+ const q="?institutionId="+A, path="/api/reports/"+R+"/matches";
+ const call=async(label,route,actor,expected,body,inspect)=>{
+  const headers={...(actor?{cookie:cookie(actor)}:{}),...(body?{"content-type":"application/json"}:{})};
+  const res=await fetch(base+route,{headers,...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+  const payload=await res.json();assert.equal(res.status,expected,label+" "+JSON.stringify(payload));
+  assert.match(res.headers.get("cache-control")??"",/no-store/);
+  assert.equal(Object.keys(payload).sort().join(","),"data,error");
+  if(expected>=400){assert.equal(payload.data,null);assert.ok(!JSON.stringify(payload).includes("Synthetic provider failure"));assert.ok(!JSON.stringify(payload).includes("mock hidden detail"));}
+  else {assert.equal(payload.error,null);assert.ok(!JSON.stringify(payload).includes("mock-only-hidden"));}
+  inspect?.(payload);checks++;console.log("PASS",label,expected);
+ };
+ await call("anonymous denied","/api/me",null,401,undefined,p=>assert.equal(p.error.code,"UNAUTHENTICATED"));
+ await call("student identity","/api/me",S,200,undefined,p=>assert.equal(p.data.memberships[0].role,"student"));
+ await call("staff identity","/api/me",F,200,undefined,p=>assert.equal(p.data.memberships[0].role,"staff"));
+ await call("student locations","/api/locations"+q,S,200,undefined,p=>assert.deepEqual(p.data,[{id:L,name:"Library"}]));
+ await call("staff locations","/api/locations"+q,F,200);
+ await call("other campus denied","/api/locations?institutionId="+B,S,403);
+ await call("report create","/api/reports",S,201,input,p=>assert.equal(p.data.id,R));
+ await call("reports list","/api/reports"+q,S,200,undefined,p=>assert.deepEqual(p.data,[report]));
+ await call("report detail","/api/reports/"+R+q,S,200,undefined,p=>assert.deepEqual(p.data,report));
+ await call("missing report","/api/reports/"+I+q,S,404);
+ await call("staff cannot submit lost report","/api/reports",F,403,input);
+ await call("staff inventory create","/api/inventory",F,201,{...input,privateEvidence:"mock-only-hidden"},p=>assert.deepEqual(p.data,item));
+ await call("staff inventory list","/api/inventory"+q,F,200,undefined,p=>assert.deepEqual(p.data,[item]));
+ await call("student inventory denied","/api/inventory"+q,S,403);
+ await call("student intake denied","/api/inventory",S,403,{...input,privateEvidence:"mock-only-hidden"});
+ await call("saved matches read",path+q,S,200,undefined,p=>{assert.equal(p.data[0].id,C);assert.equal(p.data[0].score,0.83);assert.equal(p.data[0].locationLabel,"Library");assert.equal(runs,0);});
+ await call("staff saved matches read",path+q,F,200);
+ await call("explicit run",path,S,200,{institutionId:A},p=>{assert.equal(p.data.state,"matched");assert.equal(p.data.method,"rules_only");assert.equal(runs,1);});
+ await call("staff run denied",path,F,403,{institutionId:A});
+ await call("other report denied","/api/reports/"+I+"/matches"+q,S,403);
+ mode="no_match";await call("explicit no match",path,S,200,{institutionId:A},p=>assert.deepEqual(p.data,{state:"no_match",method:"rules_only",version:"rules-v1",candidates:[]}));
+ mode="missing_rpc";await call("missing RPC GET",path+q,S,503,undefined,p=>assert.equal(p.error.code,"NOT_CONFIGURED"));
+ await call("missing RPC POST",path,S,503,{institutionId:A},p=>assert.equal(p.error.code,"NOT_CONFIGURED"));
+ mode="sql_missing";await call("missing SQL function",path,S,503,{institutionId:A},p=>assert.equal(p.error.code,"NOT_CONFIGURED"));
+ mode="db_failure";await call("database failure",path,S,500,{institutionId:A},p=>assert.equal(p.error.code,"INTERNAL"));
+ mode="conflict";await call("existing claim conflict",path,S,409,{institutionId:A},p=>assert.equal(p.error.code,"CONFLICT"));
+ mode="rate";await call("report-rate limit","/api/reports",S,429,input,p=>assert.equal(p.error.code,"RATE_LIMITED"));
+ mode="membership_failure";await call("membership failure","/api/locations"+q,S,500);
+ mode="read_failure";await call("inventory database fault","/api/inventory"+q,F,500);
+ assert.equal(reportCreates,1);assert.equal(intakeCreates,1);assert.deepEqual(badRequests,[]);
+ console.log(checks+" mock authenticated HTTP checks passed; mock accounts only, no hosted SQL.");
+}catch(e){console.error(log.slice(-4000));console.error(badRequests);throw e;}
+finally{app.kill();mock.closeAllConnections();await new Promise(resolve=>mock.close(resolve));}
