@@ -177,7 +177,7 @@ export function Items() {
             <li key={i.id}>
               <ItemPicture category={i.category} size={40} />
               <div className="grow"><strong>{i.description}</strong><p className="mute small">{[locations?.find((l) => l.id === i.location_id)?.name, when(i.occurred_at)].filter(Boolean).join(", ")}</p></div>
-              <span className="status" data-s={i.status}>{{ available: "At the desk", reserved: "Reserved", returned: "Returned" }[i.status]}</span>
+              <span className="status" data-s={i.status}>{{ unverified: "Needs checking", available: "At the desk", reserved: "Reserved", returned: "Returned" }[i.status]}</span>
             </li>
           ))}
         </ul>

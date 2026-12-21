@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-// Captured read-only hosted ledger; not a live CLI dry-run. Refresh it before deploying.
+// Captured read-only hosted ledger, 2026-12-21, after both reviewed migrations were applied. Refresh it before deploying.
 const observed = [
   { version: "20261220183702", sha256: "7fb83aab626387c40643d692aafbdef729bfb48974559aedb008419740ac8c61" },
   { version: "20261220183703", sha256: "175280bc84736288d4c05cd5abd6e633da250b05ee8b52379dc9c1df651f1e0d" },
+  { version: "20261221072112", sha256: "f339527751f9bd5b774b30b4704107cdd03fc6149c14868b2ab7964211f30285" },
+  { version: "20261221210000", sha256: "1752078f9986f02a39fd335dbfd849f9c135ecc2138571db1f245fbf4b996637" },
 ];
-test("the two reviewed migrations are the only additions to the verified hosted baseline", async () => {
+test("the repository holds exactly the four hosted migrations, unchanged", async () => {
   const dir="supabase/migrations";
   const files=(await readdir(dir)).filter(x=>x.endsWith(".sql")).sort();
   assert.deepEqual(files, [
@@ -27,6 +29,5 @@ test("the two reviewed migrations are the only additions to the verified hosted 
     const content=(await readFile(dir+"/"+file, "utf8")).replaceAll("\r\n", "\n");
     assert.equal(createHash("sha256").update(content).digest("hex"),entry.sha256);
   }
-  assert.deepEqual(versions.filter(v=>!observed.some(o=>o.version===v)),["20261221072112","20261221210000"]);
-  assert.ok(versions.at(-1)! > observed.at(-1)!.version);
+  assert.deepEqual(versions, observed.map(o=>o.version));
 });

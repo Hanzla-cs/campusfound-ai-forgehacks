@@ -2,12 +2,12 @@
 
 What each teammate needs to connect to the backend on `feat/core-recovery-engine`. The recovery endpoints are described in [CORE_RECOVERY_API.md](CORE_RECOVERY_API.md). Shared types are in [contracts.ts](../src/types/contracts.ts) and [recovery.ts](../src/types/recovery.ts).
 
-Two migrations are not on the hosted database yet: `20261221072112_core_recovery_engine.sql` and `20261221210000_recovery_hardening_and_dropoff.sql`. Until they are applied, use a local Supabase stack or labeled demo data. Apply the migrations before deploying this API code, because the inventory routes read the new columns.
+All four migrations are on the hosted development database since 2026-12-21. The API is not deployed. Records kept from hosted testing are listed in [HOSTED_TEST_RECORDS.md](HOSTED_TEST_RECORDS.md).
 
 ## Before merging
 
-- `feat/ai-matching` and `feat/mobile-web-ui` were merged with this branch in a throwaway clone. Git reported no conflicts, and all 89 unit tests and lint passed.
-- The combined tree fails `npm run typecheck` and `npm run build` until the UI labels the new `unverified` status. See [Member 3](#member-3-ui).
+- `integration/release-candidate` merges `feat/ai-matching` (`cd5789b`) and `feat/mobile-web-ui` (`7280fe8`) into the backend without conflicts. It adds the one-line `unverified` label the build needs.
+- Use merge commits, not squash or rebase. Both branches started from `d9233fd`, and rewriting the backend history would bring back the old migration file names.
 - Both branches started before the foundation migration was renamed. After each merge, `supabase/migrations` must contain exactly these four files. If `202612200001_foundation.sql` reappears, stop: it would replay the foundation.
 
 ```text
@@ -73,13 +73,9 @@ Still open: a live provider run, threshold calibration on real embeddings, and a
 
 ## Member 3: UI
 
-Add the new status label at `src/features/staff/screens.tsx:180`, which the build needs:
+The `unverified` label in `src/features/staff/screens.tsx` is already on the release candidate. Take it from there.
 
-```ts
-{ unverified: "Needs checking", available: "At the desk", reserved: "Reserved", returned: "Returned" }[i.status]
-```
-
-Then replace the `planned` methods in `src/features/recovery/client.ts`:
+Replace the `planned` methods in `src/features/recovery/client.ts`:
 
 | Client method | Backend call | What has to change |
 | --- | --- | --- |
@@ -111,8 +107,4 @@ This is static text. Load the desk list from `GET /api/dropoff-locations`, which
 
 ## Member 4: QA
 
-Use invented people and items only. Never photograph a real ID, card, key or name.
-
-1. Take plain photos of about ten ordinary items, including one blurry photo.
-2. Time Quick Drop-off once the screen exists. Start the stopwatch when staff take the item and stop when the reference appears. Do ten runs with at least two people. Record every time, then report the median and slowest. The 30-second target is **not measured yet**.
-3. Try the five required cases: blurry photo with a contradictory description, two people claiming one item, a student opening private evidence, staff from another campus opening a record, and a used pickup code. Record steps, expected result, actual result and a screenshot.
+Follow [QA_CHECKLIST.md](QA_CHECKLIST.md).
