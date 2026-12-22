@@ -7,6 +7,7 @@ import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check,
 import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
+import { photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, CATEGORY_LABEL, ErrorNote, Icon, ItemFields, ItemPicture, Loading, Progress, readItemFields, Reasons, waited, when } from "@/features/ui/parts";
 
 const allClaims = (c: RecoveryClient) => c.claims();
@@ -232,20 +233,7 @@ export function NewItem() {
 }
 
 /* ---------- Quick drop-off ---------- */
-/** Makes the photo small enough to send. Drawing it again also drops hidden data such as the place it was taken. */
-async function preparePhoto(file: File): Promise<Blob> {
-  const image = await createImageBitmap(file).catch(() => { throw new Error("We couldn’t read this photo. Use a JPEG, PNG or WebP."); });
-  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
-  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
-  if (!blob) throw new Error("We couldn’t prepare this photo.");
-  return blob;
-}
-const PhotoField = () => <label className="field">Photo<small>Optional. Never photograph ID cards, bank cards or the cut of a key.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>;
-const photoIn = (form: FormData) => { const file = form.get("photo"); return file instanceof File && file.size ? file : null; };
+const PhotoField = () => <label className="field">Photo<small>Optional. Never photograph ID cards, bank cards, the cut of a key, or the hidden detail.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>;
 const CategoryField = ({ value = "" }: { value?: string }) => <label className="field">Type<select className="input" name="category" required defaultValue={value}><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>;
 export function DropOff() {
   const client = useRecovery();
@@ -338,7 +326,7 @@ export function CheckDeposit({ id }: { id: string }) {
     <>
       <div><h1>Check {item.reference}</h1><p className="mute" style={{ marginTop: 6 }}>Dropped off {when(item.received_at)}. After this, students can find it and claim it.</p></div>
       <section className="card stack form">
-        <h2>Photos</h2><p className="mute small">Only staff see these.</p>
+        <h2>Photos</h2><p className="mute small">Students never see these. When photo matching is on, our AI provider compares the first one with a student’s photo, so keep the hidden detail out of the picture.</p>
         {photos.error && <ErrorNote message={photos.error.message} retry={photos.reload} />}
         {/* eslint-disable-next-line @next/next/no-img-element -- short-lived private links must not go through the image cache */}
         {!!photos.data?.length && <div className="photos">{photos.data.map((p, n) => <img key={p.id} src={p.url} alt={`Photo ${n + 1} of the item`} />)}</div>}

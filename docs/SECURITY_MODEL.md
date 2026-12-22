@@ -11,5 +11,7 @@
 - Claims, reviews, pickup codes and handover are now exposed only through transactional RPCs. This supersedes the Phase 1 statement above.
 - `SUPABASE_SERVICE_ROLE_KEY` is optional, server-only, and used for two matching RPCs. It bypasses RLS, so it must not be used elsewhere.
 - Staff do not see the claimant's name in the claim detail. The in-person identity check relies on the pickup code and the desk's own procedure.
-- Uploaded photos keep their EXIF metadata. Use synthetic photos only until metadata is stripped.
+- The app redraws photos in the browser, which removes EXIF metadata. The API does not check this, so a direct upload can keep it.
+- A student's match photo is held in memory for one search and never stored. With `CF_AI_MATCHING=on`, it and the desk's first photo of each compared item are sent to Cohere. Students never receive desk photos or their paths.
+- Use synthetic items only while a Cohere trial key is configured. See [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md).
 - There is no way yet to reject or dispose of a mistaken deposit. It stays `unverified`, which keeps it out of matching and collection.

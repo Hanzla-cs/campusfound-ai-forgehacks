@@ -16,7 +16,7 @@ Institution context is explicit in a request and checked against an active membe
 | POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 MatchRunResult | implemented; AI method only when an engine is connected |
 | GET /api/reports/:id/matches?institutionId=UUID | owner student or scoped staff | institution | Candidate[] | implemented locally; 0002 required |
 | Quick Drop-off and staff item photos | staff/admin | see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md) | see link | implemented; API not deployed |
-| Lost-report photo | student owner | bounded image file | private image reference | planned |
+| Photo for one match search | student owner | raw image, up to 4 MB | see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md) | implemented, off by default; the photo is not stored |
 
 Examples (synthetic only):
 ```json

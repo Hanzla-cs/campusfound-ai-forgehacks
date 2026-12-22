@@ -40,36 +40,26 @@ A location becomes an authorized desk when `campus_locations.is_dropoff` is true
 
 `POST /api/reports/:id/matches` with `{ institutionId }` returns `{ state, method, version, candidates }`. `state` is `matched` or `no_match`. `method` is `rules_only`, `semantic` or `multimodal`. Call it only when the student asks. `GET` on the same path returns stored candidates and never runs matching.
 
+To include a photo, send the raw JPEG, PNG or WebP bytes (up to 4 MB) with `?institutionId=…` in the URL. The photo is compared and never stored. `503 PHOTO_NOT_COMPARED` means nothing was suggested because the comparison did not finish. `503 NOT_CONFIGURED` means photo matching is off.
+
 Rules matching is now `rules-v2`. Words that only repeat the category or colour no longer count, so a report saying "wallet" lists nothing. A match needs two shared specific words, or one plus the same colour or location. If a student gets `no_match` on a short description, suggest adding a brand, material or distinctive mark.
 
 ## Member 2: AI
 
-The server connection is built and tested with a stub engine. No AI provider has been called through it.
+The server connection is built and off by default. Results are in [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md).
 
-1. Fix the contradiction case first. In `scoring.ts`, a wallet description with an unrelated photo (semantic 0.95, visual 0.10) scores 0.53 and passes the 0.48 threshold, because the content gate accepts text **or** photo. The [fixture](../tests/fixtures/multimodal-contradiction.json) requires `no_match`. When a visual score exists, require it to reach `minVisualSimilarity` as well as the semantic floor, and add the fixture as a test.
-2. After the merge, connect the engine in `src/lib/matching/engine.ts`:
-
-```ts
-import { createServerMatchingEngine } from "@/features/matching/server";
-
-export function matchingEngine() {
-  const configured = process.env.COHERE_API_KEY || process.env.OPENAI_API_KEY;
-  return configured ? createServerMatchingEngine({ allowRulesFallback: false }) : null;
-}
-```
-
-3. Set `SUPABASE_SERVICE_ROLE_KEY` on the server only. Without it the route uses rules matching. The key is used for two RPCs and must never have a `NEXT_PUBLIC_` name.
+1. Fixed: the contradiction case below, and photos that fail to load. Keep AI off until [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md) has a passing live result. The original finding: in `scoring.ts`, a wallet description with an unrelated photo (semantic 0.95, visual 0.10) scores 0.53 and passes the 0.48 threshold, because the content gate accepts text **or** photo. The [fixture](../tests/fixtures/multimodal-contradiction.json) requires `no_match`. When a visual score exists, require it to reach `minVisualSimilarity` as well as the semantic floor, and add the fixture as a test.
+2. The engine is connected in `src/lib/matching/engine.ts` and runs only when `CF_AI_MATCHING=on` and a provider key exists.
+3. Set `SUPABASE_SERVICE_ROLE_KEY` on the server only. Without it the route uses rules matching. The key is used for two RPCs and to read the photos of the items being compared, and must never have a `NEXT_PUBLIC_` name.
 
 What the server does around the engine:
 
 - It sends category, description, colour, location ID and time for up to 50 available items in the same institution and category. It sends no private evidence and no user IDs. A vague report is never sent.
 - It checks every returned item again. One ineligible item discards the whole result.
-- It uses rules matching when the engine throws, is unavailable, or returns `rules_only`.
+- It uses rules matching when the engine throws, is unavailable, or returns `rules_only`. With a student photo it returns `PHOTO_NOT_COMPARED` instead.
 - It stores suggestions only. The engine has no way to create or approve a claim, change an item, or issue a pickup code.
 
-`imageRef` is always `null` for now, because students cannot upload a photo with a lost report. Live matching is therefore text-only, and photo matching cannot be demonstrated end to end.
-
-Still open: a live provider run, threshold calibration on real embeddings, and a limit on repeated paid calls. The published evaluation numbers measure the rules matcher, so do not present them as AI accuracy.
+Still open: accuracy on independent photographs, a run against hosted Supabase, and a per-student limit on paid calls. The 96.2% figure measures the rules matcher, so do not present it as AI accuracy.
 
 ## Member 3: UI
 

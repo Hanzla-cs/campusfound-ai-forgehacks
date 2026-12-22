@@ -152,7 +152,7 @@ describe("matching contracts, pre-filters, and pure scoring", () => {
     const { candidates, breakdowns } = rankScoredCandidates(
       lostNoContext,
       [{ item, semanticSimilarity: 0.8, visualSimilarity: null }],
-      { method: "semantic", version: "test-v1" },
+      { version: "test-v1" },
     );
 
     assert.equal(candidates.length, 1);
@@ -176,7 +176,7 @@ describe("matching contracts, pre-filters, and pure scoring", () => {
     const { candidates, breakdowns } = rankScoredCandidates(
       BASE_LOST,
       [{ item, semanticSimilarity: 0.12, visualSimilarity: null }],
-      { method: "semantic", version: "test-v1" },
+      { version: "test-v1" },
     );
 
     assert.equal(breakdowns[0].passedContentGate, false);
@@ -194,7 +194,7 @@ describe("matching contracts, pre-filters, and pure scoring", () => {
     const { candidates } = rankScoredCandidates(
       BASE_LOST,
       items.map((item) => ({ item, semanticSimilarity: 0.82, visualSimilarity: null })),
-      { method: "semantic", version: "test-v1", locationLabels: EVAL_LOCATION_LABELS },
+      { version: "test-v1", locationLabels: EVAL_LOCATION_LABELS },
     );
 
     assert.equal(candidates.length, 3);
@@ -310,7 +310,7 @@ describe("semantic, multimodal, caching, and provider failover", () => {
     assert.equal(res.candidates[0].id, "a0000000-0000-4000-8000-000000000001");
   });
 
-  test("combines visual (40%) + semantic (30%) in multimodal mode and degrades safely to semantic when photo fails", async () => {
+  test("combines visual (40%) + semantic (30%) in multimodal mode and withholds the item when its photo fails", async () => {
     const provider = new StubEmbeddingProvider({
       name: "cohere",
       model: "embed-v4.0",
@@ -359,7 +359,7 @@ describe("semantic, multimodal, caching, and provider failover", () => {
     assert.ok(res.candidates[0].score > res.candidates[1].score);
     assert.ok(res.candidates[0].reasons.some((r) => r.toLowerCase().includes("visual")));
 
-    // Now test graceful fallback when image embedding throws -> text-only semantic still works!
+    // When image embedding throws, the contradiction check did not run, so text alone cannot pass
     const failingImgProvider = new StubEmbeddingProvider({
       name: "cohere",
       model: "embed-v4.0",
@@ -381,8 +381,8 @@ describe("semantic, multimodal, caching, and provider failover", () => {
         }),
       ],
     });
-    assert.equal(degraded.state, "matched");
-    assert.equal(degraded.method, "semantic");
+    assert.equal(degraded.state, "unavailable");
+    assert.deepEqual(degraded.candidates, []);
   });
 
   test("falls back Cohere -> OpenAI -> honestly labeled rules_only, or returns unavailable when fallback disabled", async () => {
