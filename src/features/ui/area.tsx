@@ -9,7 +9,7 @@ import "./ui.css";
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 const BLOCKED = {
   forbidden: ["You don’t have access to this area", "Sign in with an account that belongs here."],
-  not_configured: ["CampusFound isn’t connected yet", "The development backend has no configuration. Set it in .env.local, or run the labeled demo with NEXT_PUBLIC_CF_DEMO=1."],
+  not_configured: ["CampusFound isn’t connected yet", "The campus system isn’t available right now. Try again later, or ask at the campus desk."],
   error: ["We couldn’t check your access", "Reload the page to try again."],
 } as const;
 

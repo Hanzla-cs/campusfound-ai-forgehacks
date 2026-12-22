@@ -256,6 +256,8 @@ export function demoClient(): RecoveryClient {
         } : i),
       });
     },
+    pendingClaims: async () => read().claims.filter((c) => c.status === "submitted").length,
+    pickups: async () => { const s = read(); return s.claims.filter((c) => c.status === "approved").map((c) => list(s, c)); },
     claims: async () => { const s = read(); return s.claims.filter((c) => c.status === "submitted" || c.status === "approved").map((c) => list(s, c)).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)); },
     claimById: async (id): Promise<ClaimDetail> => {
       const s = read(), c = claimIn(s, id), item = s.items.find((i) => i.id === c.itemId)!, flags = flagsOf(s, c);
