@@ -1,3 +1,4 @@
+import { IMAGES_PER_REQUEST, TEXTS_PER_REQUEST } from "./config";
 import {
   ProviderError,
   type EmbeddingInputType,
@@ -48,9 +49,9 @@ export class ProviderRateLimiter {
   }
 
   /**
-   * Attempts to reserve one outbound call slot. Returns `false` if any window is saturated.
+   * Reserves `calls` outbound slots together, or none. Returns `false` if any window lacks room.
    */
-  tryAcquire(): boolean {
+  tryAcquire(calls = 1): boolean {
     const current = this.now();
     this.prune(current);
     for (const w of this.windows) {
@@ -60,11 +61,11 @@ export class ProviderRateLimiter {
         if (this.timestamps[i] > cutoff) count += 1;
         else break;
       }
-      if (count >= w.maxCalls) {
+      if (count + calls > w.maxCalls) {
         return false;
       }
     }
-    this.timestamps.push(current);
+    for (let i = 0; i < calls; i += 1) this.timestamps.push(current);
     return true;
   }
 
@@ -111,7 +112,7 @@ export class RateLimitedEmbeddingProvider implements EmbeddingProvider {
 
   async embedTexts(texts: readonly string[], inputType: EmbeddingInputType): Promise<number[][]> {
     if (texts.length === 0) return [];
-    if (!this.limiter.tryAcquire()) {
+    if (!this.limiter.tryAcquire(Math.ceil(texts.length / TEXTS_PER_REQUEST))) {
       throw new ProviderError(
         this.name,
         "RATE_LIMIT",
@@ -131,7 +132,7 @@ export class RateLimitedEmbeddingProvider implements EmbeddingProvider {
       );
     }
     if (images.length === 0) return [];
-    if (!this.limiter.tryAcquire()) {
+    if (!this.limiter.tryAcquire(Math.ceil(images.length / IMAGES_PER_REQUEST))) {
       throw new ProviderError(
         this.name,
         "RATE_LIMIT",

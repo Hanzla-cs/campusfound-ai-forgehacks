@@ -72,7 +72,7 @@ describe("no-match and zero-quota edge cases", () => {
     const res = await engine.rank({ lost: SAMPLE_LOST, candidates: [] });
     assert.equal(res.state, "no_match");
     assert.deepEqual(res.candidates, []);
-    assert.equal(res.method, "semantic");
+    assert.equal(res.method, "rules_only");
     assert.equal(called, false);
   });
 
@@ -306,11 +306,12 @@ describe("partial image availability, determinism, and concurrency safety", () =
     });
 
     assert.equal(diag.result.state, "matched");
-    assert.equal(diag.result.method, "multimodal");
+    assert.equal(diag.result.method, "semantic");
     assert.equal(diag.visualAttempted, true);
     assert.equal(diag.visualAppliedCount, 1);
-    assert.equal(diag.result.candidates.length, 3);
-    // Candidate 1 got visual weight (0.4); candidates 2 & 3 renormalized without visual
+    // Candidate 2's photo failed to load, so it is withheld instead of passing on text alone
+    assert.deepEqual(diag.result.candidates.map((c) => c.id.slice(-1)), ["1", "3"]);
+    assert.equal(diag.photoCheckIncompleteCount, 1);
     const b1 = diag.breakdowns.find((b) => b.itemId.endsWith("0001"));
     const b2 = diag.breakdowns.find((b) => b.itemId.endsWith("0002"));
     assert.equal(b1?.effectiveWeights.visual, 0.4);

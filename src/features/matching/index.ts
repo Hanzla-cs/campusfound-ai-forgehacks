@@ -27,6 +27,11 @@ export {
   type ProviderAttemptDiagnostic,
 } from "./engine";
 export {
+  buildProviderChain,
+  type ProviderChainOptions,
+  type ProviderRateLimiters,
+} from "./provider-chain";
+export {
   CachedEmbeddingProvider,
   CohereEmbedV4Provider,
   OpenAIEmbeddingProvider,

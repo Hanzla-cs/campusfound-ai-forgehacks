@@ -8,6 +8,7 @@ import { tagNumber, type CaseView, type MatchView, type PickupPass, type Recover
 import { resetDemo } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { RecoveryRiskByCategory } from "@/types/recovery";
+import { photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
 
 const TABS = [["Home", "/student", "home"], ["Reports", "/student/reports", "list"], ["Activity", "/student/activity", "activity"], ["Profile", "/student/profile", "person"]] as const;
@@ -230,14 +231,23 @@ export function ReportDetail({ id }: { id: string }) {
 
 /* ---------- Matches ---------- */
 const NUMBER = ["", "One item", "Two items", "Three items"];
-export function Matches({ id }: { id: string }) {
+export function Matches({ id, photos = false }: { id: string; photos?: boolean }) {
   const client = useRecovery();
   const saved = useLoad(useCallback((c: RecoveryClient) => c.matches(id), [id]));
   const [found, setFound] = useState<MatchView | null>(null);
   const [none, setNone] = useState(false);
+  const [sentPhoto, setSentPhoto] = useState(false);
   const { busy, error: failed, run } = useAction();
   const data = found ?? saved.data, error = found ? undefined : saved.error;
-  const search = () => { if (!busy) void run(async () => { setNone(false); setFound(await client.runMatches(id)); }); };
+  const search = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const photo = photoIn(new FormData(e.currentTarget));
+    void run(async () => {
+      const view = await client.runMatches(id, photo ? await preparePhoto(photo) : undefined);
+      setNone(false); setSentPhoto(!!photo); setFound(view);
+    });
+  };
   return (
     <>
       <Top back={`Tag ${tagNumber(id)}`} href={`/student/reports/${id}`} />
@@ -251,7 +261,7 @@ export function Matches({ id }: { id: string }) {
       {data?.state === "matched" && !none && (
         <>
           <h1>{NUMBER[data.candidates.length]} could be yours</h1>
-          <p className="mute">{data.candidates[0].method === "rules_only" ? "Compared by simple rules: type, description, color, place and time." : data.candidates[0].method === "multimodal" ? "AI compared descriptions and photos." : "AI compared descriptions."}</p>
+          <p className="mute">{data.candidates[0].method === "rules_only" ? "Compared by simple rules: type, description, color, place and time." : data.candidates[0].method === "multimodal" ? "AI compared descriptions and photos." : sentPhoto ? "AI compared descriptions. Not every item here has a desk photo to compare with yours." : "AI compared descriptions."}</p>
           {data.candidates.map((m) => (
             <article key={m.id} className="side-tag candidate" data-stage={m.rank === 1 ? "match" : undefined} style={{ background: "#fff" }}>
               <div className="between" style={{ alignItems: "flex-start" }}>
@@ -267,7 +277,12 @@ export function Matches({ id }: { id: string }) {
         </>
       )}
       {failed && <ErrorNote message={failed.message} />}
-      {data?.canRun && (data.state !== "matched" || none) && <button type="button" className="btn" disabled={busy} onClick={search}>{busy ? "Looking…" : data.state === "not_run" ? "Find possible matches" : "Search again"}</button>}
+      {data?.canRun && (data.state !== "matched" || none) && (
+        <form className="stack" onSubmit={search}>
+          {photos && !client.demo && <label className="field">Photo of your item<small>Optional. We send it to an AI service to compare with the desk’s photos. CampusFound doesn’t keep it. Leave out faces, ID cards, bank cards and the cut of a key.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" /></label>}
+          <button className="btn" disabled={busy}>{busy ? "Looking…" : data.state === "not_run" ? "Find possible matches" : "Search again"}</button>
+        </form>
+      )}
       {data && (none || data.state === "no_match") && <Link className="btn quiet" href={`/student/reports/${id}`}>Back to your tag</Link>}
     </>
   );

@@ -101,12 +101,16 @@ async function runSplit(
         engine,
         inventory,
         cases,
+        pauseMs: LIVE_PAUSE_MS,
       }),
     );
   }
 
   return summaries;
 }
+
+/** A case makes at most two calls. Cohere trial keys allow 100 calls a minute. */
+const LIVE_PAUSE_MS = 1_250;
 
 function getArgValue(prefix: string): string | undefined {
   const match = process.argv.find((a) => a.startsWith(prefix));

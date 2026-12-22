@@ -4,8 +4,10 @@ import {
   COHERE_EMBED_MODEL,
   DEFAULT_EMBEDDING_DIMENSION,
   DEFAULT_PROVIDER_TIMEOUT_MS,
+  IMAGES_PER_REQUEST,
   MAX_IMAGE_BYTES,
   OPENAI_EMBED_MODEL,
+  TEXTS_PER_REQUEST,
   type AllowedImageMimeType,
 } from "./config";
 
@@ -101,12 +103,14 @@ async function fetchJsonWithTimeout(
     }
     try {
       return await response.json();
-    } catch {
+    } catch (err) {
+      // The deadline also covers a body that stalls after the headers arrive.
+      if (controller.signal.aborted) throw err;
       throw new ProviderError(provider, "INVALID_RESPONSE", `${provider} returned invalid JSON`);
     }
   } catch (err) {
     if (err instanceof ProviderError) throw err;
-    if (err instanceof Error && err.name === "AbortError") {
+    if (controller.signal.aborted) {
       throw new ProviderError(provider, "TIMEOUT", `${provider} request timed out after ${timeoutMs}ms`);
     }
     throw new ProviderError(provider, "HTTP_ERROR", `${provider} network request failed`);
@@ -184,7 +188,7 @@ export class CohereEmbedV4Provider implements EmbeddingProvider {
     if (texts.length === 0) return [];
     const results: number[][] = [];
 
-    for (const batch of chunkArray(texts, 96)) {
+    for (const batch of chunkArray(texts, TEXTS_PER_REQUEST)) {
       const payload = await fetchJsonWithTimeout(
         this.fetchImpl,
         this.name,
@@ -219,8 +223,7 @@ export class CohereEmbedV4Provider implements EmbeddingProvider {
     const dataUris = images.map(validateResolvedImage);
     const results: number[][] = [];
 
-    // Keep image batches small to stay well below Cohere's combined payload size limit.
-    for (const batch of chunkArray(dataUris, 4)) {
+    for (const batch of chunkArray(dataUris, IMAGES_PER_REQUEST)) {
       const payload = await fetchJsonWithTimeout(
         this.fetchImpl,
         this.name,
@@ -294,7 +297,7 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
     if (texts.length === 0) return [];
     const results: number[][] = [];
 
-    for (const batch of chunkArray(texts, 96)) {
+    for (const batch of chunkArray(texts, TEXTS_PER_REQUEST)) {
       const payload = await fetchJsonWithTimeout(
         this.fetchImpl,
         this.name,
@@ -321,7 +324,10 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
         throw new ProviderError(this.name, "INVALID_RESPONSE", "OpenAI returned unexpected embedding payload");
       }
 
-      const ordered = [...data].sort((a, b) => Number(a.index) - Number(b.index));
+      const ordered = [...data].sort((a, b) => Number(a?.index) - Number(b?.index));
+      if (ordered.some((entry, position) => entry?.index !== position)) {
+        throw new ProviderError(this.name, "INVALID_RESPONSE", "OpenAI returned unexpected embedding positions");
+      }
       const vectors = ordered.map((item) => item.embedding);
       results.push(...validateVectors(this.name, vectors, batch.length, this.dimension));
     }

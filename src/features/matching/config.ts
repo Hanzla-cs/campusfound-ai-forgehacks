@@ -54,10 +54,19 @@ export const DEFAULT_TIME_WINDOW: Readonly<TimeWindowConfig> = Object.freeze({
 });
 
 export const MAX_CANDIDATES = 3;
+/**
+ * Photos compared per search, closest descriptions first. With the student's own photo that is five
+ * images, the trial key's limit for a minute. Items past this are withheld, not suggested on text.
+ */
+export const MAX_PHOTO_CHECKS = 4;
 export const MAX_REASONS = 5;
 export const DEFAULT_EMBEDDING_DIMENSION = 512;
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // Matches campusfound-items private bucket limit (5 MB)
+
+/** Inputs per HTTP request. Three 5 MB photos stay under Cohere's 20 MB request limit once base64 encoded. */
+export const TEXTS_PER_REQUEST = 96;
+export const IMAGES_PER_REQUEST = 3;
 
 export const RULES_VERSION = "rules-v1";
 export const RULES_FALLBACK_VERSION = "rules-v1-fallback";

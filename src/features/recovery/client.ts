@@ -75,8 +75,8 @@ export interface RecoveryClient {
   createReport(input: Omit<LostReportInput, "institutionId">): Promise<ReportSummary>;
   /** Reads saved matches. Never starts a search. */
   matches(reportId: string): Promise<MatchView>;
-  /** Starts a search. Only call this when the student asks. */
-  runMatches(reportId: string): Promise<MatchView>;
+  /** Starts a search. Only call this when the student asks. The photo is compared and never stored. */
+  runMatches(reportId: string, photo?: Blob): Promise<MatchView>;
   submitClaim(reportId: string, candidateId: string, evidence: Evidence): Promise<void>;
   /** The student makes the pass. A new one stops the last one working. */
   createPass(reportId: string): Promise<PickupPass>;
@@ -264,12 +264,16 @@ export function liveClient(institutionId: string): RecoveryClient {
       const mine = forReport(own, id), left = untried(saved, mine);
       return { state: left.length ? "matched" : mine.length ? "no_match" : "not_run", candidates: left, canRun: mine.length === 0 };
     },
-    runMatches: async (id) => {
-      const run = confirmed(MatchRunResult, await send(`/api/reports/${at(id)}/matches`, {}, {
+    runMatches: async (id, photo) => {
+      const path = `/api/reports/${at(id)}/matches`, messages: Messages = {
         CONFLICT: "This report already has a claim, so its matches can’t be searched again.",
-        INVALID_INPUT: "Only an open report can be matched.",
+        INVALID_INPUT: photo ? "Use a JPEG, PNG or WebP photo under 4 MB, and an open report." : "Only an open report can be matched.",
         NOT_CONFIGURED: "Matching isn’t available right now. Your report is saved and stays open.",
-      }));
+        RATE_LIMITED: "You’ve used your photo searches for now. Try again later, or search without the photo.",
+      };
+      const run = confirmed(MatchRunResult, photo
+        ? await call(`${path}${q}`, { method: "POST", headers: { "content-type": photo.type }, body: photo }, messages).finally(changed)
+        : await send(path, {}, messages));
       return { state: run.state, candidates: [...run.candidates], canRun: true };
     },
     submitClaim: async (reportId, candidateId, privateEvidence) => {

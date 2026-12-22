@@ -128,6 +128,8 @@ export interface ComponentBreakdown {
   color: number | null;
   effectiveWeights: Partial<SignalWeights>;
   combinedScore: number;
+  /** The words are close enough and both sides have a photo, but those were not compared, so the item is withheld. */
+  photoCheckIncomplete: boolean;
   passedContentGate: boolean;
   passedThreshold: boolean;
 }
@@ -135,11 +137,11 @@ export interface ComponentBreakdown {
 export interface ScoreCandidateInput {
   item: EligibleItem;
   semanticSimilarity: number;
+  /** Null when no comparison was made. If both sides have a photo, that withholds the item. */
   visualSimilarity: number | null;
 }
 
 export interface RankSemanticOptions {
-  method: "semantic" | "multimodal";
   version: string;
   weights?: SignalWeights;
   thresholds?: MatchingThresholds;
@@ -150,6 +152,11 @@ export interface RankSemanticOptions {
 export interface RankedOutput {
   candidates: Candidate[];
   breakdowns: ComponentBreakdown[];
+}
+
+/** A photo on both sides must be compared before the pair can be suggested. */
+export function needsPhotoCheck(lost: MatchInput, item: EligibleItem): boolean {
+  return Boolean(lost.imageRef && item.features.imageRef);
 }
 
 /**
@@ -245,11 +252,14 @@ export function rankScoredCandidates(
     // - When a visual similarity score exists, BOTH text and photo must meet their
     //   minimum similarity floors so a matching description paired with an unrelated
     //   (contradictory) photo returns `no_match` instead of leaking a candidate.
+    // - When both sides have a photo but no score exists, the contradiction check did not run,
+    //   so text alone is not enough.
+    const passedText = semantic >= thresholds.minSemanticSimilarity;
+    const photoCheckIncomplete = passedText && needsPhotoCheck(lost, entry.item) && visual === null;
     const passedContentGate =
-      visual !== null
-        ? semantic >= thresholds.minSemanticSimilarity &&
-          visual >= thresholds.minVisualSimilarity
-        : semantic >= thresholds.minSemanticSimilarity;
+      !photoCheckIncomplete &&
+      passedText &&
+      (visual === null || visual >= thresholds.minVisualSimilarity);
 
     const passedThreshold = passedContentGate && combinedScore >= thresholds.aiMinScore;
 
@@ -262,6 +272,7 @@ export function rankScoredCandidates(
       color,
       effectiveWeights,
       combinedScore,
+      photoCheckIncomplete,
       passedContentGate,
       passedThreshold,
     };
@@ -321,7 +332,7 @@ export function rankScoredCandidates(
       color: entry.item.features.color,
       locationLabel,
       reasons: reasons.slice(0, MAX_REASONS),
-      method: options.method,
+      method: b.visual === null ? "semantic" : "multimodal",
       version: options.version,
     });
   });
