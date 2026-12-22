@@ -1,0 +1,41 @@
+{
+  "case": "Contradictory image and description",
+  "report": {
+    "description": "Black leather wallet with a brass snap and three card slots",
+    "category": "wallets",
+    "imageScene": "A bright blue aluminum water bottle with a loop cap on a plain white surface"
+  },
+  "candidates": [
+    {
+      "fixtureId": "matching-text",
+      "description": "Black leather wallet with a brass snap and three card slots",
+      "category": "wallets",
+      "imageScene": "Black wallet with a brass snap on a plain white surface"
+    },
+    {
+      "fixtureId": "matching-image",
+      "description": "Bright blue aluminum water bottle with a loop cap",
+      "category": "bottles",
+      "imageScene": "A bright blue aluminum water bottle with a loop cap on a plain white surface"
+    }
+  ],
+  "expected": {
+    "state": "no_match",
+    "candidates": [],
+    "reportStatus": "open",
+    "claimsCreated": 0,
+    "approvalsCreated": 0,
+    "collectionAuthorizationsCreated": 0
+  },
+  "positiveControl": {
+    "reportImageScene": "Black wallet with a brass snap on a plain white surface",
+    "eligibleFixtureId": "matching-text"
+  },
+  "prohibitedModelFields": [
+    "privateEvidence",
+    "claimantId",
+    "decision",
+    "approval",
+    "pickupToken"
+  ]
+}

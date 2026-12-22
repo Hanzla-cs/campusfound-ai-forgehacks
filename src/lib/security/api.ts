@@ -26,21 +26,29 @@ export async function scoped(institutionId:string,roles:Role[]){
   return {db,user};
 }
 export function institutionParam(req:Request){return new URL(req.url).searchParams.get("institutionId")??"";}
-export async function jsonBody(req:Request){
+export function sameOrigin(req:Request){
   const origin=req.headers.get("origin");
   if(origin && origin!==new URL(req.url).origin) throw new ApiError(403,"FORBIDDEN","Cross-origin mutation denied");
-  if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ApiError(400,"INVALID_INPUT","JSON required");
-  const max=16_384;
+}
+export async function boundedBody(req:Request,max:number){
   if(Number(req.headers.get("content-length")??0)>max) throw new ApiError(400,"INVALID_INPUT","Request too large");
-  const reader=req.body?.getReader(); if(!reader) throw new ApiError(400,"INVALID_INPUT","JSON required");
+  const reader=req.body?.getReader(); if(!reader) throw new ApiError(400,"INVALID_INPUT","Request body required");
   const chunks:Uint8Array[]=[]; let count=0;
   while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>max){await reader.cancel();throw new ApiError(400,"INVALID_INPUT","Request too large");}chunks.push(value);}
-  try{return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;}catch{throw new ApiError(400,"INVALID_INPUT","Invalid JSON");}
+  return Buffer.concat(chunks);
+}
+export async function jsonBody(req:Request){
+  sameOrigin(req);
+  if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ApiError(400,"INVALID_INPUT","JSON required");
+  const body=await boundedBody(req,16_384);
+  try{return JSON.parse(body.toString("utf8")) as unknown;}catch{throw new ApiError(400,"INVALID_INPUT","Invalid JSON");}
 }
 export function dbError(error:{code?:string}):never{
  if(error.code==="42501") throw new ApiError(403,"FORBIDDEN","Access denied");
+ if(error.code==="CF429") throw new ApiError(429,"RATE_LIMITED","Too many reports. Try again later");
  if(error.code==="23505") throw new ApiError(409,"CONFLICT","Record conflicts with existing state");
  if(["23503","23514","23502","22023","22P02"].includes(error.code??"")) throw new ApiError(400,"INVALID_INPUT","Record violates validation constraints");
  throw new ApiError(500,"INTERNAL","Database operation failed");
 }
 export const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";
+export const inventoryFields = safeFields+",reference,received_at,received_location_id,storage_location";

@@ -8,7 +8,10 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:postgres": "node --test tests/recovery-postgres.mjs",
+    "test:http-auth": "node tests/api-auth-mock-smoke.mjs",
+    "test:e2e": "node --test tests/recovery-e2e.mjs"
   },
   "keywords": [],
   "type": "module",

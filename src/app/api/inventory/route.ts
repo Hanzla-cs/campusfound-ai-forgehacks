@@ -1,8 +1,11 @@
-import { FoundItemInput } from "@/types/contracts";
-import { ApiError, dbError, failure, institutionParam, jsonBody, safeFields, scoped, success } from "@/lib/security/api";
+import { FoundItemInput, InventoryStatus } from "@/types/contracts";
+import { ApiError, dbError, failure, institutionParam, inventoryFields, jsonBody, scoped, success } from "@/lib/security/api";
 export async function GET(req:Request){
  try{const institutionId=institutionParam(req);const {db}=await scoped(institutionId,["staff","institution_admin"]);
- const {data,error}=await db.from("found_items").select(safeFields).eq("institution_id",institutionId).order("created_at",{ascending:false}).limit(100);
+ const status=new URL(req.url).searchParams.get("status");
+ let query=db.from("found_items").select(inventoryFields).eq("institution_id",institutionId);
+ if(status!==null){const parsed=InventoryStatus.safeParse(status);if(!parsed.success) throw new ApiError(400,"INVALID_INPUT","Invalid status");query=query.eq("status",parsed.data);}
+ const {data,error}=await query.order("created_at",{ascending:false}).limit(100);
  if(error) dbError(error);return success(data);}catch(e){return failure(e);}
 }
 export async function POST(req:Request){
@@ -10,6 +13,6 @@ export async function POST(req:Request){
  const x=parsed.data;const {db}=await scoped(x.institutionId,["staff","institution_admin"]);
  const {data:id,error}=await db.rpc("cf_register_found_item",{p_institution_id:x.institutionId,p_category:x.category,p_description:x.description,p_color:x.color??null,p_location_id:x.locationId??null,p_occurred_at:x.occurredAt,p_private_evidence:x.privateEvidence,p_custody_note:x.custodyNote??null});
  if(error) dbError(error);
- const r=await db.from("found_items").select(safeFields).eq("id",id).eq("institution_id",x.institutionId).single();
+ const r=await db.from("found_items").select(inventoryFields).eq("id",id).eq("institution_id",x.institutionId).single();
  if(r.error) dbError(r.error);return success(r.data,201);}catch(e){return failure(e);}
 }

@@ -9,6 +9,9 @@ export async function supabaseServer() {
   const jar=await cookies();
   return createServerClient(url,key,{cookies:{
     getAll:()=>jar.getAll(),
-    setAll:(entries)=>{for(const {name,value,options} of entries) jar.set(name,value,options);}
+    setAll:(entries)=>{
+      // Server Components cannot write cookies; src/proxy.ts refreshes the session instead.
+      try{for(const {name,value,options} of entries) jar.set(name,value,options);}catch{}
+    }
   }});
 }
