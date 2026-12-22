@@ -26,10 +26,12 @@ export const secret = (text) => { secrets.add(text); return text; };
 export const appLog = out + "/app.log";
 let app;
 export async function startApp() {
+  // Another copy left on this port would answer in place of the one under test, and its log would be lost.
+  if (await fetch(base + "/api/me").then(() => true, () => false)) throw new Error("Port 3210 is already in use. Stop the other app first.");
   app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "3210"], {
     env: { ...process.env, CF_E2E_SERVICE_KEY: "", NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon, NEXT_TELEMETRY_DISABLED: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => appendFileSync(appLog, chunk));
-  for (let i = 0; i < 100; i++) { try { await fetch(base + "/api/me"); return; } catch { await delay(150); } }
+  for (let i = 0; i < 100; i++) { if (app.exitCode !== null) throw new Error("The app stopped while starting"); try { await fetch(base + "/api/me"); return; } catch { await delay(150); } }
   throw new Error("The app did not start");
 }
 export async function stopApp() { const gone = new Promise((r) => app.once("exit", r)); app.kill(); await gone; }
