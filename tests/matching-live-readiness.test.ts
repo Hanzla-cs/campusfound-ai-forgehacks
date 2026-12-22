@@ -74,6 +74,29 @@ describe("a photo comparison that cannot finish never becomes a text-only match"
   });
 });
 
+test("an item whose words are too far off is refused without sending its photo", async () => {
+  const engine = new CampusFoundMatchingEngine({
+    providers: [provider({ embedTexts: async (texts, type) => texts.map(() => (type === "search_query" ? [1, 0] : [0, 1])), embedImages: async () => assert.fail("photo sent") })],
+    imageResolver: resolves, allowRulesFallback: false,
+  });
+  const diag = await engine.rankWithDiagnostics({ lost, candidates: [item(WALLET, "found.jpg")] });
+  assert.equal(diag.result.state, "no_match");
+  assert.equal(diag.photoCheckIncompleteCount, 0);
+});
+
+test("one search compares at most four desk photos and withholds the rest", async () => {
+  let sent = 0;
+  const engine = new CampusFoundMatchingEngine({
+    providers: [provider({ embedImages: async (images) => { sent += images.length; return images.map((_, n) => (n ? [0, 1] : [1, 0])); } })],
+    imageResolver: resolves, allowRulesFallback: false,
+  });
+  const candidates = Array.from({ length: 6 }, (_, n) => item(`a0000000-0000-4000-8000-00000000001${n}`, `found-${n}.jpg`));
+  const diag = await engine.rankWithDiagnostics({ lost, candidates });
+  assert.equal(sent, 5);
+  assert.equal(diag.photoCheckIncompleteCount, 2);
+  assert.equal(diag.result.state, "unavailable", "four mismatches do not prove there is no match");
+});
+
 describe("result labels say what was actually compared", () => {
   test("each candidate carries its own method and a mixed list is not called multimodal", async () => {
     const engine = new CampusFoundMatchingEngine({ providers: [provider()], imageResolver: resolves, allowRulesFallback: false });

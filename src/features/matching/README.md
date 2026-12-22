@@ -80,10 +80,10 @@ To test live embeddings, copy `.env.example` to `.env.local` (never commit `.env
 
 ## Measured Results (22 December 2026)
 
-> **Disclosure:** The metrics below measure the deterministic `rules_only` baseline only — do **not** present them as live AI/embedding accuracy. Live Cohere/OpenAI evaluation requires verified API credentials.
+> **Disclosure:** The metrics below measure the deterministic `rules_only` baseline only — do **not** present them as live AI/embedding accuracy. Live Cohere results are in [docs/LIVE_AI_VALIDATION.md](../../../docs/LIVE_AI_VALIDATION.md).
 
 ### Provider Live Verification Status
-- **Cohere Embed v4.0 (`COHERE_API_KEY`):** **NOT RUN** — key not yet configured in local `.env.local`.
+- **Cohere Embed v4.0 (`COHERE_API_KEY`):** **PASS** on December 22, 2026, held-out text. Independent photos **NOT RUN**.
 - **OpenAI `text-embedding-3-small` (`OPENAI_API_KEY`):** **FAIL (`RATE_LIMIT` / HTTP 429)** in local shell environment; error sanitized cleanly with zero key leakage.
 
 ### Offline Synthetic Evaluation (100 cases, disjoint physical items across all 8 categories)
@@ -94,10 +94,10 @@ To test live embeddings, copy `.env.example` to `.env.local` (never commit `.env
 | Rules baseline | `held_out` (80) | `rules_only` | 50/52 (96.2%) | 50/52 (96.2%) | 0/28 (0%) | 8/8 (100%) | 0.27 ms | 0.59 ms |
 
 - **Held-out breakdown (`rules_only`, 80 cases):** `direct_match` 21/21 (100%), `paraphrase_match` 6/8 (75.0%), `lookalike_match` 10/10 (100%), `unknown_context_match` 13/13 (100%), `no_match` 16/16 (100%), `anti_fishing` 8/8 (100%), `out_of_window` 4/4 (100%).
-- **Observed misses:** `dev-02`, `ho-02`, and `ho-46` are zero-keyword-overlap paraphrases (e.g., `"wall charger brick and woven type-C cord"` vs `"USB-C laptop power adapter with braided charging cable"`), demonstrating the exact gap live semantic embeddings close once credentials are verified.
+- **Observed misses:** `dev-02`, `ho-02`, and `ho-46` are zero-keyword-overlap paraphrases (e.g., `"wall charger brick and woven type-C cord"` vs `"USB-C laptop power adapter with braided charging cable"`), the gap semantic embeddings close: live Cohere matched all three.
 
 ## Known Limitations
 - Live validation status, key setup and the photo evaluation are in [docs/LIVE_AI_VALIDATION.md](../../../docs/LIVE_AI_VALIDATION.md).
-- Live Cohere Embed v4.0 and OpenAI semantic evaluation numbers are **pending verified API credentials** and are not claimed above.
-- Multimodal image-to-image accuracy has been verified with deterministic mocked embeddings and wire-format tests, but **real paired-photo evaluation** requires independent synthetic item photos (e.g., from Member 4 `docs/qa`) plus live `COHERE_API_KEY`.
+- OpenAI semantic evaluation has not been run. No OpenAI key is configured.
+- Multimodal image-to-image accuracy has been verified with deterministic mocked embeddings and wire-format tests, but **real paired-photo evaluation** requires independent synthetic item photos (e.g., from Member 4 `docs/qa`).
 - All fixtures are synthetic text descriptions; real campus deployment requires institutional approval, privacy review, and live calibration on real desk workflows.

@@ -54,6 +54,11 @@ export const DEFAULT_TIME_WINDOW: Readonly<TimeWindowConfig> = Object.freeze({
 });
 
 export const MAX_CANDIDATES = 3;
+/**
+ * Photos compared per search, closest descriptions first. With the student's own photo that is five
+ * images, the trial key's limit for a minute. Items past this are withheld, not suggested on text.
+ */
+export const MAX_PHOTO_CHECKS = 4;
 export const MAX_REASONS = 5;
 export const DEFAULT_EMBEDDING_DIMENSION = 512;
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;

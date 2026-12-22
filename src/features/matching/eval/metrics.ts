@@ -55,6 +55,8 @@ export async function evaluateEngine(params: {
   engine: MatchingEngine;
   inventory: readonly EligibleItem[];
   cases: readonly MatchingEvalCase[];
+  /** Wait between cases, outside the timed part, to stay under a provider's rate limit. */
+  pauseMs?: number;
 }): Promise<EvaluationSummary> {
   const outcomes: CaseEvaluationOutcome[] = [];
   const methods = new Set<string>();
@@ -74,6 +76,7 @@ export async function evaluateEngine(params: {
   let aiScoredCases = 0;
 
   for (const testCase of params.cases) {
+    if (params.pauseMs) await new Promise((done) => setTimeout(done, params.pauseMs));
     const start = performance.now();
     const res = await params.engine.rank({
       lost: testCase.lost,

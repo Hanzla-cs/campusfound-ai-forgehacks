@@ -32,6 +32,10 @@ for (const name of Object.keys(env)) {
 
 const service = get("SUPABASE_SERVICE_ROLE_KEY"), provider = get("COHERE_API_KEY") || get("OPENAI_API_KEY");
 if (service && keyKind(service) !== "secret") errors.push("SUPABASE_SERVICE_ROLE_KEY is not a secret or service_role key");
+const ai = get("CF_AI_MATCHING");
+if (ai && ai !== "on") errors.push("CF_AI_MATCHING must be exactly \"on\", or empty to keep AI matching off");
+if (ai && (!provider || !service)) warnings.push("CF_AI_MATCHING is on, but a provider key or SUPABASE_SERVICE_ROLE_KEY is missing, so matching stays on rules");
+if (!ai && provider && service) warnings.push("AI keys are set, but CF_AI_MATCHING is not on, so matching stays on rules");
 if (provider && !service) warnings.push("An AI provider key is set without SUPABASE_SERVICE_ROLE_KEY, so matching stays on rules");
 if (service && !provider) warnings.push("SUPABASE_SERVICE_ROLE_KEY is set without an AI provider key. Remove it until AI matching is connected");
 

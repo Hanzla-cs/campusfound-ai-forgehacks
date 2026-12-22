@@ -4,6 +4,7 @@ import {
   DEFAULT_THRESHOLDS,
   DEFAULT_TIME_WINDOW,
   DEFAULT_WEIGHTS,
+  MAX_PHOTO_CHECKS,
   RULES_FALLBACK_VERSION,
   RULES_VERSION,
   type MatchingThresholds,
@@ -265,7 +266,7 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
       ),
     ]);
 
-    const lostTextVec = lostTextVecs[0];
+    const semantic = candidateTextVecs.map((vec) => cosineSimilarity(lostTextVecs[0], vec));
     const visualScores = new Map<string, number>();
     let visualAttempted = false;
     let photoErrorCode: ProviderError["code"] | "UNKNOWN" | undefined;
@@ -276,9 +277,13 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
       lost.imageRef &&
       this.imageResolver
     ) {
+      // An item whose words are too far off is refused whatever its photo shows, so its photo is not sent.
       const candidateRefs = eligible
-        .map((item) => ({ id: item.id, ref: item.features.imageRef }))
-        .filter((entry): entry is { id: string; ref: string } => Boolean(entry.ref));
+        .map((item, idx) => ({ id: item.id, ref: item.features.imageRef, semantic: semantic[idx] }))
+        .filter((entry): entry is { id: string; ref: string; semantic: number } =>
+          Boolean(entry.ref) && entry.semantic >= this.thresholds.minSemanticSimilarity)
+        .sort((a, b) => b.semantic - a.semantic)
+        .slice(0, MAX_PHOTO_CHECKS);
 
       if (candidateRefs.length > 0) {
         visualAttempted = true;
@@ -320,7 +325,7 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
 
     const scoredInputs = eligible.map((item, idx) => ({
       item,
-      semanticSimilarity: cosineSimilarity(lostTextVec, candidateTextVecs[idx]),
+      semanticSimilarity: semantic[idx],
       visualSimilarity: visualScores.has(item.id) ? (visualScores.get(item.id) ?? null) : null,
     }));
 

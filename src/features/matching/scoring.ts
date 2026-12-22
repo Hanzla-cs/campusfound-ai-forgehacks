@@ -128,7 +128,7 @@ export interface ComponentBreakdown {
   color: number | null;
   effectiveWeights: Partial<SignalWeights>;
   combinedScore: number;
-  /** Both sides have a photo but they could not be compared, so the item is withheld. */
+  /** The words are close enough and both sides have a photo, but those were not compared, so the item is withheld. */
   photoCheckIncomplete: boolean;
   passedContentGate: boolean;
   passedThreshold: boolean;
@@ -254,10 +254,11 @@ export function rankScoredCandidates(
     //   (contradictory) photo returns `no_match` instead of leaking a candidate.
     // - When both sides have a photo but no score exists, the contradiction check did not run,
     //   so text alone is not enough.
-    const photoCheckIncomplete = needsPhotoCheck(lost, entry.item) && visual === null;
+    const passedText = semantic >= thresholds.minSemanticSimilarity;
+    const photoCheckIncomplete = passedText && needsPhotoCheck(lost, entry.item) && visual === null;
     const passedContentGate =
       !photoCheckIncomplete &&
-      semantic >= thresholds.minSemanticSimilarity &&
+      passedText &&
       (visual === null || visual >= thresholds.minVisualSimilarity);
 
     const passedThreshold = passedContentGate && combinedScore >= thresholds.aiMinScore;
