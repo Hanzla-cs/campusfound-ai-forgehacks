@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { liveClient, RecoveryError, type RecoveryClient } from "./client";
 import { demoClient } from "./demo";
 
@@ -43,9 +43,12 @@ export function useLoad<T>(load: (client: RecoveryClient) => Promise<T>): Loaded
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<RecoveryError | null>(null);
+  // `busy` only changes on the next render. This stops a second call in the same instant.
+  const running = useRef(false);
   const run = useCallback(async (action: () => Promise<void>) => {
-    setBusy(true); setError(null);
-    try { await action(); } catch (e) { setError(asError(e)); } finally { setBusy(false); }
+    if (running.current) return;
+    running.current = true; setBusy(true); setError(null);
+    try { await action(); } catch (e) { setError(asError(e)); } finally { running.current = false; setBusy(false); }
   }, []);
   return { busy, error, run };
 }
