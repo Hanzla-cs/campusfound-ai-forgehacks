@@ -1,5 +1,5 @@
 {
- "note": "Trial run. R14, F01 and F02 to F05 failed because of faults in the test, not the app. Kept as it was.",
+ "note": "Trial run. F01 and F02 to F05 failed because of faults in the test, not the app. R14 is a real defect: submits in the same instant sent several drop-offs. It was first put down to the test, and the release thread later confirmed it in the app. A fast triple click with a real mouse still made one item. Kept as it was.",
  "startedAt": "2026-12-22T19:29:37.575Z",
  "finishedAt": "2026-12-22T19:30:59.420Z",
  "testedCommit": "9a924f545b171ca9fb6edfcd66e1a1a82061c49f",
