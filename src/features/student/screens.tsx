@@ -4,9 +4,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { signOut } from "@/app/auth/session/sign-out";
-import { tagNumber, type CaseView, type RecoveryClient, type Stage } from "@/features/recovery/client";
+import { tagNumber, type CaseView, type MatchView, type PickupPass, type RecoveryClient, type Stage } from "@/features/recovery/client";
 import { resetDemo } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
+import { RecoveryRiskByCategory } from "@/types/recovery";
 import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
 
 const TABS = [["Home", "/student", "home"], ["Reports", "/student/reports", "list"], ["Activity", "/student/activity", "activity"], ["Profile", "/student/profile", "person"]] as const;
@@ -32,7 +33,7 @@ function Top({ back, href }: { back: string; href: string }) {
 
 const allCases = (c: RecoveryClient) => c.cases();
 const STATUS_TEXT: Record<Stage, [string, string]> = {
-  reported: ["Looking for it", "We’ll show a match here when the desk has one."],
+  reported: ["Report is open", "Look for matches when you’re ready."],
   match: ["Possible match", "Check if one of them is yours."],
   review: ["In review", "The campus desk is checking your proof."],
   ready: ["Ready for pickup", "Open your pickup pass."],
@@ -40,7 +41,6 @@ const STATUS_TEXT: Record<Stage, [string, string]> = {
 };
 function statusOf(c: CaseView): [string, string] {
   if (c.closed) return ["Closed", "This report is closed."];
-  if (c.notice === "expired") return ["Pass expired", "Ask the campus desk for a new one."];
   if (c.notice === "rejected") return ["Claim not approved", "Your report is still open."];
   return STATUS_TEXT[c.stage];
 }
@@ -137,7 +137,7 @@ export function Protect() {
 export function ReportLost() {
   const client = useRecovery();
   const router = useRouter();
-  const { data: locations } = useLoad(useCallback((c: RecoveryClient) => c.locations(), []));
+  const { data: locations, error: noPlaces } = useLoad(useCallback((c: RecoveryClient) => c.locations(), []));
   const { busy, error, run } = useAction();
   const [invalid, setInvalid] = useState("");
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -154,6 +154,7 @@ export function ReportLost() {
       <form onSubmit={submit} className="stack">
         <TagShape><div className="stack line">
           <ItemFields locations={locations ?? []} whatLabel="What is it?" whereLabel="Where did you last have it?" whenLabel="When did you last have it?" />
+          {noPlaces && <p className="small" role="status">The list of places didn’t load. You can still send your report without one.</p>}
         </div></TagShape>
         <p className="mute small">Leave out ID numbers and passwords.</p>
         {(invalid || error) && <ErrorNote message={invalid || error!.message} />}
@@ -163,6 +164,7 @@ export function ReportLost() {
   );
 }
 export function ReportFound() {
+  const { data: desks, error } = useLoad(useCallback((c: RecoveryClient) => c.desks(), []));
   return (
     <>
       <Top back="Home" href="/student" />
@@ -170,9 +172,11 @@ export function ReportFound() {
       <p>Staff there keep it safe and find the owner.</p>
       <div className="card"><ol className="stack" style={{ listStyle: "decimal", paddingLeft: 20 }}>
         <li>Keep the item as you found it.</li>
-        <li>Bring it to a campus desk or campus security.</li>
-        <li>Tell staff where and when you found it.</li>
+        <li>Bring it to a campus desk.</li>
+        <li>Tell staff where and when you found it. They don’t need your name.</li>
       </ol></div>
+      {!!desks?.length && <div className="card stack" style={{ gap: 8 }}><h2>Desks that take found items</h2><ul className="stack" style={{ gap: 6 }}>{desks.map((d) => <li key={d.id}>{d.name}</li>)}</ul></div>}
+      {error && <p className="mute small">The list of desks didn’t load. Any campus office can point you to one.</p>}
       <div className="note"><Icon name="lock" /><p>Please don’t post photos of it. Details only the owner knows help staff spot false claims.</p></div>
     </>
   );
@@ -208,7 +212,7 @@ export function ReportDetail({ id }: { id: string }) {
   const { data: c, error, reload } = useCase(id);
   if (!c) return <><Top back="Your reports" href="/student/reports" />{error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />}</>;
   const r = c.report, returned = c.stage === "returned";
-  const title: Record<Stage, string> = { reported: "We’re looking for it", match: "We may have found it", review: "The desk is checking", ready: "It’s ready for you", returned: "It’s back with you" };
+  const title: Record<Stage, string> = { reported: "Your report is open", match: "We may have found it", review: "The desk is checking", ready: "It’s ready for you", returned: "It’s back with you" };
   return (
     <>
       <Top back="Your reports" href="/student/reports" />
@@ -219,7 +223,7 @@ export function ReportDetail({ id }: { id: string }) {
       {returned && <div className="stub-torn"><span className="code" style={{ fontSize: 44 }}>{tagNumber(r.id)}</span>Pass used</div>}
       {c.notice === "rejected" && <div className="note warn"><Icon name="alert" /><p>The desk couldn’t confirm this one is yours. You can ask at the desk, or check for other matches.</p></div>}
       {c.stage === "ready" && <Link className="btn" href={`/student/reports/${id}/pickup`}>Open pickup pass</Link>}
-      {(c.stage === "match" || (c.stage === "reported" && !c.closed)) && <Link className="btn" href={`/student/reports/${id}/matches`}>See possible matches</Link>}
+      {(c.stage === "match" || (c.stage === "reported" && !c.closed)) && <Link className="btn" href={`/student/reports/${id}/matches`}>{c.stage === "match" ? "See possible matches" : "Find possible matches"}</Link>}
     </>
   );
 }
@@ -227,19 +231,27 @@ export function ReportDetail({ id }: { id: string }) {
 /* ---------- Matches ---------- */
 const NUMBER = ["", "One item", "Two items", "Three items"];
 export function Matches({ id }: { id: string }) {
-  const { data, error, reload } = useLoad(useCallback((c: RecoveryClient) => c.matches(id), [id]));
+  const client = useRecovery();
+  const saved = useLoad(useCallback((c: RecoveryClient) => c.matches(id), [id]));
+  const [found, setFound] = useState<MatchView | null>(null);
   const [none, setNone] = useState(false);
-  const empty = none || data?.state === "no_match";
+  const { busy, error: failed, run } = useAction();
+  const data = found ?? saved.data, error = found ? undefined : saved.error;
+  const search = () => { if (!busy) void run(async () => { setNone(false); setFound(await client.runMatches(id)); }); };
   return (
     <>
       <Top back={`Tag ${tagNumber(id)}`} href={`/student/reports/${id}`} />
-      {error && <><h1>Matches aren’t available</h1><ErrorNote message={error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} /><p>Your report is saved and stays open.</p></>}
+      {error && <><h1>Matches aren’t available</h1><ErrorNote message={error.message} retry={saved.reload} /><p>Your report is saved and stays open.</p></>}
       {!data && !error && <Loading />}
-      {empty && <><h1>No match yet</h1><p>Your report stays open. Check again when the desk has new items.</p><Link className="btn" href={`/student/reports/${id}`}>Back to your tag</Link></>}
-      {data && !empty && (
+      {data?.state === "not_run" && <><h1>Look for your item</h1><p>We compare your report with the items at the campus desks. This is a suggestion only: staff always decide.</p></>}
+      {data && data.state !== "not_run" && (none || data.state === "no_match") && (
+        <><h1>No match yet</h1><p>Your report stays open. Try again when the desk has new items.</p>
+          {data.canRun && <p className="mute small">A brand, material or special mark in your report makes a match more likely.</p>}</>
+      )}
+      {data?.state === "matched" && !none && (
         <>
           <h1>{NUMBER[data.candidates.length]} could be yours</h1>
-          <p className="mute">{data.candidates[0].method === "rules_only" ? "Compared by simple rules: type, description, color, place and time." : "AI compared descriptions, place and time."}</p>
+          <p className="mute">{data.candidates[0].method === "rules_only" ? "Compared by simple rules: type, description, color, place and time." : data.candidates[0].method === "multimodal" ? "AI compared descriptions and photos." : "AI compared descriptions."}</p>
           {data.candidates.map((m) => (
             <article key={m.id} className="side-tag candidate" data-stage={m.rank === 1 ? "match" : undefined} style={{ background: "#fff" }}>
               <div className="between" style={{ alignItems: "flex-start" }}>
@@ -254,6 +266,9 @@ export function Matches({ id }: { id: string }) {
           <p className="mute small" style={{ textAlign: "center" }}>A close match is not proof. The campus desk always decides.</p>
         </>
       )}
+      {failed && <ErrorNote message={failed.message} />}
+      {data?.canRun && (data.state !== "matched" || none) && <button type="button" className="btn" disabled={busy} onClick={search}>{busy ? "Looking…" : data.state === "not_run" ? "Find possible matches" : "Search again"}</button>}
+      {data && (none || data.state === "no_match") && <Link className="btn quiet" href={`/student/reports/${id}`}>Back to your tag</Link>}
     </>
   );
 }
@@ -263,22 +278,42 @@ export function Claim({ id, item }: { id: string; item: string }) {
   const client = useRecovery();
   const router = useRouter();
   const { busy, error, run } = useAction();
+  const [short, setShort] = useState("");
+  const saved = useLoad(useCallback((c: RecoveryClient) => c.matches(id), [id]));
+  // Kept from the first load, so a refused claim doesn't take the form and its text away.
+  const [match, setMatch] = useState<MatchView["candidates"][number] | null>(null);
+  const loaded = saved.data?.candidates.find((m) => m.id === item);
+  if (loaded && !match) setMatch(loaded);
+  const top = <Top back="Possible matches" href={`/student/reports/${id}/matches`} />;
+  if (!match) {
+    return <>{top}{saved.error ? <ErrorNote message={saved.error.message} retry={saved.reload} /> : saved.data ? <><h1>This match isn’t available anymore</h1><p>Look at your matches again to choose an item.</p></> : <Loading />}</>;
+  }
+  const risk = RecoveryRiskByCategory[match.category];
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const evidence = String(new FormData(e.currentTarget).get("evidence")).trim();
-    if (busy || evidence.length < 3) return;
-    void run(async () => { await client.submitClaim(id, item, evidence); router.push(`/student/reports/${id}`); });
+    if (busy) return;
+    const form = new FormData(e.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const details = text("details"), context = text("context"), provenance = text("provenance");
+    if (details.length < 8 || (risk !== "low" && context.length < 10) || (risk === "high" && provenance.length < 15)) { setShort("Write a little more in each box, so staff can check it."); return; }
+    setShort("");
+    void run(async () => {
+      await client.submitClaim(id, item, { details, ...(risk !== "low" && { context }), ...(risk === "high" && { provenance }) });
+      router.push(`/student/reports/${id}`);
+    });
   };
   return (
     <>
-      <Top back="Possible matches" href={`/student/reports/${id}/matches`} />
+      {top}
       <h1>What would only the owner know?</h1>
-      <p className="mute">A mark, a sticker, or what’s inside. The more exact, the faster the desk can decide.</p>
+      <p className="mute">You’re claiming: <strong>{match.description}</strong>. The more exact you are, the faster the desk can decide.</p>
       <form className="stack" onSubmit={submit}>
-        <label className="field">Your proof<textarea className="input" name="evidence" rows={5} required minLength={3} maxLength={1000} /></label>
+        <label className="field">Something only you know about it<small>A mark, a sticker, or what’s inside</small><textarea className="input" name="details" rows={3} required minLength={8} maxLength={1000} /></label>
+        {risk !== "low" && <label className="field">Where and when you last had it<small>Be as exact as you can</small><textarea className="input" name="context" rows={2} required minLength={10} maxLength={1000} /></label>}
+        {risk === "high" && <label className="field">How you can show it’s yours<small>Describe it, for example a receipt or an old photo. Bring it when you collect.</small><textarea className="input" name="provenance" rows={2} required minLength={15} maxLength={1000} /></label>}
         <div className="note"><Icon name="lock" size={26} /><div><strong>Only desk staff can read this</strong><p>It isn’t shown to other students or sent to the AI.</p></div></div>
-        <p className="mute small">Leave out ID numbers and passwords.</p>
-        {error && <ErrorNote message={error.message} />}
+        <p className="mute small">Leave out ID numbers, card numbers and passwords.{risk === "high" && " Two staff members check claims for items like this."}</p>
+        {(short || error) && <ErrorNote message={short || error!.message} />}
         <button className="btn" disabled={busy}>{busy ? "Sending…" : "Send to the campus desk"}</button>
       </form>
     </>
@@ -287,27 +322,59 @@ export function Claim({ id, item }: { id: string; item: string }) {
 
 /* ---------- Pickup ---------- */
 export function Pickup({ id }: { id: string }) {
+  const client = useRecovery();
   const { data: c, error, reload } = useCase(id);
+  const { busy, error: failed, run } = useAction();
+  // The code lives only here. Leaving the page forgets it, and a new pass replaces it.
+  const [pass, setPass] = useState<PickupPass | null>(null);
+  const [left, setLeft] = useState(0);
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!pass) return;
+    const tick = () => {
+      const seconds = Math.ceil((Date.parse(pass.expiresAt) - Date.now()) / 1000);
+      setLeft(Math.max(0, seconds));
+      if (seconds <= 0) { setPass(null); setExpired(true); }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [pass]);
+  // Notices the handover, so the student sees it's done.
+  useEffect(() => { if (!pass) return; const timer = setInterval(reload, 5000); return () => clearInterval(timer); }, [pass, reload]);
   const top = <Top back={`Tag ${tagNumber(id)}`} href={`/student/reports/${id}`} />;
-  if (!c) return <>{top}{error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />}</>;
-  if (c.stage === "returned") return <ReportDetail id={id} />;
-  if (!c.pickup) {
-    const [title, text] = c.notice === "expired" ? ["This pass has expired", "Ask the campus desk for a new one."]
-      : c.stage === "ready" ? ["Your claim is approved", "The desk is preparing your pickup pass. It appears here when it’s ready."]
-        : ["No pickup pass yet", "You get a pass once the desk approves your claim."];
-    return <>{top}<h1>{title}</h1><p>{text}</p></>;
+  if (!c && !pass) return <>{top}{error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />}</>;
+  if (c?.stage === "returned") return <ReportDetail id={id} />;
+  if (c && c.stage !== "ready") return <>{top}<h1>No pickup pass yet</h1><p>You can make a pass once the desk approves your claim.</p></>;
+  const create = () => { if (!busy) void run(async () => { const next = await client.createPass(id); setExpired(false); setPass(next); }); };
+  if (!pass) {
+    return (
+      <>
+        {top}
+        <h1>{expired ? "This pass has expired" : "Your claim is approved"}</h1>
+        <p>Go to the campus desk first, then make your pass there. It works once and lasts 10 minutes.</p>
+        {failed && <ErrorNote message={failed.message} />}
+        <button type="button" className="btn" disabled={busy} onClick={create}>{busy ? "Making your pass…" : expired ? "Make a new pass" : "Make my pickup pass"}</button>
+        <div className="row" style={{ alignItems: "flex-start" }}><Icon name="person" size={24} /><p className="small">Bring your student ID. Staff check that it’s you before handing it over.</p></div>
+      </>
+    );
   }
   return (
     <>
       {top}
       <h1>It’s ready for you</h1>
-      <ItemTag id={id} name={c.report.description} category={c.report.category} stage="ready" detail="Waiting at the campus desk"
+      <ItemTag id={id} name={c?.report.description ?? "Your item"} category={c?.report.category ?? "other"} stage="ready" detail="Waiting at the campus desk"
         stub={
-          <div className="row" style={{ gap: 16, alignItems: "center", paddingTop: 4 }}>
-            <span className="qr"><QRCodeSVG value={c.pickup.code} size={132} level="M" fgColor="#10182e" title="Pickup code" /></span>
-            <div className="small"><strong style={{ fontSize: 16 }}>Show this at the desk</strong><p>Works once, until {new Date(c.pickup.expiresAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.</p><p style={{ marginTop: 6, overflowWrap: "anywhere" }}>{c.pickup.code}</p></div>
+          <div className="stack" style={{ gap: 12, paddingTop: 4 }}>
+            <div className="row" style={{ gap: 16, alignItems: "center" }}>
+              <span className="qr"><QRCodeSVG value={pass.code} size={152} level="M" fgColor="#10182e" title="Pickup code" /></span>
+              <div className="small"><strong style={{ fontSize: 16 }}>Show this at the desk</strong><p>Works once.</p><p><strong>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</strong> left</p></div>
+            </div>
+            <details className="small"><summary>Staff can’t scan it?</summary><p className="pass-code">{pass.code.match(/.{4}/g)!.join(" ")}</p></details>
           </div>
         } />
+      {failed && <ErrorNote message={failed.message} />}
+      <button type="button" className="btn quiet" disabled={busy} onClick={create}>Make a new pass</button>
       <div className="row" style={{ alignItems: "flex-start" }}><Icon name="person" size={24} /><p className="small">Bring your student ID. Staff check that it’s you before handing it over.</p></div>
     </>
   );

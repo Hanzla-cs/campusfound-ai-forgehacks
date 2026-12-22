@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { signOut } from "@/app/auth/session/sign-out";
-import { tagNumber, type ClaimListItem, type ClaimState, type RecoveryClient, type Stage } from "@/features/recovery/client";
-import { resetDemo } from "@/features/recovery/demo";
+import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check, type ClaimDetail, type ClaimListItem, type ClaimState, type Handed, type RecoveryClient, type RejectReason, type Stage } from "@/features/recovery/client";
+import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
-import type { InventorySummary } from "@/types/contracts";
+import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
 import { Brand, CATEGORY_LABEL, ErrorNote, Icon, ItemFields, ItemPicture, Loading, Progress, readItemFields, Reasons, waited, when } from "@/features/ui/parts";
 
 const allClaims = (c: RecoveryClient) => c.claims();
@@ -14,6 +14,7 @@ const allItems = (c: RecoveryClient) => c.inventory();
 const allHistory = (c: RecoveryClient) => c.history();
 const allLocations = (c: RecoveryClient) => c.locations();
 const allSuggestions = (c: RecoveryClient) => c.suggestions();
+const allDesks = (c: RecoveryClient) => c.desks();
 const allAnalytics = (c: RecoveryClient) => c.analytics();
 
 /* Display choices, kept in this browser only. */
@@ -34,7 +35,7 @@ function useWhen() { const { clock24 } = usePrefs(); return useCallback((iso: st
 
 const STAGE: Record<ClaimState, Stage> = { submitted: "review", approved: "ready", returned: "returned", rejected: "match", withdrawn: "match" };
 
-const LINKS = [["Dashboard", "/staff"], ["Analytics", "/staff/analytics"], ["Found items", "/staff/items"], ["AI matches", "/staff/matches"], ["Claims", "/staff/claims"], ["Handover", "/staff/handover"], ["History", "/staff/history"], ["Settings", "/staff/settings"]] as const;
+const LINKS = [["Dashboard", "/staff"], ["Analytics", "/staff/analytics"], ["Quick drop-off", "/staff/dropoff"], ["Found items", "/staff/items"], ["AI matches", "/staff/matches"], ["Claims", "/staff/claims"], ["Handover", "/staff/handover"], ["History", "/staff/history"], ["Settings", "/staff/settings"]] as const;
 export function StaffShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { demo } = useRecovery();
@@ -65,8 +66,10 @@ function median(values: number[]): number | null {
 const hoursBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 3_600_000;
 function span(hours: number | null) {
   if (hours === null) return "–";
-  return hours < 48 ? `${Math.max(1, Math.round(hours))} h` : `${Math.round(hours / 24)} days`;
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
+  return hours < 48 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} days`;
 }
+const totalHours = (seconds: number | null) => seconds === null ? null : seconds / 3600;
 /** A row of key facts at the top of a page. */
 function Facts({ items }: { items: [string | number | undefined, string][] }) {
   return <dl className="facts">{items.map(([n, label]) => <div key={label} className="card"><dd className="code">{n ?? "–"}</dd><dt>{label}</dt></div>)}</dl>;
@@ -90,13 +93,15 @@ function Panel({ title, href, more, children }: { title: string; href: string; m
 export function Dashboard() {
   const when = useWhen();
   const claims = useLoad(allClaims), items = useLoad(allItems), stats = useLoad(allAnalytics);
-  const { data: matches } = useLoad(allSuggestions), { data: history } = useLoad(allHistory), { data: locations } = useLoad(allLocations);
+  const { data: matches, error: noMatches } = useLoad(allSuggestions), { data: history, error: noHistory } = useLoad(allHistory), { data: locations } = useLoad(allLocations);
   const open = claims.data?.filter((c) => c.status === "submitted") ?? [];
   const ready = claims.data?.filter((c) => c.status === "approved") ?? [];
   const inReview = new Set(open.map((c) => c.item.id));
   const count = (f: (i: InventorySummary) => boolean) => items.data?.filter(f).length;
   const today = new Date().toDateString();
+  const unchecked = items.data?.filter((i) => i.status === "unverified") ?? [];
   const stops: [string, number | undefined, string][] = [
+    ["Needs checking", items.data && unchecked.length, "var(--edge)"],
     ["At the desk", count((i) => i.status === "available" && !inReview.has(i.id)), "#fff"],
     ["In review", claims.data && count((i) => i.status === "available" && inReview.has(i.id)), "var(--lilac)"],
     ["Ready for pickup", count((i) => i.status === "reserved"), "var(--gold)"],
@@ -106,7 +111,7 @@ export function Dashboard() {
     [claims.data ? String(open.length) : "–", "Claims to review", "/staff/claims"],
     [claims.data ? String(ready.length) : "–", "Ready for pickup", "/staff/handover"],
     [String(count((i) => new Date(i.created_at).toDateString() === today) ?? "–"), "Handed in today", "/staff/items"],
-    [stats.data ? span(stats.data.returns && median(stats.data.returns.map((r) => hoursBetween(r.loggedAt, r.returnedAt)))) : "–", "Median time to pickup", "/staff/analytics"],
+    [stats.data ? span(stats.data.totals ? totalHours(stats.data.totals.medianRecoverySeconds) : stats.data.returns && median(stats.data.returns.map((r) => hoursBetween(r.loggedAt, r.returnedAt)))) : "–", "Median time to get it back", "/staff/analytics"],
   ];
   const twice = [...new Map(open.filter((c) => c.competing > 0).map((c) => [c.item.id, c])).values()];
   const attention = [
@@ -119,9 +124,10 @@ export function Dashboard() {
     <>
       <div className="between" style={{ flexWrap: "wrap" }}>
         <div><h1>Campus desk</h1><p className="mute">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p></div>
-        <div className="row" style={{ flexWrap: "wrap" }}><Link className="btn plain" href="/staff/handover">Hand over an item</Link><Link className="btn" href="/staff/items/new">Add a found item</Link></div>
+        <div className="row" style={{ flexWrap: "wrap" }}><Link className="btn plain" href="/staff/handover">Hand over an item</Link><Link className="btn" href="/staff/dropoff">Quick drop-off</Link></div>
       </div>
-      {(items.error || claims.error) && <ErrorNote message={claims.error?.code === "NOT_IMPLEMENTED" ? "Claims and matching aren’t connected to the campus system yet." : (items.error ?? claims.error)!.message} />}
+      {(items.error || claims.error) && <ErrorNote message={(items.error ?? claims.error)!.message} retry={() => { items.reload(); claims.reload(); }} />}
+      {unchecked.length > 0 && <div className="note" style={{ alignItems: "center" }}><Icon name="alert" /><p className="grow"><strong>{unchecked.length} {unchecked.length === 1 ? "drop-off needs" : "drop-offs need"} checking.</strong> Students can’t find {unchecked.length === 1 ? "it" : "them"} until you do.</p><Link href="/staff/dropoff" style={{ fontWeight: 700 }}>Check now</Link></div>}
       <div className="tiles">{tiles.map(([n, label, href]) => <Link key={label} href={href} className="card tile"><span className="code">{n}</span>{label}<span className="view">View details<Icon name="next" size={16} /></span></Link>)}</div>
       <section className="card">
         <h2>Where items are now</h2>
@@ -133,12 +139,13 @@ export function Dashboard() {
           <ul className="minis">{attention.map((x) => <Mini key={x.id} href={`/staff/claims/${x.id}`} title={x.title} meta={x.meta} warn={x.warn} />)}</ul>
         </Panel>
         <Panel title="Possible matches" href="/staff/matches" more="AI matches">
+          {noMatches && <p className="mute">{noMatches.message}</p>}
           {matches && !withMatch.length && <p className="mute">No new matches.</p>}
           <ul className="minis">{withMatch.slice(0, 3).map((m) => <Mini key={m.report.id} href="/staff/matches" tag={tagNumber(m.report.id)} title={m.report.description} meta={`May match: ${m.candidates[0].description}`} />)}</ul>
         </Panel>
         <Panel title="Waiting for pickup" href="/staff/handover" more="Handover">
           {claims.data && !ready.length && <p className="mute">Nobody is due to collect.</p>}
-          <ul className="minis">{ready.slice(0, 3).map((c) => <Mini key={c.id} href={`/staff/claims/${c.id}`} tag={tagNumber(c.reportId)} title={c.item.description} meta="Pass created" />)}</ul>
+          <ul className="minis">{ready.slice(0, 3).map((c) => <Mini key={c.id} href={`/staff/claims/${c.id}`} tag={tagNumber(c.reportId)} title={c.item.description} meta="Student makes the pass at the desk" />)}</ul>
         </Panel>
       </div>
       <div className="three">
@@ -146,6 +153,7 @@ export function Dashboard() {
           <ul className="minis">{items.data?.slice(0, 4).map((i) => <li key={i.id} className="mini"><ItemPicture category={i.category} size={30} /><span className="grow"><strong className="clamp">{i.description}</strong><span className="mute small">{when(i.created_at)}</span></span></li>)}</ul>
         </Panel>
         <Panel title="Latest activity" href="/staff/history" more="History">
+          {noHistory && <p className="mute">Open a claim to see its history.</p>}
           <ul className="minis">{history?.slice(0, 4).map((e) => <li key={e.id} className="mini"><span className="grow"><strong>{e.text}</strong><span className="mute small clamp">{e.itemName}, {when(e.at)}</span></span></li>)}</ul>
         </Panel>
         <Panel title="Where things are found" href="/staff/analytics" more="Analytics">
@@ -157,16 +165,17 @@ export function Dashboard() {
 }
 
 /* ---------- Found items ---------- */
+const ITEM_STATUS: Record<InventorySummary["status"], string> = { unverified: "Needs checking", available: "At the desk", reserved: "Reserved", returned: "Returned" };
 export function Items() {
   const when = useWhen();
   const { data, error, reload } = useLoad(allItems);
   const { data: locations } = useLoad(allLocations);
   const [query, setQuery] = useState("");
-  const shown = data?.filter((i) => `${i.description} ${i.color ?? ""} ${CATEGORY_LABEL[i.category]}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = data?.filter((i) => `${i.description} ${i.reference} ${i.color ?? ""} ${CATEGORY_LABEL[i.category]}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <>
       <div className="between" style={{ flexWrap: "wrap" }}><h1>Found items</h1><Link className="btn" href="/staff/items/new">Add a found item</Link></div>
-      {data && <Facts items={[[data.filter((i) => new Date(i.created_at).toDateString() === new Date().toDateString()).length, "Handed in today"], [data.filter((i) => i.status === "available").length, "At the desk"], [data.filter((i) => i.status === "reserved").length, "Reserved for pickup"], [data.filter((i) => i.status === "returned").length, "Returned"]]} />}
+      {data && <Facts items={[[data.filter((i) => new Date(i.created_at).toDateString() === new Date().toDateString()).length, "Handed in today"], [data.filter((i) => i.status === "unverified").length, "Need checking"], [data.filter((i) => i.status === "available").length, "At the desk"], [data.filter((i) => i.status === "reserved").length, "Reserved for pickup"], [data.filter((i) => i.status === "returned").length, "Returned"]]} />}
       <label className="field" style={{ maxWidth: 420 }}>Search<input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
       {error && <ErrorNote message={error.message} retry={reload} />}
       {!data && !error && <Loading />}
@@ -176,8 +185,9 @@ export function Items() {
           {shown.map((i) => (
             <li key={i.id}>
               <ItemPicture category={i.category} size={40} />
-              <div className="grow"><strong>{i.description}</strong><p className="mute small">{[locations?.find((l) => l.id === i.location_id)?.name, when(i.occurred_at)].filter(Boolean).join(", ")}</p></div>
-              <span className="status" data-s={i.status}>{{ available: "At the desk", reserved: "Reserved", returned: "Returned" }[i.status]}</span>
+              <div className="grow"><strong>{i.description}</strong><p className="mute small">{[i.reference, locations?.find((l) => l.id === i.location_id)?.name, when(i.occurred_at)].filter(Boolean).join(", ")}</p></div>
+              {i.status === "unverified" && <Link href={`/staff/dropoff/${i.id}`} style={{ fontWeight: 650 }}>Check it</Link>}
+              <span className="status" data-s={i.status}>{ITEM_STATUS[i.status]}</span>
             </li>
           ))}
         </ul>
@@ -221,6 +231,138 @@ export function NewItem() {
   );
 }
 
+/* ---------- Quick drop-off ---------- */
+/** Makes the photo small enough to send. Drawing it again also drops hidden data such as the place it was taken. */
+async function preparePhoto(file: File): Promise<Blob> {
+  const image = await createImageBitmap(file).catch(() => { throw new Error("We couldn’t read this photo. Use a JPEG, PNG or WebP."); });
+  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+  if (!blob) throw new Error("We couldn’t prepare this photo.");
+  return blob;
+}
+const PhotoField = () => <label className="field">Photo<small>Optional. Never photograph ID cards, bank cards or the cut of a key.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>;
+const photoIn = (form: FormData) => { const file = form.get("photo"); return file instanceof File && file.size ? file : null; };
+const CategoryField = ({ value = "" }: { value?: string }) => <label className="field">Type<select className="input" name="category" required defaultValue={value}><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>;
+export function DropOff() {
+  const client = useRecovery();
+  const when = useWhen();
+  const desks = useLoad(allDesks), items = useLoad(allItems);
+  const { data: locations } = useLoad(allLocations);
+  const { busy, error, run } = useAction();
+  const [saved, setSaved] = useState<{ item: InventoryRecord; photoError: string | null } | null>(null);
+  const [desk, setDesk] = useState("");
+  const waiting = items.data?.filter((i) => i.status === "unverified");
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    const form = new FormData(e.currentTarget), text = (name: string) => String(form.get(name) ?? "").trim() || null;
+    void run(async () => {
+      const item = await client.quickIntake({ category: Category.parse(form.get("category")), receivedLocationId: desk, color: text("color"), description: text("description"), foundLocationId: text("foundLocationId") });
+      const photo = photoIn(form);
+      let photoError: string | null = null;
+      if (photo) { try { await client.addPhoto(item.id, await preparePhoto(photo)); } catch (err) { photoError = (err as Error).message; } }
+      setSaved({ item, photoError });
+    });
+  };
+  return (
+    <>
+      <div><h1>Quick drop-off</h1><p className="mute" style={{ marginTop: 6 }}>Take the item in now, add the details later. The finder doesn’t need an account or a name.</p></div>
+      <div className="two">
+        {saved ? (
+          <section className="card stack" role="status" style={{ background: "var(--mint)", alignItems: "flex-start" }}>
+            <h2>Received. Write this on the label:</h2>
+            <p className="code reference">{saved.item.reference}</p>
+            <p>{CATEGORY_LABEL[saved.item.category]}, {when(saved.item.received_at)}. Students can’t see it until someone checks it.</p>
+            {saved.photoError && <ErrorNote message={`The item is saved, but the photo isn’t. ${saved.photoError} You can add it when you check the item.`} />}
+            <div className="row" style={{ flexWrap: "wrap" }}><button type="button" className="btn" onClick={() => setSaved(null)}>Next drop-off</button><Link className="btn plain" href={`/staff/dropoff/${saved.item.id}`}>Check it now</Link></div>
+          </section>
+        ) : (
+          <form className="card stack" onSubmit={submit}>
+            <h2>Receive an item</h2>
+            <CategoryField />
+            <label className="field">Desk<select className="input" required value={desk} onChange={(e) => setDesk(e.target.value)}><option value="" disabled>Choose your desk</option>{desks.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+            {desks.error && <ErrorNote message={desks.error.message} retry={desks.reload} />}
+            {desks.data?.length === 0 && <p className="small">No desk is allowed to take drop-offs yet. The project lead sets this up.</p>}
+            <label className="field">Color<input className="input" name="color" maxLength={50} autoComplete="off" /></label>
+            <label className="field">Where it was found<select className="input" name="foundLocationId" defaultValue=""><option value="">Not known</option>{locations?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+            <label className="field">Short note<small>Optional</small><input className="input" name="description" minLength={3} maxLength={500} autoComplete="off" /></label>
+            <PhotoField />
+            <label className="check"><input type="checkbox" required />I am holding this item.</label>
+            {error && <ErrorNote message={error.message} />}
+            <button className="btn" disabled={busy}>{busy ? "Saving…" : "Receive item"}</button>
+          </form>
+        )}
+        <section className="stack" style={{ gap: 12 }} aria-label="Needs checking">
+          <h2>Needs checking{waiting ? ` (${waiting.length})` : ""}</h2>
+          {items.error && <ErrorNote message={items.error.message} retry={items.reload} />}
+          {!waiting && !items.error && <Loading />}
+          {waiting?.length === 0 && <p className="mute">Every drop-off has been checked.</p>}
+          {!!waiting?.length && <ul className="list">{waiting.map((i) => (
+            <li key={i.id}><ItemPicture category={i.category} size={40} /><div className="grow"><strong style={{ whiteSpace: "nowrap" }}>{i.reference}</strong><p className="mute small">{[CATEGORY_LABEL[i.category], i.color, when(i.received_at)].filter(Boolean).join(", ")}</p></div><Link className="btn plain" style={{ minHeight: 44, fontSize: 16 }} href={`/staff/dropoff/${i.id}`}>Check it</Link></li>
+          ))}</ul>}
+        </section>
+      </div>
+    </>
+  );
+}
+export function CheckDeposit({ id }: { id: string }) {
+  const client = useRecovery();
+  const router = useRouter();
+  const when = useWhen();
+  const { data: items, error, reload } = useLoad(allItems);
+  const photos = useLoad(useCallback((c: RecoveryClient) => c.photos(id), [id]));
+  const save = useAction(), upload = useAction();
+  const item = items?.find((i) => i.id === id);
+  if (!item) return error ? <ErrorNote message={error.message} retry={reload} /> : items ? <><h1>Item not found</h1><p>It isn’t among the newest items.</p><Link href="/staff/dropoff">Back to quick drop-off</Link></> : <Loading />;
+  if (item.status !== "unverified") return <><h1>{item.reference}</h1><div className="note good"><Icon name="check" /><p>This item has been checked. Status: {ITEM_STATUS[item.status]}.</p></div><Link href="/staff/dropoff">Back to quick drop-off</Link></>;
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (save.busy) return;
+    const form = new FormData(e.currentTarget), text = (name: string) => String(form.get(name) ?? "").trim();
+    void save.run(async () => {
+      await client.verifyDeposit(id, { description: text("description"), privateEvidence: text("privateEvidence"), storageLocation: text("storageLocation"), category: Category.parse(form.get("category")), color: text("color") || null });
+      router.push("/staff/dropoff");
+    });
+  };
+  const addPhoto = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const target = e.currentTarget, photo = photoIn(new FormData(target));
+    if (!photo || upload.busy) return;
+    void upload.run(async () => { await client.addPhoto(id, await preparePhoto(photo)); target.reset(); });
+  };
+  return (
+    <>
+      <div><h1>Check {item.reference}</h1><p className="mute" style={{ marginTop: 6 }}>Dropped off {when(item.received_at)}. After this, students can find it and claim it.</p></div>
+      <section className="card stack form">
+        <h2>Photos</h2><p className="mute small">Only staff see these.</p>
+        {photos.error && <ErrorNote message={photos.error.message} retry={photos.reload} />}
+        {/* eslint-disable-next-line @next/next/no-img-element -- short-lived private links must not go through the image cache */}
+        {!!photos.data?.length && <div className="photos">{photos.data.map((p, n) => <img key={p.id} src={p.url} alt={`Photo ${n + 1} of the item`} />)}</div>}
+        {(photos.data?.length ?? 0) < 3 && <form className="stack" onSubmit={addPhoto}><PhotoField />{upload.error && <ErrorNote message={upload.error.message} />}<button className="btn plain" disabled={upload.busy} style={{ alignSelf: "flex-start" }}>{upload.busy ? "Sending…" : "Add photo"}</button></form>}
+      </section>
+      <form className="stack form" onSubmit={submit}>
+        <section className="card stack">
+          <div><h2>What students may see</h2><p className="mute small">Keep it general. Leave out anything only the owner would know.</p></div>
+          <label className="field">What is it?<input className="input" name="description" required minLength={3} maxLength={500} autoComplete="off" defaultValue={item.description === "Drop-off awaiting description" ? "" : item.description} /></label>
+          <CategoryField value={item.category} />
+          <label className="field">Color<input className="input" name="color" maxLength={50} autoComplete="off" defaultValue={item.color ?? ""} /></label>
+        </section>
+        <section className="card stack" style={{ background: "var(--lilac)" }}>
+          <div className="row" style={{ alignItems: "flex-start" }}><Icon name="lock" size={24} /><div><h2>Only for desk staff</h2><p className="small">You compare this with the student’s proof later. Students and the AI never see it.</p></div></div>
+          <label className="field">Hidden detail<textarea className="input" name="privateEvidence" rows={3} required minLength={3} maxLength={1000} /></label>
+          <label className="field">Where it’s kept<input className="input" name="storageLocation" required maxLength={120} placeholder="Shelf B4" autoComplete="off" defaultValue={item.storage_location ?? ""} /></label>
+        </section>
+        {save.error && <ErrorNote message={save.error.message} />}
+        <div className="row"><button className="btn" disabled={save.busy}>{save.busy ? "Saving…" : "Confirm item"}</button><Link className="btn quiet" href="/staff/dropoff">Back</Link></div>
+      </form>
+    </>
+  );
+}
+
 /* ---------- AI matches ---------- */
 export function Suggestions() {
   const when = useWhen();
@@ -230,7 +372,7 @@ export function Suggestions() {
     <>
       <div><h1>AI matches</h1><p className="mute" style={{ marginTop: 6 }}>Open reports and found items that may belong together. These are suggestions: the student sends proof, then you decide.</p></div>
       {rules && <div className="note"><Icon name="alert" /><p>These matches come from simple rules (type, description, color, place and time), not from the AI.</p></div>}
-      {error && <ErrorNote message={error.code === "NOT_IMPLEMENTED" ? "Matching isn’t connected to the campus system yet." : error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
+      {error && <ErrorNote message={error.code === "NOT_IMPLEMENTED" ? "This overview isn’t connected yet. Students can already look for matches from their own report, and their claims appear under Claims." : error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
       {!data && !error && <Loading />}
       {data?.length === 0 && <p>No open reports are waiting for a match.</p>}
       {data?.map((s) => (
@@ -288,25 +430,61 @@ export function ClaimsLayout({ children }: { children: ReactNode }) {
     </>
   );
 }
+const CHECK_TEXT: Record<Check, string> = {
+  details_match: "The student’s detail matches what the desk recorded",
+  context_match: "Where and when they lost it fits this item",
+  provenance_verified: "Their proof of ownership is convincing",
+  conflict_resolved: "I compared all claims for this item, and this one is the right one",
+};
+const REJECT_TEXT: Record<RejectReason, string> = {
+  evidence_mismatch: "The proof doesn’t match the item", insufficient_evidence: "There isn’t enough proof", invalid_claim: "The claim isn’t valid",
+};
+const rejectText = (reason: string | null) => reason === "item_reserved_elsewhere" ? "Another claim for this item was approved" : REJECT_TEXT[reason as RejectReason] ?? "No reason recorded";
+
+function Decide({ c }: { c: ClaimDetail }) {
+  const client = useRecovery();
+  const when = useWhen();
+  const prefs = usePrefs();
+  const { busy, error, run } = useAction();
+  const checks = neededChecks(c.risk, c.flags), two = needsTwoPeople(c.risk, c.flags);
+  const step = !two || (c.firstCheck && !c.firstCheck.mine) ? "approve" : c.firstCheck ? "wait" : "verify";
+  const confirm = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!busy && step !== "wait") void run(() => client.review(c.id, { action: step, checks }));
+  };
+  const reject = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    if (prefs.confirmReject && !window.confirm("Reject this claim? The student will see that it wasn’t approved.")) return;
+    const reason = new FormData(e.currentTarget).get("reason") as RejectReason;
+    void run(() => client.review(c.id, { action: "reject", reason }));
+  };
+  return (
+    <>
+      <section className="card stack">
+        <div><h2>{step === "wait" ? "Waiting for a second staff member" : two ? (step === "verify" ? "First check" : "Second check") : "Your check"}</h2>
+          {two && step !== "wait" && <p className="mute small">{c.risk === "high" ? "Valuable items need" : "Matching proof from two people needs"} two different staff members.{c.firstCheck && ` The first check was done ${when(c.firstCheck.at)}.`}</p>}</div>
+        {step === "wait" ? <p>You did the first check {when(c.firstCheck!.at)}. Someone else has to sign in and approve it. You can still reject the claim.</p> : (
+          <form className="stack" key={step} onSubmit={confirm}>
+            {checks.map((check) => <label key={check} className="check"><input type="checkbox" required />{CHECK_TEXT[check]}</label>)}
+            <button className="btn" disabled={busy} style={{ alignSelf: "flex-start" }}>{busy ? "Saving…" : step === "verify" ? "Save first check" : "Approve and reserve"}</button>
+          </form>
+        )}
+        {client.demo && two && <p className="small">Demo only: <button type="button" className="btn quiet" style={{ display: "inline", padding: 0, minHeight: 32, textDecoration: "underline" }} onClick={switchDemoStaff}>continue as the other staff member</button></p>}
+      </section>
+      <form className="card decide" onSubmit={reject}>
+        <label className="field">Reason for rejecting<select className="input" name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{Object.entries(REJECT_TEXT).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <button className="btn danger" disabled={busy}>Reject claim</button>
+      </form>
+      {error && <ErrorNote message={error.message} />}
+    </>
+  );
+}
 export function ClaimReview({ id }: { id: string }) {
   const when = useWhen();
-  const client = useRecovery();
   const { data: c, error, reload } = useLoad(useCallback((x: RecoveryClient) => x.claimById(id), [id]));
-  const action = useAction();
-  const prefs = usePrefs();
-  const [missing, setMissing] = useState(false);
-  if (!c) return error ? <ErrorNote message={error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} /> : <Loading />;
-  const decide = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const reason = String(new FormData(e.currentTarget).get("reason")).trim();
-    const decision = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
-    if (decision !== "approve" && decision !== "reject") return;
-    if (reason.length < 3) { setMissing(true); return; }
-    setMissing(false);
-    if (decision === "reject" && prefs.confirmReject && !window.confirm("Reject this claim? The student will see that it wasn’t approved.")) return;
-    void action.run(() => client.decide(id, decision, reason));
-  };
-  const expired = !!c.pickup && !c.pickup.used && Date.parse(c.pickup.expiresAt) <= Date.parse(new Date().toISOString());
+  if (!c) return error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />;
+  const proof: [string, string | null | undefined][] = [["Only they know", c.evidence?.details], ["Where and when they had it", c.evidence?.context], ["How they can show it’s theirs", c.evidence?.provenance]];
   return (
     <>
       <header className="side-tag big" data-stage={STAGE[c.status]}>
@@ -315,63 +493,93 @@ export function ClaimReview({ id }: { id: string }) {
         <ItemPicture category={c.item.category} size={80} />
         <Progress stage={STAGE[c.status]} />
       </header>
-      {c.status === "submitted" && c.otherClaimIds.length > 0 && (
-        <div className="note warn" style={{ alignItems: "center", flexWrap: "wrap", fontSize: 16 }}><Icon name="people" size={24} /><p className="grow" style={{ flexBasis: 240 }}><strong>Someone else has claimed this item too.</strong> Read both claims before you decide.</p><Link href={`/staff/claims/${c.otherClaimIds[0]}`} style={{ fontWeight: 700 }}>See the other claim</Link></div>
+      {c.status === "submitted" && c.flags.includes("competing_claim") && (
+        <div className="note warn" style={{ alignItems: "center", flexWrap: "wrap", fontSize: 16 }}><Icon name="people" size={24} /><p className="grow" style={{ flexBasis: 240 }}><strong>Someone else has claimed this item too.</strong> Read every claim before you decide. Approving one rejects the others.</p>{c.otherClaimIds[0] && <Link href={`/staff/claims/${c.otherClaimIds[0]}`} style={{ fontWeight: 700 }}>See the other claim</Link>}</div>
       )}
+      {c.status === "submitted" && c.flags.includes("duplicate_evidence") && <div className="note warn"><Icon name="alert" size={24} /><p><strong>Two people sent the same proof.</strong> One of them may have copied it.</p></div>}
       <div className="two">
-        <section className="card"><h2>What the student says</h2><p className="mute small">Sent privately {when(c.submittedAt)}</p><p style={{ fontSize: 18, marginTop: 12, overflowWrap: "anywhere" }}>{c.evidence}</p></section>
-        <section className="card"><h2>What the desk recorded</h2><p className="mute small">Never shown to students</p><p style={{ fontSize: 18, marginTop: 12, overflowWrap: "anywhere" }}>{c.deskRecord}</p></section>
+        <section className="card"><h2>What the student says</h2><p className="mute small">Sent privately {when(c.submittedAt)}</p>
+          {c.evidence ? <dl className="stack" style={{ marginTop: 12 }}>{proof.filter(([, text]) => text).map(([label, text]) => <div key={label}><dt className="mute small">{label}</dt><dd style={{ fontSize: 18, overflowWrap: "anywhere" }}>{text}</dd></div>)}</dl> : <p style={{ marginTop: 12 }}>No proof was saved.</p>}</section>
+        <section className="card"><h2>What the desk recorded</h2><p className="mute small">Never shown to students</p><p style={{ fontSize: 18, marginTop: 12, overflowWrap: "anywhere" }}>{c.deskRecord ?? "No hidden detail was recorded."}</p></section>
       </div>
-      {c.reasons.length > 0 && <div className="inline-why"><strong>Why it was suggested</strong><Reasons items={c.reasons} /></div>}
-      {c.status === "submitted" && (
-        <form className="card decide" onSubmit={decide} key={id}>
-          <label className="field">Reason for your decision<input className="input" name="reason" maxLength={500} autoComplete="off" aria-invalid={missing} aria-describedby={missing ? "reason-error" : undefined} /></label>
-          <button className="btn danger" name="decision" value="reject" disabled={action.busy}>Reject claim</button>
-          <button className="btn" name="decision" value="approve" disabled={action.busy}>Approve and reserve</button>
-          {missing && <p id="reason-error" role="alert" style={{ flexBasis: "100%", color: "var(--red)" }}>Write a short reason first.</p>}
-        </form>
-      )}
-      {action.error && <ErrorNote message={action.error.message} />}
+      {c.status === "submitted" && <Decide key={id} c={c} />}
       {c.status === "approved" && (
         <section className="card stack" style={{ alignItems: "flex-start" }}>
-          <div><h2>Approved and reserved</h2><p>Your reason: {c.decisionReason}</p></div>
-          {c.pickup && !expired
-            ? <><p>The student has a pickup pass. It works until {when(c.pickup.expiresAt).replace(/^today at /, "")}.</p><Link className="btn" href="/staff/handover">Hand it over</Link></>
-            : <>{expired && <p>The last pass has expired.</p>}<button type="button" className="btn" disabled={action.busy} onClick={() => void action.run(() => client.issuePickup(id))}>Create pickup pass</button></>}
+          <div><h2>Approved and reserved</h2><p>The student makes a pickup pass on their own phone at the desk. It works for 10 minutes.</p></div>
+          <Link className="btn" href="/staff/handover">Hand it over</Link>
         </section>
       )}
-      {c.status === "rejected" && <section className="card"><h2>Rejected</h2><p>Your reason: {c.decisionReason}</p><p className="mute small">The student only sees that the claim wasn’t approved.</p></section>}
+      {c.status === "rejected" && <section className="card"><h2>Rejected</h2><p>Reason: {rejectText(c.rejectReason)}</p><p className="mute small">The student only sees that the claim wasn’t approved.</p></section>}
+      {c.status === "withdrawn" && <section className="card"><h2>Withdrawn</h2><p>The student took this claim back.</p></section>}
       {c.status === "returned" && <div className="note good"><Icon name="check" /><p><strong>Returned to the owner.</strong> This case is closed.</p></div>}
+      {c.timeline.length > 0 && <details className="card"><summary>History of this case</summary><ul className="minis">{c.timeline.map((e, n) => <li key={n} className="mini"><span className="grow">{e.text}</span><span className="mute small">{when(e.at)}</span></li>)}</ul></details>}
     </>
   );
 }
 export const PickClaim = () => <p className="mute">Choose a claim to compare the student’s proof with the desk’s record.</p>;
 
 /* ---------- Handover ---------- */
+interface Detector { detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]> }
+const detectorClass = () => (globalThis as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+const never = () => () => {};
+/** Reads the pass with the camera where the browser can. The typed code always works. */
+function Scanner({ onCode, onClose }: { onCode: (code: string) => void; onClose: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let stopped = false, stream: MediaStream | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+    const start = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        if (stopped || !video.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+        video.current.srcObject = stream;
+        await video.current.play();
+        const detector = new (detectorClass()!)({ formats: ["qr_code"] });
+        const look = async () => {
+          if (stopped || !video.current) return;
+          const seen = await detector.detect(video.current).catch(() => []);
+          const code = seen.map((x) => cleanCode(x.rawValue)).find(isCode);
+          if (code && !stopped) { onCode(code); return; }
+          timer = setTimeout(() => void look(), 250);
+        };
+        void look();
+      } catch { if (!stopped) setError("The camera isn’t available. Type the code instead."); }
+    };
+    void start();
+    return () => { stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
+  }, [onCode]);
+  return <div className="stack" style={{ gap: 8 }}>{error ? <ErrorNote message={error} /> : <video ref={video} className="scanner" muted playsInline aria-label="Camera view" />}<button type="button" className="btn quiet" onClick={onClose}>Close the camera</button></div>;
+}
 export function Handover() {
   const client = useRecovery();
+  const when = useWhen();
   const { busy, error, run } = useAction();
-  const [done, setDone] = useState<ClaimListItem | null>(null);
+  const [done, setDone] = useState<Handed | null>(null);
+  const [code, setCode] = useState("");
+  const [checked, setChecked] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const canScan = useSyncExternalStore(never, () => !!detectorClass() && !!navigator.mediaDevices, () => false);
   const ready = useLoad(allClaims).data?.filter((c) => c.status === "approved");
+  const scanned = useCallback((value: string) => { setCode(value); setScanning(false); }, []);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy) return;
-    const code = String(new FormData(e.currentTarget).get("code"));
+    if (busy || !checked) return;
     setDone(null);
-    void run(async () => setDone(await client.handover(code)));
+    void run(async () => { setDone(await client.handover(code)); setCode(""); setChecked(false); });
   };
   return (
     <>
       <h1>Hand over an item</h1>
-      <Facts items={[[ready?.length, "Ready for pickup"], ["1×", "Each pass works once"], ["4 h", "Until a pass expires"]]} />
-      <form className="card stack form" onSubmit={submit} key={done?.id ?? "open"}>
-        <label className="field">Pickup code<small>Under the QR code on the student’s pass</small><input className="input" name="code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
-        <label className="check"><input type="checkbox" required />I checked their student ID.</label>
+      <Facts items={[[ready?.length, "Ready for pickup"], ["1×", "Each pass works once"], ["10 min", "Until a pass expires"]]} />
+      {done && <div className="note good form" role="status"><Icon name="check" /><p><strong>{done.itemName}</strong> was returned {when(done.at)}. The pass can’t be used again.</p></div>}
+      <form className="card stack form" onSubmit={submit}>
+        {scanning ? <Scanner onCode={scanned} onClose={() => setScanning(false)} /> : canScan && <button type="button" className="btn plain" onClick={() => setScanning(true)}><Icon name="camera" />Scan the student’s pass</button>}
+        <label className="field">Pickup code<small>{isCode(cleanCode(code)) ? "The code is complete." : "Scan it, or type the 64 characters shown under “Staff can’t scan it?”"}</small><textarea className="input" rows={3} value={code} onChange={(e) => setCode(e.target.value)} required autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
+        <label className="check"><input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked this person’s identity in person.</label>
         <button className="btn" disabled={busy} style={{ alignSelf: "flex-start" }}>{busy ? "Checking…" : "Confirm handover"}</button>
       </form>
       {error && <div className="form"><ErrorNote message={error.message} /></div>}
       {!!ready?.length && <section className="queue form"><h2>Waiting for pickup</h2>{ready.map((c) => <QueueRow key={c.id} c={c} />)}</section>}
-      {done && <div className="note good form" role="status"><Icon name="check" /><p><strong>{done.item.description}</strong> is returned. The pass can’t be used again.</p></div>}
     </>
   );
 }
@@ -383,7 +591,7 @@ export function History() {
   return (
     <>
       <h1>History</h1>
-      {error && <ErrorNote message={error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
+      {error && <ErrorNote message={error.code === "NOT_IMPLEMENTED" ? "A campus-wide history isn’t connected yet. Open a claim to see the history of its case." : error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
       {!data && !error && <Loading />}
       {data?.length === 0 && <p>Nothing has happened yet.</p>}
       {!!data?.length && <ul className="list">{data.map((e) => <li key={e.id}><div className="grow"><strong>{e.text}</strong><p className="mute small">{e.itemName}</p></div><span className="mute small">{when(e.at)}</span></li>)}</ul>}
@@ -403,8 +611,9 @@ export function AnalyticsPage() {
   const from = days === null ? null : now - days * 86_400_000;
   const inRange = (iso: string) => from === null || Date.parse(iso) >= from;
   const logged = items?.filter((i) => inRange(i.created_at));
-  const back = data?.returns?.filter((r) => inRange(r.loggedAt));
-  const typical = back ? median(back.map((r) => hoursBetween(r.loggedAt, r.returnedAt))) : null;
+  const back = logged?.filter((i) => i.status === "returned").length ?? 0;
+  const typical = data?.returns ? median(data.returns.filter((r) => inRange(r.loggedAt)).map((r) => hoursBetween(r.loggedAt, r.returnedAt))) : null;
+  const totals = data?.totals;
   const places = (locations ?? []).map((l) => ({ name: l.name, n: logged?.filter((i) => i.location_id === l.id).length ?? 0 })).filter((x) => x.n).sort((x, y) => y.n - x.n);
   const since = from === null ? "since the desk started" : `since ${new Date(from).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   return (
@@ -420,10 +629,9 @@ export function AnalyticsPage() {
       {(!items || !data) && !error && <Loading />}
       {logged && data && (
         <>
-          <Facts items={[[logged.length, "Items logged"], [back ? back.length : "–", "Returned to their owner"], [back ? span(typical) : "–", "Median time from intake to pickup"]]} />
-          <p>{back
-            ? <><strong>{back.length} of {logged.length}</strong> items logged {since} are back with their owner{typical !== null && <>, usually after about <strong>{span(typical)}</strong></>}.</>
-            : "Return times appear here once handovers are recorded by the campus system."}</p>
+          <Facts items={[[logged.length, "Items logged"], [back, "Returned to their owner"], ...(data.returns ? [[span(typical), "Median time from intake to pickup"] as [string, string]] : [])]} />
+          <p><strong>{back} of {logged.length}</strong> items logged {since} are back with their owner{typical !== null && <>, usually after about <strong>{span(typical)}</strong></>}.{!demo && items!.length >= 100 && " This counts the newest 100 items only."}</p>
+          {totals && <section className="stack" style={{ gap: 12 }}><h2>All time, whole campus</h2><Facts items={[[totals.openReports, "Open reports"], [totals.pendingClaims, "Claims to review"], [totals.awaitingPickup, "Waiting for pickup"], [totals.recoveries, "Items returned"], [span(totalHours(totals.medianRecoverySeconds)), "Median time from report to pickup"]]} /></section>}
           <section className="card" style={{ maxWidth: 760 }}>
             <h2>Where most items are handed in</h2><p className="mute small">Items logged {since}</p>
             {places.length ? <Bars rows={places} /> : <p className="mute" style={{ marginTop: 12 }}>No places recorded in this period.</p>}
@@ -456,7 +664,7 @@ export function Settings() {
       </section>
       <section className="card form stack" style={{ alignItems: "flex-start" }}>
         <h2>Pickup passes</h2>
-        <p>A pass works once and expires after 4 hours. Staff check the student’s ID before handing anything over.</p>
+        <p>Students make the pass on their own phone. It works once and expires after 10 minutes. Staff check who the person is before handing anything over.</p>
       </section>
       {demo ? (
         <section className="card form stack" style={{ alignItems: "flex-start" }}>

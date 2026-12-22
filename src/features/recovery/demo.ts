@@ -1,27 +1,33 @@
-import type { Candidate, InventorySummary, ReportSummary } from "@/types/contracts";
+import type { Candidate, InventoryRecord, InventorySummary, ReportSummary } from "@/types/contracts";
+import { RecoveryRiskByCategory } from "@/types/recovery";
 import {
-  RecoveryError, type CaseView, type ClaimDetail, type ClaimListItem, type ClaimState, type HistoryEvent,
-  type Location, type RecoveryClient, type Stage, type Suggestion,
+  cleanCode, needsTwoPeople, neededChecks, RecoveryError, type CaseView, type ClaimDetail, type ClaimListItem, type ClaimState, type Evidence, type Flag,
+  type HistoryEvent, type Location, type RecoveryClient, type Stage, type Suggestion,
 } from "./client";
 
 /**
- * Synthetic data for the steps whose endpoints are still planned. Active only when
+ * Synthetic data for trying the screens without the campus system. Active only when
  * NEXT_PUBLIC_CF_DEMO=1, always labeled "Demo data" on screen, and kept in this browser only.
+ * It follows the same review and pickup rules as the database.
  */
 export const DEMO_INSTITUTION = "11111111-1111-4111-8111-111111111111";
-const KEY = "cf-demo-v2";
-const PASS_HOURS = 4;
+const KEY = "cf-demo-v3";
+const PASS_MINUTES = 10;
 
 type Owner = "me" | "other";
 interface DemoReport extends ReportSummary { owner: Owner }
-interface DemoItem extends InventorySummary { deskRecord: string; custodyNote: string | null }
+interface DemoItem extends InventoryRecord { deskRecord: string; custodyNote: string | null }
 interface DemoClaim {
-  id: string; reportId: string; itemId: string; evidence: string; status: ClaimState;
-  createdAt: string; decisionReason: string | null;
+  id: string; reportId: string; itemId: string; evidence: Evidence; status: ClaimState;
+  createdAt: string; rejectReason: string | null; firstCheck: { by: number; at: string; flags: string } | null;
 }
 interface DemoPass { claimId: string; code: string; expiresAt: string; usedAt: string | null }
 export interface DemoState {
   reports: DemoReport[]; items: DemoItem[]; claims: DemoClaim[]; passes: DemoPass[]; events: HistoryEvent[];
+  /** Reports whose owner has asked for matches. */
+  searched: string[];
+  /** Which of the two made-up staff members is using this browser. */
+  staff: 1 | 2;
 }
 
 const LOCATIONS: Location[] = ["Library", "Student union", "Gym", "Cafeteria", "Lecture hall"].map((name, i) => ({
@@ -30,15 +36,18 @@ const LOCATIONS: Location[] = ["Library", "Student union", "Gym", "Cafeteria", "
 const placeName = (id: string | null) => LOCATIONS.find((l) => l.id === id)?.name ?? null;
 const uid = (kind: string, n: number) => `${kind.repeat(8)}-${kind.repeat(4)}-4${kind.repeat(3)}-8${kind.repeat(3)}-${n.toString(16).padStart(12, "0")}`;
 
+const newCode = () => `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
+const reference = (id: string) => `CF-${id.replace(/-/g, "").slice(-10).toUpperCase()}`;
+
 export function seed(now = Date.now()): DemoState {
   const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
   const base = { institution_id: DEMO_INSTITUTION };
   const report = (n: number, owner: Owner, category: ReportSummary["category"], description: string, color: string, loc: number, h: number, status: ReportSummary["status"] = "claim_pending"): DemoReport =>
     ({ ...base, id: uid("a", n), owner, category, description, color, location_id: LOCATIONS[loc].id, occurred_at: ago(h), created_at: ago(h - 0.3), status });
   const item = (n: number, category: InventorySummary["category"], description: string, color: string, loc: number, h: number, deskRecord: string, custodyNote: string | null = null, status: InventorySummary["status"] = "available"): DemoItem =>
-    ({ ...base, id: uid("b", n), category, description, color, location_id: LOCATIONS[loc].id, occurred_at: ago(h), created_at: ago(h), status, deskRecord, custodyNote });
-  const claim = (n: number, r: DemoReport, i: DemoItem, h: number, evidence: string, status: ClaimState = "submitted", decisionReason: string | null = null): DemoClaim =>
-    ({ id: uid("c", n), reportId: r.id, itemId: i.id, evidence, status, createdAt: ago(h), decisionReason });
+    ({ ...base, id: uid("b", n), category, description, color, location_id: LOCATIONS[loc].id, occurred_at: ago(h), created_at: ago(h), status, deskRecord, custodyNote, reference: reference(uid("b", n)), received_at: ago(h), received_location_id: LOCATIONS[1].id, storage_location: custodyNote });
+  const claim = (n: number, r: DemoReport, i: DemoItem, h: number, evidence: Evidence, status: ClaimState = "submitted"): DemoClaim =>
+    ({ id: uid("c", n), reportId: r.id, itemId: i.id, evidence, status, createdAt: ago(h), rejectReason: null, firstCheck: null });
 
   const reports = [
     report(18, "me", "bags", "Black backpack", "Black", 0, 26),
@@ -61,25 +70,23 @@ export function seed(now = Date.now()): DemoState {
     item(24, "other", "Black umbrella", "Black", 3, 32, "Name tag with the letters RK on the handle.", "Umbrella stand", "reserved"),
     item(25, "stationery", "Green notebook, A5", "Green", 4, 57, "Drawing of a cat on the last page.", null, "returned"),
     item(26, "clothing", "Blue rain jacket", "Blue", 1, 50, "Bus ticket in the inner pocket.", null, "returned"),
+    item(28, "clothing", "Drop-off awaiting description", "Gray", 1, 0.4, "", null, "unverified"),
   ];
   const claims = [
-    claim(18, reports[0], items[0], 1, "There’s a blue ink stain inside the front pocket, and a small green patch under the left strap."),
-    claim(31, reports[1], items[0], 2, "It’s black and has my school books in it."),
-    claim(19, reports[2], items[1], 0.7, "There’s an M scratched inside the left ear cushion."),
-    claim(20, reports[3], items[2], 0.3, "It has a sticker of a mountain on the bottom."),
-    claim(24, reports[4], items[6], 6, "There’s a small tag with RK on the handle.", "approved", "Initials match the desk record"),
-    claim(25, reports[5], items[7], 40, "I drew a cat on the last page.", "returned", "Drawing matches"),
-    claim(26, reports[6], items[8], 30, "My bus ticket is in the inner pocket.", "returned", "Ticket matches"),
+    claim(18, reports[0], items[0], 1, { details: "There’s a blue ink stain inside the front pocket, and a small green patch under the left strap.", context: "I left it under a table on the second floor of the library." }),
+    claim(31, reports[1], items[0], 2, { details: "It’s black and has my school books in it.", context: "Somewhere in the library, I think." }),
+    claim(19, reports[2], items[1], 0.7, { details: "There’s an M scratched inside the left ear cushion.", context: "I took them off at lunch in the student union.", provenance: "I have the shop receipt with the model name." }),
+    claim(20, reports[3], items[2], 0.3, { details: "It has a sticker of a mountain on the bottom.", context: "I left it on a seat after my morning lecture.", provenance: "The serial number is on my warranty email." }),
+    claim(24, reports[4], items[6], 6, { details: "There’s a small tag with RK on the handle.", context: "I left it by the cafeteria door.", provenance: "RK are my initials, they’re on my student card." }, "approved"),
+    claim(25, reports[5], items[7], 40, { details: "I drew a cat on the last page." }, "returned"),
+    claim(26, reports[6], items[8], 30, { details: "My bus ticket is in the inner pocket.", context: "I hung it up in the student union." }, "returned"),
   ];
-  const pass = (c: DemoClaim, usedHours: number | null): DemoPass => ({
-    claimId: c.id, code: `DEMO-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`,
-    expiresAt: usedHours === null ? ago(-PASS_HOURS) : ago(usedHours - 1), usedAt: usedHours === null ? null : ago(usedHours),
-  });
-  const passes = [pass(claims[4], null), pass(claims[5], 33), pass(claims[6], 22)];
-  const events = items.map((i) => ({ id: `seed-${i.id}`, at: i.created_at, itemId: i.id, text: "Added to found items" }))
+  const pass = (c: DemoClaim, usedHours: number): DemoPass => ({ claimId: c.id, code: newCode(), expiresAt: ago(usedHours - 0.1), usedAt: ago(usedHours) });
+  const passes = [pass(claims[5], 33), pass(claims[6], 22)];
+  const events = items.map((i) => ({ id: `seed-${i.id}`, at: i.created_at, itemId: i.id, text: i.status === "unverified" ? "Dropped off at the desk" : "Added to found items" }))
     .concat(claims.map((c) => ({ id: `seed-${c.id}`, at: c.createdAt, itemId: c.itemId, text: "Claim received" })))
     .concat(passes.filter((p) => p.usedAt).map((p) => ({ id: `seed-${p.claimId}-back`, at: p.usedAt!, itemId: claims.find((c) => c.id === p.claimId)!.itemId, text: "Returned to the owner" })));
-  return { reports, items, claims, passes, events };
+  return { reports, items, claims, passes, events, searched: reports.map((r) => r.id), staff: 1 };
 }
 
 const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]{3,}/g) ?? []);
@@ -124,45 +131,68 @@ function write(next: DemoState) {
 }
 export function resetDemo() { write(seed()); }
 
+/** Lets one person try the two-person review. Demo only: real staff each sign in themselves. */
+export function switchDemoStaff() { const s = read(); write({ ...s, staff: s.staff === 1 ? 2 : 1 }); }
+
 const fail = (code: "NOT_FOUND" | "CONFLICT" | "INVALID_INPUT", message: string): never => { throw new RecoveryError(code, message); };
-function safe(i: DemoItem): InventorySummary {
-  const { id, institution_id, category, description, color, location_id, occurred_at, created_at, status } = i;
-  return { id, institution_id, category, description, color, location_id, occurred_at, created_at, status };
+function safe(i: DemoItem): InventoryRecord {
+  const { deskRecord, custodyNote, ...record } = i;
+  void deskRecord; void custodyNote;
+  return record;
+}
+const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+function flagsOf(s: DemoState, c: DemoClaim): Flag[] {
+  const others = s.claims.filter((o) => o.itemId === c.itemId && o.id !== c.id);
+  const flags: Flag[] = [];
+  if (others.some((o) => o.status === "submitted")) flags.push("competing_claim");
+  if (c.evidence.details.trim().length >= 15 && others.some((o) => plain(o.evidence.details) === plain(c.evidence.details))) flags.push("duplicate_evidence");
+  return flags;
+}
+const newest = (s: DemoState, reportId: string) => s.claims.filter((c) => c.reportId === reportId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+function savedMatches(s: DemoState, r: DemoReport): Candidate[] {
+  if (!s.searched.includes(r.id)) return [];
+  const tried = new Set(newest(s, r.id).map((c) => c.itemId));
+  return rank(r, s.items.filter((i) => !tried.has(i.id)));
 }
 
-export function caseOf(s: DemoState, r: DemoReport, now = Date.now()): CaseView {
-  const mine = s.claims.filter((c) => c.reportId === r.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const claim = mine[0];
-  const pass = claim ? s.passes.filter((p) => p.claimId === claim.id).at(-1) : undefined;
-  const expired = !!pass && !pass.usedAt && Date.parse(pass.expiresAt) <= now;
-  let stage: Stage = rank(r, s.items).length ? "match" : "reported";
+export function caseOf(s: DemoState, r: DemoReport): CaseView {
+  const claim = newest(s, r.id)[0];
+  let stage: Stage = r.status === "open" && savedMatches(s, r).length ? "match" : "reported";
   if (claim?.status === "submitted") stage = "review";
   if (claim?.status === "approved") stage = "ready";
   if (claim?.status === "returned") stage = "returned";
   return {
     report: r, stage, closed: r.status === "closed", locationName: placeName(r.location_id),
-    notice: claim?.status === "rejected" ? "rejected" : expired ? "expired" : null,
-    pickup: claim?.status === "approved" && pass && !expired ? { code: pass.code, expiresAt: pass.expiresAt } : null,
-    returnedAt: pass?.usedAt ?? null,
+    notice: claim?.status === "rejected" ? "rejected" : null,
+    returnedAt: s.passes.find((p) => p.claimId === claim?.id && p.usedAt)?.usedAt ?? null,
   };
 }
+
+const pictures = new Map<string, { id: string; url: string }[]>();
 
 export function demoClient(): RecoveryClient {
   const list = (s: DemoState, c: DemoClaim): ClaimListItem => {
     const item = s.items.find((i) => i.id === c.itemId)!;
     return {
-      id: c.id, reportId: c.reportId, status: c.status, item: safe(item), submittedAt: c.createdAt,
+      id: c.id, reportId: c.reportId, status: c.status, risk: RecoveryRiskByCategory[item.category], item: safe(item), submittedAt: c.createdAt,
       competing: s.claims.filter((o) => o.itemId === c.itemId && o.id !== c.id && o.status === "submitted").length,
     };
   };
   const claimIn = (s: DemoState, id: string) => s.claims.find((c) => c.id === id) ?? fail("NOT_FOUND", "We couldn’t find this claim.");
   const event = (itemId: string, text: string): HistoryEvent => ({ id: crypto.randomUUID(), at: new Date().toISOString(), itemId, text });
   const myReport = (s: DemoState, id: string) => s.reports.find((r) => r.id === id && r.owner === "me") ?? fail("NOT_FOUND", "We couldn’t find this report.");
+  const add = (fields: Pick<DemoItem, "category" | "description" | "color" | "location_id" | "occurred_at" | "status" | "deskRecord" | "custodyNote" | "received_location_id" | "storage_location">, text: string) => {
+    const s = read(), id = crypto.randomUUID(), now = new Date().toISOString();
+    const i: DemoItem = { ...fields, id, institution_id: DEMO_INSTITUTION, created_at: now, received_at: now, reference: reference(id) };
+    write({ ...s, items: [...s.items, i], events: [...s.events, event(id, text)] });
+    return safe(i);
+  };
 
   return {
     demo: true,
     institutionId: DEMO_INSTITUTION,
     locations: async () => LOCATIONS,
+    desks: async () => [LOCATIONS[0], LOCATIONS[1]],
     cases: async () => { const s = read(); return s.reports.filter((r) => r.owner === "me").map((r) => caseOf(s, r)).sort((a, b) => b.report.created_at.localeCompare(a.report.created_at)); },
     caseById: async (id) => { const s = read(); return caseOf(s, myReport(s, id)); },
     createReport: async (input) => {
@@ -175,79 +205,109 @@ export function demoClient(): RecoveryClient {
       return r;
     },
     matches: async (id) => {
-      const s = read(); const r = myReport(s, id);
-      const tried = new Set(s.claims.filter((c) => c.reportId === id).map((c) => c.itemId));
-      const candidates = rank(r, s.items.filter((i) => !tried.has(i.id)));
-      return { state: candidates.length ? "matched" : "no_match", candidates };
+      const s = read(), candidates = savedMatches(s, myReport(s, id));
+      return { state: candidates.length ? "matched" : s.searched.includes(id) ? "no_match" : "not_run", candidates, canRun: newest(s, id).length === 0 };
+    },
+    runMatches: async (id) => {
+      const s = read(), r = myReport(s, id);
+      if (newest(s, id).length) fail("CONFLICT", "This report already has a claim, so its matches can’t be searched again.");
+      const next = { ...s, searched: [...new Set([...s.searched, id])] };
+      write(next);
+      const candidates = savedMatches(next, r);
+      return { state: candidates.length ? "matched" : "no_match", candidates, canRun: true };
     },
     submitClaim: async (reportId, itemId, evidence) => {
       const s = read(); myReport(s, reportId);
-      if (s.claims.some((c) => c.reportId === reportId && ["submitted", "approved", "returned"].includes(c.status))) fail("CONFLICT", "You already have an open claim for this report.");
+      if (newest(s, reportId).some((c) => ["submitted", "approved", "returned"].includes(c.status))) fail("CONFLICT", "You already have an open claim for this report.");
       const item = s.items.find((i) => i.id === itemId);
-      if (item?.status !== "available") fail("CONFLICT", "This item isn’t available anymore.");
-      const c: DemoClaim = { id: crypto.randomUUID(), reportId, itemId, evidence, status: "submitted", createdAt: new Date().toISOString(), decisionReason: null };
+      if (item?.status !== "available") return fail("CONFLICT", "This item isn’t available anymore.");
+      const risk = RecoveryRiskByCategory[item.category];
+      if (evidence.details.trim().length < 8 || (risk !== "low" && !evidence.context) || (risk === "high" && !evidence.provenance)) fail("INVALID_INPUT", "Your proof isn’t complete. Check every box and try again.");
+      const c: DemoClaim = { id: crypto.randomUUID(), reportId, itemId, evidence, status: "submitted", createdAt: new Date().toISOString(), rejectReason: null, firstCheck: null };
       write({ ...s, claims: [...s.claims, c], events: [...s.events, event(itemId, "Claim received")], reports: s.reports.map((r) => r.id === reportId ? { ...r, status: "claim_pending" } : r) });
     },
+    createPass: async (reportId) => {
+      const s = read(); myReport(s, reportId);
+      const c = newest(s, reportId).find((x) => x.status === "approved") ?? fail("CONFLICT", "This item isn’t ready for pickup. Ask at the campus desk.");
+      const pass: DemoPass = { claimId: c.id, code: newCode(), expiresAt: new Date(Date.now() + PASS_MINUTES * 60_000).toISOString(), usedAt: null };
+      write({ ...s, passes: [...s.passes.filter((p) => p.claimId !== c.id), pass], events: [...s.events, event(c.itemId, "Pickup pass created")] });
+      return { code: pass.code, expiresAt: pass.expiresAt };
+    },
     inventory: async () => read().items.map(safe).sort((a, b) => b.created_at.localeCompare(a.created_at)),
-    registerFound: async (input) => {
+    registerFound: async (input) => add({
+      category: input.category, description: input.description, color: input.color ?? null, location_id: input.locationId ?? null, occurred_at: input.occurredAt,
+      status: "available", deskRecord: input.privateEvidence, custodyNote: input.custodyNote ?? null, received_location_id: null, storage_location: null,
+    }, "Added to found items"),
+    quickIntake: async (input) => add({
+      category: input.category, description: input.description || "Drop-off awaiting description", color: input.color ?? null, location_id: input.foundLocationId ?? null,
+      occurred_at: input.foundAt ?? new Date().toISOString(), status: "unverified", deskRecord: "", custodyNote: null,
+      received_location_id: input.receivedLocationId, storage_location: input.storageLocation ?? null,
+    }, "Dropped off at the desk"),
+    addPhoto: async (id, photo) => { pictures.set(id, [...(pictures.get(id) ?? []), { id: crypto.randomUUID(), url: URL.createObjectURL(photo) }]); },
+    photos: async (id) => pictures.get(id) ?? [],
+    verifyDeposit: async (id, input) => {
       const s = read();
-      const i: DemoItem = {
-        id: crypto.randomUUID(), institution_id: DEMO_INSTITUTION, category: input.category, description: input.description, color: input.color ?? null,
-        location_id: input.locationId ?? null, occurred_at: input.occurredAt, created_at: new Date().toISOString(), status: "available",
-        deskRecord: input.privateEvidence, custodyNote: input.custodyNote ?? null,
-      };
-      write({ ...s, items: [...s.items, i], events: [...s.events, event(i.id, "Added to found items")] });
-      return safe(i);
-    },
-    claims: async () => { const s = read(); return s.claims.map((c) => list(s, c)).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)); },
-    claimById: async (id): Promise<ClaimDetail> => {
-      const s = read(); const c = claimIn(s, id); const item = s.items.find((i) => i.id === c.itemId)!;
-      const report = s.reports.find((r) => r.id === c.reportId)!;
-      const pass = s.passes.filter((p) => p.claimId === id).at(-1);
-      return {
-        ...list(s, c), evidence: c.evidence, deskRecord: item.deskRecord, custodyNote: item.custodyNote, locationName: placeName(item.location_id),
-        reasons: rank(report, [{ ...safe(item), status: "available" }])[0]?.reasons ?? [],
-        otherClaimIds: s.claims.filter((o) => o.itemId === c.itemId && o.id !== id && o.status === "submitted").map((o) => o.id),
-        decisionReason: c.decisionReason,
-        pickup: pass ? { expiresAt: pass.expiresAt, used: !!pass.usedAt } : null,
-      };
-    },
-    decide: async (id, decision, reason) => {
-      const s = read(); const c = claimIn(s, id); const item = s.items.find((i) => i.id === c.itemId)!;
-      if (c.status !== "submitted") fail("CONFLICT", "Someone already decided this claim.");
-      const approve = decision === "approve";
-      if (approve && item.status !== "available") fail("CONFLICT", "This item is already reserved for another claim.");
+      if (s.items.find((i) => i.id === id)?.status !== "unverified") fail("CONFLICT", "Someone has already checked this item.");
       write({
-        ...s,
-        claims: s.claims.map((o) => o.id === id ? { ...o, status: approve ? "approved" : "rejected", decisionReason: reason } : o),
-        items: s.items.map((i) => approve && i.id === item.id ? { ...i, status: "reserved" } : i),
-        reports: s.reports.map((r) => !approve && r.id === c.reportId ? { ...r, status: "open" } : r),
-        events: [...s.events, event(item.id, approve ? "Claim approved, item reserved" : "Claim rejected")],
+        ...s, events: [...s.events, event(id, "Checked by staff")],
+        items: s.items.map((i) => i.id === id ? {
+          ...i, status: "available", description: input.description, deskRecord: input.privateEvidence, storage_location: input.storageLocation,
+          category: input.category ?? i.category, color: input.color || i.color, location_id: input.foundLocationId ?? i.location_id,
+        } : i),
       });
     },
-    issuePickup: async (id) => {
-      const s = read(); const c = claimIn(s, id);
-      if (c.status !== "approved") fail("CONFLICT", "Approve the claim first.");
-      const code = `DEMO-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-      const pass: DemoPass = { claimId: id, code, expiresAt: new Date(Date.now() + PASS_HOURS * 3_600_000).toISOString(), usedAt: null };
-      write({ ...s, passes: [...s.passes.filter((p) => p.claimId !== id), pass], events: [...s.events, event(c.itemId, "Pickup pass created")] });
+    claims: async () => { const s = read(); return s.claims.filter((c) => c.status === "submitted" || c.status === "approved").map((c) => list(s, c)).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)); },
+    claimById: async (id): Promise<ClaimDetail> => {
+      const s = read(), c = claimIn(s, id), item = s.items.find((i) => i.id === c.itemId)!, flags = flagsOf(s, c);
+      const checked = c.firstCheck?.flags === flags.join(",") ? c.firstCheck : null;
+      return {
+        ...list(s, c), flags, evidence: { details: c.evidence.details, context: c.evidence.context ?? null, provenance: c.evidence.provenance ?? null },
+        deskRecord: item.deskRecord, custodyNote: item.storage_location ?? item.custodyNote, locationName: placeName(item.location_id),
+        otherClaimIds: s.claims.filter((o) => o.itemId === c.itemId && o.id !== id && o.status === "submitted").map((o) => o.id),
+        firstCheck: checked && { at: checked.at, mine: checked.by === s.staff }, rejectReason: c.rejectReason,
+        timeline: s.events.filter((e) => e.itemId === c.itemId).sort((a, b) => a.at.localeCompare(b.at)).map(({ at, text }) => ({ at, text })),
+      };
+    },
+    review: async (id, review) => {
+      const s = read(), c = claimIn(s, id), item = s.items.find((i) => i.id === c.itemId)!, flags = flagsOf(s, c), risk = RecoveryRiskByCategory[item.category];
+      if (c.status !== "submitted") fail("CONFLICT", "Someone already decided this claim.");
+      const reopen = (ids: string[]) => s.reports.map((r) => ids.includes(r.id) ? { ...r, status: "open" as const } : r);
+      if (review.action === "reject") {
+        return write({
+          ...s, claims: s.claims.map((o) => o.id === id ? { ...o, status: "rejected", rejectReason: review.reason } : o),
+          reports: reopen([c.reportId]), events: [...s.events, event(item.id, "Claim rejected")],
+        });
+      }
+      if (!neededChecks(risk, flags).every((x) => review.checks.includes(x))) fail("CONFLICT", "Confirm every check first.");
+      if (review.action === "verify") {
+        return write({ ...s, claims: s.claims.map((o) => o.id === id ? { ...o, firstCheck: { by: s.staff, at: new Date().toISOString(), flags: flags.join(",") } } : o) });
+      }
+      if (needsTwoPeople(risk, flags) && (c.firstCheck?.flags !== flags.join(",") || c.firstCheck.by === s.staff)) fail("CONFLICT", "Another staff member has to do the first check.");
+      if (item.status !== "available") fail("CONFLICT", "This item is already reserved for another claim.");
+      const rivals = s.claims.filter((o) => o.itemId === item.id && o.id !== id && o.status === "submitted");
+      write({
+        ...s,
+        claims: s.claims.map((o) => o.id === id ? { ...o, status: "approved" } : rivals.includes(o) ? { ...o, status: "rejected", rejectReason: "item_reserved_elsewhere" } : o),
+        items: s.items.map((i) => i.id === item.id ? { ...i, status: "reserved" } : i),
+        reports: reopen(rivals.map((o) => o.reportId)),
+        events: [...s.events, event(item.id, "Claim approved, item reserved"), ...rivals.map(() => event(item.id, "Claim rejected"))],
+      });
     },
     handover: async (raw) => {
-      const s = read(); const code = raw.trim().toUpperCase();
-      const pass = s.passes.find((p) => p.code === code) ?? fail("NOT_FOUND", "This pass isn’t valid. Check the code and try again.");
+      const s = read(), code = cleanCode(raw);
+      const pass = s.passes.find((p) => p.code === code) ?? fail("CONFLICT", "This pass isn’t valid. Don’t hand anything over. Ask the student for a new pass.");
       if (pass.usedAt) fail("CONFLICT", "This pass was already used. Don’t hand anything over.");
-      if (Date.parse(pass.expiresAt) <= Date.now()) fail("CONFLICT", "This pass has expired. Create a new one from the claim.");
-      const c = claimIn(s, pass.claimId); const at = new Date().toISOString();
-      const next: DemoState = {
+      if (Date.parse(pass.expiresAt) <= Date.now()) fail("CONFLICT", "This pass has expired. Ask the student for a new one.");
+      const c = claimIn(s, pass.claimId), at = new Date().toISOString();
+      write({
         ...s,
         passes: s.passes.map((p) => p.code === code ? { ...p, usedAt: at } : p),
         claims: s.claims.map((o) => o.id === c.id ? { ...o, status: "returned" } : o),
         items: s.items.map((i) => i.id === c.itemId ? { ...i, status: "returned" } : i),
         reports: s.reports.map((r) => r.id === c.reportId ? { ...r, status: "resolved" } : r),
         events: [...s.events, event(c.itemId, "Returned to the owner")],
-      };
-      write(next);
-      return list(next, next.claims.find((o) => o.id === c.id)!);
+      });
+      return { itemName: s.items.find((i) => i.id === c.itemId)!.description, at };
     },
     suggestions: async (): Promise<Suggestion[]> => {
       const s = read();
@@ -263,6 +323,7 @@ export function demoClient(): RecoveryClient {
     analytics: async () => {
       const s = read();
       return {
+        totals: null,
         returns: s.passes.filter((p) => p.usedAt).map((p) => ({
           loggedAt: s.items.find((i) => i.id === s.claims.find((c) => c.id === p.claimId)!.itemId)!.created_at,
           returnedAt: p.usedAt!,
