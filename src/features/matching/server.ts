@@ -1,76 +1,28 @@
 import "server-only";
 import { VectorCache } from "./cache";
 import { CampusFoundMatchingEngine, type MatchingEngineOptions } from "./engine";
-import {
-  CachedEmbeddingProvider,
-  CohereEmbedV4Provider,
-  OpenAIEmbeddingProvider,
-  ProviderError,
-  type EmbeddingProvider,
-} from "./providers";
-import { ProviderRateLimiter, RateLimitedEmbeddingProvider } from "./rate-limit";
+import { buildProviderChain, type ProviderChainOptions, type ProviderRateLimiters } from "./provider-chain";
+import { ProviderError, type EmbeddingProvider } from "./providers";
+import { ProviderRateLimiter } from "./rate-limit";
 
 const sharedCache = new VectorCache(1_000);
-const sharedRateLimiter = new ProviderRateLimiter();
+const sharedRateLimiters: ProviderRateLimiters = {
+  cohere: new ProviderRateLimiter(),
+  openai: new ProviderRateLimiter(),
+};
 
 export interface ServerMatchingOptions
-  extends Omit<MatchingEngineOptions, "providers"> {
-  cohereApiKey?: string;
-  openaiApiKey?: string;
-  cache?: VectorCache;
-  rateLimiter?: ProviderRateLimiter;
-  timeoutMs?: number;
-}
+  extends Omit<MatchingEngineOptions, "providers">, ProviderChainOptions {}
 
-/**
- * Builds the ordered server-side provider chain from environment configuration:
- * 1. Cohere Embed v4.0 (preferred, multimodal text+image, 512d)
- * 2. OpenAI text-embedding-3-small (semantic fallback, 512d)
- * 3. Deterministic rules_only fallback inside CampusFoundMatchingEngine (if enabled)
- */
-export function buildServerProviders(
-  options: Pick<
-    ServerMatchingOptions,
-    "cohereApiKey" | "openaiApiKey" | "cache" | "rateLimiter" | "timeoutMs"
-  > = {},
-): EmbeddingProvider[] {
-  const cache = options.cache ?? sharedCache;
-  const rateLimiter = options.rateLimiter ?? sharedRateLimiter;
-  const providers: EmbeddingProvider[] = [];
-
-  const cohereKey = (options.cohereApiKey ?? process.env.COHERE_API_KEY ?? "").trim();
-  if (cohereKey) {
-    providers.push(
-      new CachedEmbeddingProvider(
-        new RateLimitedEmbeddingProvider(
-          new CohereEmbedV4Provider({
-            apiKey: cohereKey,
-            timeoutMs: options.timeoutMs,
-          }),
-          rateLimiter,
-        ),
-        cache,
-      ),
-    );
-  }
-
-  const openaiKey = (options.openaiApiKey ?? process.env.OPENAI_API_KEY ?? "").trim();
-  if (openaiKey) {
-    providers.push(
-      new CachedEmbeddingProvider(
-        new RateLimitedEmbeddingProvider(
-          new OpenAIEmbeddingProvider({
-            apiKey: openaiKey,
-            timeoutMs: options.timeoutMs,
-          }),
-          rateLimiter,
-        ),
-        cache,
-      ),
-    );
-  }
-
-  return providers;
+/** Provider chain from the server environment, sharing one cache and one budget per provider. */
+export function buildServerProviders(options: ProviderChainOptions = {}): EmbeddingProvider[] {
+  return buildProviderChain({
+    ...options,
+    cohereApiKey: options.cohereApiKey ?? process.env.COHERE_API_KEY,
+    openaiApiKey: options.openaiApiKey ?? process.env.OPENAI_API_KEY,
+    cache: options.cache ?? sharedCache,
+    rateLimiters: options.rateLimiters ?? sharedRateLimiters,
+  });
 }
 
 export function createServerMatchingEngine(

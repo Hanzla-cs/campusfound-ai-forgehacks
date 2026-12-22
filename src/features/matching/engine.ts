@@ -16,10 +16,11 @@ import {
   type ImageResolver,
   type ResolvedImage,
 } from "./providers";
-import { rankByRules } from "./rules";
+import { rankByRules, tokenizeDescription } from "./rules";
 import {
   cosineSimilarity,
   filterEligibleItems,
+  needsPhotoCheck,
   rankScoredCandidates,
   type ComponentBreakdown,
 } from "./scoring";
@@ -56,9 +57,18 @@ export interface MatchingDiagnostics {
   usedFallback: boolean;
   visualAttempted: boolean;
   visualAppliedCount: number;
+  /** Items withheld because both sides have a photo and the photos could not be compared. */
+  photoCheckIncompleteCount: number;
+  photoErrorCode?: ProviderError["code"] | "UNKNOWN";
   providerAttempts: ProviderAttemptDiagnostic[];
   breakdowns: ComponentBreakdown[];
 }
+
+const PHOTO_CHECK_INCOMPLETE: MatchingResult = {
+  state: "unavailable",
+  candidates: [],
+  message: "Photos could not be compared, so no match is suggested. Your report is still saved.",
+};
 
 function toSafeErrorCode(err: unknown): ProviderError["code"] | "UNKNOWN" {
   if (err instanceof ProviderError) return err.code;
@@ -81,6 +91,7 @@ async function safeResolveImage(
  * 1. Validates inputs against strict `MatchInput` schemas (rejects identities/private evidence).
  * 2. Enforces same-category and plausible time-window pre-ranking gates.
  * 3. Runs Cohere Embed v4.0 (multimodal or semantic) -> OpenAI semantic fallback -> labeled `rules_only` fallback.
+ *    A pair with photos on both sides is withheld on every path unless the photos were compared.
  * 4. Applies dynamic signal weight renormalization, anti-fishing content floors, and top-3 capping.
  */
 export class CampusFoundMatchingEngine implements MatchingEngine {
@@ -113,8 +124,13 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
     const eligible = filterEligibleItems(safeLost, request.candidates, this.timeWindow);
     const providerAttempts: ProviderAttemptDiagnostic[] = [];
 
-    // Zero eligible candidates -> honest no_match without wasting provider quota.
-    if (eligible.length === 0) {
+    // A vague report never reaches a provider (the same two-word minimum as cf_ai_match_context).
+    // Rules may still judge it, because they have their own specificity check.
+    const tooVague = tokenizeDescription(safeLost.description).length < 2;
+    const providers = tooVague ? [] : this.providers;
+
+    // Nothing to compare. No provider is called, so the answer is not labeled as AI.
+    if (eligible.length === 0 || (tooVague && this.providers.length > 0 && !this.allowRulesFallback)) {
       if (this.providers.length === 0 && !this.allowRulesFallback) {
         return {
           result: {
@@ -122,39 +138,33 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
             candidates: [],
             message: "Matching service is not configured. Your report is saved.",
           },
-          eligibleCount: 0,
+          eligibleCount: eligible.length,
           inputCandidateCount: request.candidates.length,
           latencyMs: roundMs(performance.now() - start),
           usedFallback: false,
           visualAttempted: false,
           visualAppliedCount: 0,
+          photoCheckIncompleteCount: 0,
           providerAttempts,
           breakdowns: [],
         };
       }
 
-      const primary = this.providers[0];
-      const method = primary
-        ? primary.supportsImages && safeLost.imageRef && this.imageResolver
-          ? "multimodal"
-          : "semantic"
-        : "rules_only";
-      const version = primary ? primary.version : RULES_VERSION;
-
       return {
-        result: { state: "no_match", candidates: [], method, version },
-        eligibleCount: 0,
+        result: { state: "no_match", candidates: [], method: "rules_only", version: RULES_VERSION },
+        eligibleCount: eligible.length,
         inputCandidateCount: request.candidates.length,
         latencyMs: roundMs(performance.now() - start),
         usedFallback: this.providers.length === 0,
         visualAttempted: false,
         visualAppliedCount: 0,
+        photoCheckIncompleteCount: 0,
         providerAttempts,
         breakdowns: [],
       };
     }
 
-    for (const provider of this.providers) {
+    for (const provider of providers) {
       const attemptStart = performance.now();
       try {
         const outcome = await this.rankWithProvider(provider, safeLost, eligible);
@@ -171,6 +181,8 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
           usedFallback: providerAttempts.length > 1,
           visualAttempted: outcome.visualAttempted,
           visualAppliedCount: outcome.visualAppliedCount,
+          photoCheckIncompleteCount: outcome.breakdowns.filter((b) => b.photoCheckIncomplete).length,
+          photoErrorCode: outcome.photoErrorCode,
           providerAttempts,
           breakdowns: outcome.breakdowns,
         };
@@ -183,6 +195,8 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
         });
       }
     }
+
+    const uncheckedPhotos = eligible.filter((item) => needsPhotoCheck(safeLost, item)).length;
 
     if (!this.allowRulesFallback) {
       return {
@@ -200,14 +214,16 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
         usedFallback: false,
         visualAttempted: false,
         visualAppliedCount: 0,
+        photoCheckIncompleteCount: uncheckedPhotos,
         providerAttempts,
         breakdowns: [],
       };
     }
 
+    // Rules cannot see photos, so they may not vouch for a pair whose photos were never compared.
     const fallbackVersion =
       this.providers.length > 0 ? RULES_FALLBACK_VERSION : RULES_VERSION;
-    const rulesResult = rankByRules(safeLost, eligible, {
+    const rulesResult = rankByRules(safeLost, eligible.filter((item) => !needsPhotoCheck(safeLost, item)), {
       version: fallbackVersion,
       minScore: this.thresholds.rulesMinScore,
       timeWindow: this.timeWindow,
@@ -215,13 +231,14 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
     });
 
     return {
-      result: rulesResult,
+      result: rulesResult.state === "no_match" && uncheckedPhotos > 0 ? PHOTO_CHECK_INCOMPLETE : rulesResult,
       eligibleCount: eligible.length,
       inputCandidateCount: request.candidates.length,
       latencyMs: roundMs(performance.now() - start),
       usedFallback: true,
       visualAttempted: false,
       visualAppliedCount: 0,
+      photoCheckIncompleteCount: uncheckedPhotos,
       providerAttempts,
       breakdowns: [],
     };
@@ -232,7 +249,8 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
     lost: MatchInput,
     eligible: readonly EligibleItem[],
   ): Promise<{
-    result: Extract<MatchingResult, { state: "matched" | "no_match" }>;
+    result: MatchingResult;
+    photoErrorCode?: ProviderError["code"] | "UNKNOWN";
     visualAttempted: boolean;
     visualAppliedCount: number;
     breakdowns: ComponentBreakdown[];
@@ -250,8 +268,8 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
     const lostTextVec = lostTextVecs[0];
     const visualScores = new Map<string, number>();
     let visualAttempted = false;
+    let photoErrorCode: ProviderError["code"] | "UNKNOWN" | undefined;
 
-    // Optional photo matching must never block the text path.
     if (
       provider.supportsImages &&
       provider.embedImages &&
@@ -292,15 +310,13 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
               );
             }
           }
-        } catch {
-          // Graceful degradation: drop back to text-only semantic ranking if image embedding fails.
+        } catch (err) {
+          // Pairs without a photo still rank on text. Pairs with two photos are withheld by scoring.
+          photoErrorCode = toSafeErrorCode(err);
           visualScores.clear();
         }
       }
     }
-
-    const method: "semantic" | "multimodal" =
-      visualScores.size > 0 ? "multimodal" : "semantic";
 
     const scoredInputs = eligible.map((item, idx) => ({
       item,
@@ -309,7 +325,6 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
     }));
 
     const { candidates, breakdowns } = rankScoredCandidates(lost, scoredInputs, {
-      method,
       version: provider.version,
       weights: this.weights,
       thresholds: this.thresholds,
@@ -317,13 +332,21 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
       locationLabels: this.locationLabels,
     });
 
-    const result: Extract<MatchingResult, { state: "matched" | "no_match" }> =
-      candidates.length > 0
-        ? { state: "matched", candidates, method, version: provider.version }
-        : { state: "no_match", candidates: [], method, version: provider.version };
+    // One stored label covers the whole list, so "multimodal" requires a photo check on every item.
+    const version = provider.version;
+    let result: MatchingResult;
+    if (candidates.length > 0) {
+      const method = candidates.every((c) => c.method === "multimodal") ? "multimodal" : "semantic";
+      result = { state: "matched", candidates, method, version };
+    } else if (breakdowns.some((b) => b.photoCheckIncomplete)) {
+      result = PHOTO_CHECK_INCOMPLETE;
+    } else {
+      result = { state: "no_match", candidates: [], method: visualScores.size > 0 ? "multimodal" : "semantic", version };
+    }
 
     return {
       result,
+      photoErrorCode,
       visualAttempted,
       visualAppliedCount: visualScores.size,
       breakdowns,

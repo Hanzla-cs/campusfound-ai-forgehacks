@@ -46,7 +46,7 @@ Rules matching is now `rules-v2`. Words that only repeat the category or colour 
 
 The server connection is built and tested with a stub engine. No AI provider has been called through it.
 
-1. Fix the contradiction case first. In `scoring.ts`, a wallet description with an unrelated photo (semantic 0.95, visual 0.10) scores 0.53 and passes the 0.48 threshold, because the content gate accepts text **or** photo. The [fixture](../tests/fixtures/multimodal-contradiction.json) requires `no_match`. When a visual score exists, require it to reach `minVisualSimilarity` as well as the semantic floor, and add the fixture as a test.
+1. Fixed: the contradiction case below, and photos that fail to load. Keep AI off until [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md) has a passing live result. The original finding: in `scoring.ts`, a wallet description with an unrelated photo (semantic 0.95, visual 0.10) scores 0.53 and passes the 0.48 threshold, because the content gate accepts text **or** photo. The [fixture](../tests/fixtures/multimodal-contradiction.json) requires `no_match`. When a visual score exists, require it to reach `minVisualSimilarity` as well as the semantic floor, and add the fixture as a test.
 2. After the merge, connect the engine in `src/lib/matching/engine.ts`:
 
 ```ts

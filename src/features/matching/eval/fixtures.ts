@@ -26,11 +26,15 @@ export type EvalCaseKind =
   | "unknown_context_match"
   | "no_match"
   | "anti_fishing"
-  | "out_of_window";
+  | "out_of_window"
+  | "photo_match"
+  | "photo_contradiction";
+
+export type EvalSplit = "dev" | "held_out" | "photos";
 
 export interface MatchingEvalCase {
   id: string;
-  split: "dev" | "held_out";
+  split: EvalSplit;
   kind: EvalCaseKind;
   title: string;
   lost: MatchInput;

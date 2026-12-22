@@ -1,5 +1,5 @@
 import type { EligibleItem, MatchingEngine } from "../contract";
-import type { EvalCaseKind, MatchingEvalCase } from "./fixtures";
+import type { EvalCaseKind, EvalSplit, MatchingEvalCase } from "./fixtures";
 
 export interface CaseEvaluationOutcome {
   caseId: string;
@@ -23,10 +23,14 @@ export interface KindBreakdown {
 
 export interface EvaluationSummary {
   label: string;
-  split: "dev" | "held_out";
+  split: EvalSplit;
   totalCases: number;
   positiveCases: number;
   negativeCases: number;
+  /** Negative cases that got an answer. An outage is not a correct rejection. */
+  answeredNegativeCases: number;
+  /** Cases a provider actually scored. The rest were settled by gates or rules. */
+  aiScoredCases: number;
   antiFishingCases: number;
   top1Hits: number;
   top3Hits: number;
@@ -47,7 +51,7 @@ export interface EvaluationSummary {
 
 export async function evaluateEngine(params: {
   label: string;
-  split: "dev" | "held_out";
+  split: EvalSplit;
   engine: MatchingEngine;
   inventory: readonly EligibleItem[];
   cases: readonly MatchingEvalCase[];
@@ -66,6 +70,8 @@ export async function evaluateEngine(params: {
   let falseSuggestions = 0;
   let antiFishingBlocked = 0;
   let unavailableCount = 0;
+  let answeredNegativeCases = 0;
+  let aiScoredCases = 0;
 
   for (const testCase of params.cases) {
     const start = performance.now();
@@ -84,6 +90,8 @@ export async function evaluateEngine(params: {
 
     if (res.state === "unavailable") {
       unavailableCount += 1;
+    } else if (res.method !== "rules_only") {
+      aiScoredCases += 1;
     }
 
     let top1Hit: boolean | null = null;
@@ -100,13 +108,16 @@ export async function evaluateEngine(params: {
       passed = top1Hit;
     } else {
       negativeCases += 1;
-      falseSuggestion = returnedIds.length > 0;
+      if (res.state !== "unavailable") {
+        answeredNegativeCases += 1;
+        falseSuggestion = returnedIds.length > 0;
+      }
       if (falseSuggestion) falseSuggestions += 1;
       if (testCase.kind === "anti_fishing") {
         antiFishingCases += 1;
-        if (!falseSuggestion) antiFishingBlocked += 1;
+        if (falseSuggestion === false) antiFishingBlocked += 1;
       }
-      passed = !falseSuggestion;
+      passed = falseSuggestion === false;
     }
 
     const bucket = byKind[testCase.kind] ?? { total: 0, passed: 0 };
@@ -147,6 +158,8 @@ export async function evaluateEngine(params: {
     totalCases: params.cases.length,
     positiveCases,
     negativeCases,
+    answeredNegativeCases,
+    aiScoredCases,
     antiFishingCases,
     top1Hits,
     top3Hits,
@@ -154,7 +167,7 @@ export async function evaluateEngine(params: {
     top3Recall: positiveCases === 0 ? 0 : roundRatio(top3Hits / positiveCases),
     falseSuggestions,
     falseSuggestionRate:
-      negativeCases === 0 ? 0 : roundRatio(falseSuggestions / negativeCases),
+      answeredNegativeCases === 0 ? 0 : roundRatio(falseSuggestions / answeredNegativeCases),
     antiFishingBlocked,
     antiFishingBlockRate:
       antiFishingCases === 0 ? 1 : roundRatio(antiFishingBlocked / antiFishingCases),
@@ -174,12 +187,12 @@ function roundRatio(value: number): number {
 
 export function formatSummaryMarkdown(summaries: readonly EvaluationSummary[]): string {
   const lines: string[] = [
-    "| Engine | Split | Method(s) | Top-1 Recall | Top-3 Recall | False Sugg. Rate | Anti-Fishing Blocked | Avg Latency | P95 Latency |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Engine | Split | Method(s) | Top-1 Recall | Top-3 Recall | False Sugg. Rate | Anti-Fishing Blocked | AI-Scored | Unavailable | Avg Latency | P95 Latency |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const s of summaries) {
     lines.push(
-      `| ${s.label} | ${s.split} (${s.totalCases}) | ${s.methodsObserved.join(", ")} | ${s.top1Hits}/${s.positiveCases} (${pct(s.top1Recall)}) | ${s.top3Hits}/${s.positiveCases} (${pct(s.top3Recall)}) | ${s.falseSuggestions}/${s.negativeCases} (${pct(s.falseSuggestionRate)}) | ${s.antiFishingBlocked}/${s.antiFishingCases} (${pct(s.antiFishingBlockRate)}) | ${s.avgLatencyMs} ms | ${s.p95LatencyMs} ms |`,
+      `| ${s.label} | ${s.split} (${s.totalCases}) | ${s.methodsObserved.join(", ")} | ${s.top1Hits}/${s.positiveCases} (${pct(s.top1Recall)}) | ${s.top3Hits}/${s.positiveCases} (${pct(s.top3Recall)}) | ${s.falseSuggestions}/${s.answeredNegativeCases} (${pct(s.falseSuggestionRate)}) | ${s.antiFishingBlocked}/${s.antiFishingCases} (${pct(s.antiFishingBlockRate)}) | ${s.aiScoredCases}/${s.totalCases} | ${s.unavailableCount} | ${s.avgLatencyMs} ms | ${s.p95LatencyMs} ms |`,
     );
   }
   return lines.join("\n");

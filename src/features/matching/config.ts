@@ -59,6 +59,10 @@ export const DEFAULT_EMBEDDING_DIMENSION = 512;
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // Matches campusfound-items private bucket limit (5 MB)
 
+/** Inputs per HTTP request. Three 5 MB photos stay under Cohere's 20 MB request limit once base64 encoded. */
+export const TEXTS_PER_REQUEST = 96;
+export const IMAGES_PER_REQUEST = 3;
+
 export const RULES_VERSION = "rules-v1";
 export const RULES_FALLBACK_VERSION = "rules-v1-fallback";
 export const COHERE_EMBED_MODEL = "embed-v4.0";

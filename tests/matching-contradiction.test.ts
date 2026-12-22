@@ -175,7 +175,7 @@ describe("multimodal-contradiction acceptance fixture", () => {
     const { candidates, breakdowns } = rankScoredCandidates(
       lost,
       [{ item: walletCandidate, semanticSimilarity: 0.95, visualSimilarity: 0.1 }],
-      { method: "multimodal", version: "cohere-embed-v4.0-d512" },
+      { version: "cohere-embed-v4.0-d512" },
     );
 
     assert.equal(breakdowns[0].passedContentGate, false);
@@ -240,7 +240,7 @@ describe("multimodal-contradiction acceptance fixture", () => {
     assert.ok(res.candidates[0].reasons.some((r) => r.toLowerCase().includes("description")));
   });
 
-  test("unavailable provider returns explicit unavailable (or honestly labeled rules_only fallback)", async () => {
+  test("unavailable provider returns explicit unavailable, and rules never vouch for photos nobody compared", async () => {
     const lost: MatchInput = {
       category: FIXTURE.report.category,
       description: FIXTURE.report.description,
@@ -264,7 +264,9 @@ describe("multimodal-contradiction acceptance fixture", () => {
       imageResolver: makeSceneResolver(),
       allowRulesFallback: true,
     });
-    const fallback = await fallbackEngine.rank({ lost, candidates: buildFixtureCandidates() });
+    const withPhotos = await fallbackEngine.rank({ lost, candidates: buildFixtureCandidates() });
+    assert.equal(withPhotos.state, "unavailable");
+    const fallback = await fallbackEngine.rank({ lost: { ...lost, imageRef: null }, candidates: buildFixtureCandidates() });
     assert.equal(fallback.state, "matched");
     assert.equal(fallback.method, "rules_only");
     assert.equal(fallback.candidates[0].id, MATCHING_TEXT_ID);
