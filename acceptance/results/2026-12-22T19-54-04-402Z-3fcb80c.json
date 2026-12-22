@@ -1,0 +1,185 @@
+{
+ "startedAt": "2026-12-22T19:54:04.402Z",
+ "finishedAt": "2026-12-22T19:54:10.880Z",
+ "testedCommit": "3fcb80cb95bc4ace4e07b5cea5d5416c99107897",
+ "suiteCommit": "e6511c960f495123d3dcaedc3eaa719c264f66c7",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "M01",
+  "M02",
+  "M03",
+  "M04",
+  "M05",
+  "M06",
+  "M07",
+  "M08",
+  "M09",
+  "M10",
+  "M11",
+  "M12",
+  "M13",
+  "M14",
+  "M15",
+  "M16",
+  "M17",
+  "M18",
+  "M19",
+  "M20"
+ ],
+ "totals": {
+  "PASS": 16,
+  "FAIL": 3,
+  "BLOCKED": 1
+ },
+ "results": {
+  "M01": {
+   "status": "PASS",
+   "actual": "Suggested: herschel 0.9. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 2
+  },
+  "M02": {
+   "status": "FAIL",
+   "actual": "Suggested: nothing. Method: rules_only. Problem: expected \"ti84\", got no suggestion",
+   "failures": [
+    "expected \"ti84\", got no suggestion"
+   ],
+   "screens": [],
+   "seconds": 2
+  },
+  "M03": {
+   "status": "FAIL",
+   "actual": "Suggested: nothing. Method: rules_only. Problem: expected \"herschel\", got no suggestion",
+   "failures": [
+    "expected \"herschel\", got no suggestion"
+   ],
+   "screens": [],
+   "seconds": 2
+  },
+  "M04": {
+   "status": "PASS",
+   "actual": "Suggested: airpods 0.7. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 2
+  },
+  "M05": {
+   "status": "FAIL",
+   "actual": "Suggested: nothing. Method: rules_only. Problem: expected \"toyota\", got no suggestion",
+   "failures": [
+    "expected \"toyota\", got no suggestion"
+   ],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M06": {
+   "status": "PASS",
+   "actual": "Suggested: kanken 0.72. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M07": {
+   "status": "PASS",
+   "actual": "Suggested: hydro 0.9. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M08": {
+   "status": "PASS",
+   "actual": "Suggested: scarf 0.65. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M09": {
+   "status": "PASS",
+   "actual": "Suggested: nothing. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M10": {
+   "status": "PASS",
+   "actual": "8 type-only reports",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.8
+  },
+  "M11": {
+   "status": "PASS",
+   "actual": "3 reports with exact color, place and time",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.2
+  },
+  "M12": {
+   "status": "PASS",
+   "actual": "Listed: nothing",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M13": {
+   "status": "PASS",
+   "actual": "Wrong day: 0, right day: 1",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "M14": {
+   "status": "PASS",
+   "actual": "Suggestions: 1 of 5 items with the same words",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.4
+  },
+  "M15": {
+   "status": "PASS",
+   "actual": "Ranks 1, 2, 3",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.2
+  },
+  "M16": {
+   "status": "PASS",
+   "actual": "Page says: Compared by simple rules",
+   "failures": [],
+   "screens": [
+    "M16.png"
+   ],
+   "seconds": 1.4
+  },
+  "M17": {
+   "status": "PASS",
+   "actual": "Searched 30 answers and the page for 7 desk details",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.7
+  },
+  "M18": {
+   "status": "BLOCKED",
+   "actual": "The app cannot do this yet: students have no photo field, and the matching call always sends no photo (src/lib/matching/run.ts:16). It also needs a live AI key.",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  },
+  "M19": {
+   "status": "PASS",
+   "actual": "Photos agree: matched. Photos contradict: no_match. student's photo fails to load: unavailable, method undefined. item's photo fails to load: unavailable, method undefined",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  },
+  "M20": {
+   "status": "PASS",
+   "actual": "6 failures: engine says unavailable or rules_only, the app falls back to rules and stores no AI result",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  }
+ }
+}
