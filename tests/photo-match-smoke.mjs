@@ -15,9 +15,12 @@ const S = "33333333-3333-4333-8333-333333333333", F = "55555555-5555-4555-8555-5
 const R = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", I = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SERVICE = "mock-service-role", at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
 const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
-const users = Object.fromEntries([S, F].map((id) => [id, { id, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: at }]));
+const account = (id) => ({ id, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: at });
 const jwt = (id) => [b64({ alg: "HS256", typ: "JWT" }), b64({ sub: id, exp: now + 3600, role: "authenticated" }), "bW9jaw"].join(".");
-const cookie = (id) => "sb-127-auth-token=base64-" + b64({ access_token: jwt(id), refresh_token: "mock", expires_at: now + 3600, expires_in: 3600, token_type: "bearer", user: users[id] });
+const cookie = (id) => "sb-127-auth-token=base64-" + b64({ access_token: jwt(id), refresh_token: "mock", expires_at: now + 3600, expires_in: 3600, token_type: "bearer", user: account(id) });
+// AI searches are limited per student, so each check signs in as a new one unless it tests the limit.
+let students = 0, searching = S;
+const newStudent = () => S.slice(0, -4) + String(++students).padStart(4, "0");
 
 const wallet = (tilt, bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="${bg}"/><g transform="rotate(${tilt} 320 240)"><rect x="150" y="130" width="340" height="220" rx="22" fill="#5b3318"/><rect x="164" y="144" width="312" height="192" rx="14" fill="none" stroke="#d8b48a" stroke-width="4" stroke-dasharray="10 8"/><path d="M150 230h340" stroke="#3b1f0d" stroke-width="6"/><circle cx="450" cy="240" r="14" fill="#d9a531"/></g></svg>`;
 const bottle = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#dfeedd"/><rect x="280" y="40" width="80" height="50" rx="8" fill="#222"/><path d="M285 90h70v40q45 20 45 70v210q0 30-30 30H270q-30 0-30-30V200q0-50 45-70z" fill="#1f7fd6"/><rect x="240" y="250" width="160" height="80" fill="#fff"/></svg>`;
@@ -33,15 +36,15 @@ const mock = createServer(async (req, res) => {
   const reply = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
   try {
     const url = new URL(req.url, "http://127.0.0.1"), p = url.pathname, q = url.searchParams;
-    const bearer = req.headers.authorization?.replace(/^Bearer /, ""), user = [S, F].find((id) => jwt(id) === bearer);
+    const bearer = req.headers.authorization?.replace(/^Bearer /, ""), sub = bearer?.split(".")[1] && JSON.parse(Buffer.from(bearer.split(".")[1], "base64url")).sub, user = sub && bearer === jwt(sub) ? sub : undefined;
     const service = bearer === SERVICE || req.headers.apikey === SERVICE;
     let raw = ""; for await (const chunk of req) raw += chunk;
     const args = raw ? JSON.parse(raw) : {};
     seen.push(p.split("/").pop());
-    if (p === "/auth/v1/user") return user ? reply(200, users[user]) : reply(401, { code: "bad_jwt" });
-    if (p === "/rest/v1/memberships") return reply(200, q.get("institution_id") === "eq." + A ? [{ role: user === S ? "student" : "staff" }] : []);
+    if (p === "/auth/v1/user") return user ? reply(200, account(user)) : reply(401, { code: "bad_jwt" });
+    if (p === "/rest/v1/memberships") return reply(200, q.get("institution_id") === "eq." + A ? [{ role: user === F ? "staff" : "student" }] : []);
     if (p === "/rest/v1/rpc/cf_ai_match_context") {
-      assert.ok(service); assert.deepEqual(args, { p_institution_id: A, p_report_id: R, p_student_id: S });
+      assert.ok(service); assert.deepEqual(args, { p_institution_id: A, p_report_id: R, p_student_id: searching });
       return reply(200, { report: { ...base, description: "Brown leather bifold wallet with stitched edge" }, items: mode === "vague" ? [] : [{ ...base, id: I, description: "Leather bifold wallet, contrast stitching, brass snap" }] });
     }
     if (p === "/rest/v1/item_images") {
@@ -78,8 +81,8 @@ async function start(port, extra) {
   app.kill(); throw new Error("app not ready\n" + log.slice(-2000));
 }
 let checks = 0;
-async function send(port, label, status, body, { who = S, institution = A, type = "image/jpeg", origin } = {}) {
-  saved = []; seen = [];
+async function send(port, label, status, body, { who = newStudent(), institution = A, type = "image/jpeg", origin } = {}) {
+  saved = []; seen = []; searching = who;
   const started = performance.now();
   const res = await fetch(`http://127.0.0.1:${port}/api/reports/${R}/matches?institutionId=${institution}`, {
     method: "POST", body, headers: { "content-type": type, ...(who ? { cookie: cookie(who) } : {}), ...(origin ? { origin } : {}) },
@@ -114,6 +117,13 @@ try {
     mode = "normal"; await notCompared("provider over its limit", Buffer.concat([pictures.own, Buffer.from("PROVIDER_DOWN")]));
     await send(3202, "not a photo", 400, Buffer.from("<svg/>"));
     await send(3202, "photo over 4 MB", 400, Buffer.concat([pictures.own, Buffer.alloc(4 * 1024 * 1024)]));
+    const busy = newStudent();
+    for (let i = 1; i <= 3; i++) await send(3202, "photo search " + i + " of one student", 200, pictures.own, { who: busy });
+    assert.equal(await send(3202, "photo search 4 of the same student", 429, pictures.own, { who: busy }), null);
+    assert.ok(!seen.includes("cf_ai_match_context") && !seen.includes("cf_run_rules_match"));
+    assert.equal((await send(3202, "same student without a photo", 200, JSON.stringify({ institutionId: A }), { who: busy, type: "application/json" })).method, "rules_only");
+    assert.equal((await send(3202, "another student is not affected", 200, pictures.own)).method, "multimodal");
+    await send(3202, "empty file", 400, Buffer.alloc(0));
     await send(3202, "other campus", 403, pictures.own, { institution: B });
     await send(3202, "staff", 403, pictures.own, { who: F });
     await send(3202, "signed out", 401, pictures.own, { who: null });

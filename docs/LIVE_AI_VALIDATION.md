@@ -100,4 +100,5 @@ Checked against the real Cohere and OpenAI endpoints with a deliberately invalid
 - A trial key allows about one new photo search a minute. More than that gives `PHOTO_NOT_COMPARED`. Repeating a search with the same photos reuses the cached result.
 - Only an item's first photo is compared. If it is blurry, the item may be withheld.
 - The hosted Supabase path has not been run. It needs `SUPABASE_SERVICE_ROLE_KEY`.
-- Call budgets are held in memory per server instance and shared by all students, so they are not a global spending cap, and one student can use them up. Set a limit with the provider too.
+- Each student gets 3 AI searches a minute and 10 an hour. After that a photo search gives HTTP 429, and a search without a photo uses rules. Many students together can still use up the shared budget, and on a trial key even two photo searches in a minute can.
+- Both limits are held in memory per server instance and restart with it, so they are not a spending cap. Set a limit with the provider too.

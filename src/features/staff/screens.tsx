@@ -233,7 +233,7 @@ export function NewItem() {
 }
 
 /* ---------- Quick drop-off ---------- */
-const PhotoField = () => <label className="field">Photo<small>Optional. Never photograph ID cards, bank cards, the cut of a key, or the hidden detail.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>;
+const PhotoField = () => <label className="field">Photo<small>Optional. An AI service may compare it with students’ photos. Never photograph ID cards, bank cards, the cut of a key, or the hidden detail.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>;
 const CategoryField = ({ value = "" }: { value?: string }) => <label className="field">Type<select className="input" name="category" required defaultValue={value}><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>;
 export function DropOff() {
   const client = useRecovery();
@@ -326,7 +326,7 @@ export function CheckDeposit({ id }: { id: string }) {
     <>
       <div><h1>Check {item.reference}</h1><p className="mute" style={{ marginTop: 6 }}>Dropped off {when(item.received_at)}. After this, students can find it and claim it.</p></div>
       <section className="card stack form">
-        <h2>Photos</h2><p className="mute small">Students never see these. When photo matching is on, our AI provider compares the first one with a student’s photo, so keep the hidden detail out of the picture.</p>
+        <h2>Photos</h2><p className="mute small">Students never see these. When photo matching is on, the first one is sent to an AI service to compare with students’ photos.</p>
         {photos.error && <ErrorNote message={photos.error.message} retry={photos.reload} />}
         {/* eslint-disable-next-line @next/next/no-img-element -- short-lived private links must not go through the image cache */}
         {!!photos.data?.length && <div className="photos">{photos.data.map((p, n) => <img key={p.id} src={p.url} alt={`Photo ${n + 1} of the item`} />)}</div>}
