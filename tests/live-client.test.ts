@@ -111,6 +111,9 @@ test("the whole journey: drop-off, match, two claims, two reviewers, one handove
 
   const queueOf = await as("staff1", (c) => c.claims());
   assert.equal(queueOf.length, 2);
+  sent.length = 0;
+  assert.equal(await as("staff1", (c) => c.pendingClaims()), 2);
+  assert.deepEqual(sent, [`GET /api/recovery/analytics?institutionId=${A}`], "the menu count asks for totals only");
   assert.ok(queueOf.every((x) => x.competing === 1 && x.risk === "high" && x.item.id === item.id));
   const id = queueOf.find((x) => x.reportId === ana.id)!.id, other = queueOf.find((x) => x.reportId === ben.id)!.id;
   const checks = ["details_match", "context_match", "provenance_verified", "conflict_resolved"] as const;
@@ -124,6 +127,11 @@ test("the whole journey: drop-off, match, two claims, two reviewers, one handove
   assert.equal((await as("staff2", (c) => c.claimById(id))).firstCheck?.mine, false);
   await as("staff2", (c) => c.review(id, { action: "approve", checks: [...checks] }));
 
+  sent.length = 0;
+  const waiting = await as("staff1", (c) => c.pickups());
+  assert.deepEqual(waiting.map((x) => [x.id, x.item.description, x.item.category]), [[id, "Folding headphones, braided cable", "electronics"]]);
+  assert.equal(sent.some((x) => /\/claims\/[0-9a-f-]{36}/.test(x)), false, "the handover list never opens a claim");
+  assert.equal(JSON.stringify(waiting).includes(proof.details), false);
   assert.equal((await as("ben", (c) => c.caseById(ben.id))).notice, "rejected");
   assert.equal((await as("staff1", (c) => c.claimById(other))).rejectReason, "item_reserved_elsewhere");
   assert.equal((await as("ana", (c) => c.caseById(ana.id))).stage, "ready");
