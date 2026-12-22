@@ -1,0 +1,63 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, "integration/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lint, types, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # No Supabase or AI keys are needed or available here.
+      - run: npm run build
+      - name: HTTP checks against the built app, with mock accounts
+        run: npm run test:http-auth
+
+  database:
+    name: PostgreSQL recovery and race tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Start a disposable offline PostgreSQL 17
+        run: |
+          docker run --detach --rm --name campusfound-core-recovery-test --network none \
+            --tmpfs /recovery-test:rw,nosuid,nodev,size=512m --entrypoint bash \
+            public.ecr.aws/supabase/postgres:17.12.0.002 \
+            -c 'chown postgres:postgres /recovery-test && su -s /bin/bash postgres -c "initdb --encoding=UTF8 --no-locale --auth=trust -D /recovery-test/data" >/dev/null && exec su -s /bin/bash postgres -c "postgres -D /recovery-test/data -c listen_addresses= -c unix_socket_directories=/recovery-test"'
+          for attempt in $(seq 1 60); do
+            docker exec campusfound-core-recovery-test pg_isready -h /recovery-test -U postgres && exit 0
+            sleep 1
+          done
+          docker logs campusfound-core-recovery-test
+          exit 1
+      - run: npm run test:postgres

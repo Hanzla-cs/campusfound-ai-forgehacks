@@ -29,12 +29,19 @@ const error=(res,status,code)=>reply(res,status,{code,message:"Synthetic provide
 const mock=createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,"http://127.0.0.1"), p=u.pathname, q=u.searchParams;
+  if(p==="/auth/v1/token"){
+   assert.equal(q.get("grant_type"),"password");let raw="";for await(const chunk of req)raw+=chunk;const {email,password}=JSON.parse(raw);
+   const id={"student@example.test":S,"staff@example.test":F}[email];
+   if(!id||password!=="mock-password")return error(res,400,"invalid_credentials");
+   return reply(res,200,{access_token:jwt(id),refresh_token:"mock-refresh",expires_in:3600,expires_at:now+3600,token_type:"bearer",user:users[id]});
+  }
   const id=tokens.get(req.headers.authorization?.replace(/^Bearer /,"")); const role=users[id]?.mockRole;
   if(p==="/auth/v1/user"){if(!id)return error(res,401,"bad_jwt");return reply(res,200,users[id]);}
   if(!id)return error(res,401,"bad_jwt");
   if(p==="/rest/v1/memberships"){
    if(mode==="membership_failure")return error(res,500,"XX000");
    assert.equal(q.get("user_id"),"eq."+id);assert.equal(q.get("active"),"eq.true");
+   if(mode==="no_membership")return reply(res,200,[]);
    if(q.has("institution_id"))return reply(res,200,q.get("institution_id")==="eq."+A?[{role}]:[]);
    return reply(res,200,[{institution_id:A,role,institutions:{name:"Synthetic campus"}}]);
   }
@@ -195,6 +202,30 @@ try{
  mode="replayed";await call("deposit verified once","/api/inventory/"+I+"/verify",F,409,verification);mode="normal";
  await call("student cannot verify a deposit","/api/inventory/"+I+"/verify",S,403,verification);
  await call("inventory status filter is validated","/api/inventory"+q+"&status=stolen",F,400);
+ // Sign-in, through the real form and with redirects read one at a time.
+ const page=async(label,route,actor,status,location,text)=>{
+  const res=await fetch(base+route,{redirect:"manual",headers:actor?{cookie:cookie(actor)}:{}});const html=await res.text();
+  assert.equal(res.status,status,label);if(location)assert.equal(new URL(res.headers.get("location"),base).pathname,location,label);
+  if(text)assert.ok(html.includes(text),label);checks++;console.log("PASS",label,status);
+ };
+ const signIn=async(label,email,password,expected)=>{
+  const html=await (await fetch(base+"/auth/sign-in")).text(), form=new FormData();
+  for(const [tag] of html.matchAll(/<input type="hidden"[^>]*>/g)){const name=tag.match(/name="([^"]*)"/)?.[1];if(name)form.set(name,tag.match(/value="([^"]*)"/)?.[1].replaceAll("&quot;",'"')??"");}
+  form.set("email",email);form.set("password",password);
+  let res=await fetch(base+"/auth/sign-in",{method:"POST",body:form,redirect:"manual",headers:{origin:base}});
+  const jar=res.headers.getSetCookie().map(c=>c.split(";")[0]).join("; "), trail=[];
+  while(res.headers.has("location")&&trail.length<5){const next=new URL(res.headers.get("location"),base);trail.push(next.pathname+next.search);res=await fetch(next,{redirect:"manual",headers:jar?{cookie:jar}:{}});}
+  assert.equal(res.status,200,label);assert.equal(trail.at(-1),expected,label+" "+trail.join(" > "));checks++;console.log("PASS",label,trail.join(" > "));
+ };
+ await signIn("student sign-in opens the student dashboard","student@example.test","mock-password","/student");
+ await signIn("staff sign-in opens the staff dashboard","staff@example.test","mock-password","/staff");
+ await signIn("wrong password stays on sign-in","staff@example.test","wrong","/auth/sign-in?error=failed");
+ await page("session page sends a student on","/auth/session",S,307,"/student");
+ await page("session page sends staff on","/auth/session",F,307,"/staff");
+ await page("session page without a session","/auth/session",null,307,"/auth/sign-in");
+ await page("failed sign-out keeps its warning","/auth/session?error=signout",S,200,null,"Sign-out was not confirmed");
+ mode="no_membership";await page("account without a campus","/auth/session",S,200,null,"No campus access");
+ mode="membership_failure";await page("membership check fault","/auth/session",S,200,null,"We couldn’t check your access");mode="normal";
  assert.equal(reportCreates,1);assert.equal(intakeCreates,1);assert.deepEqual(badRequests,[]);
  console.log(checks+" mock authenticated HTTP checks passed; mock accounts only, no hosted SQL.");
 }catch(e){console.error(log.slice(-4000));console.error(badRequests);throw e;}
