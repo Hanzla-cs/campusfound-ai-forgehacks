@@ -8,14 +8,17 @@ import {
   ProviderError,
   type EmbeddingProvider,
 } from "./providers";
+import { ProviderRateLimiter, RateLimitedEmbeddingProvider } from "./rate-limit";
 
 const sharedCache = new VectorCache(1_000);
+const sharedRateLimiter = new ProviderRateLimiter();
 
 export interface ServerMatchingOptions
   extends Omit<MatchingEngineOptions, "providers"> {
   cohereApiKey?: string;
   openaiApiKey?: string;
   cache?: VectorCache;
+  rateLimiter?: ProviderRateLimiter;
   timeoutMs?: number;
 }
 
@@ -26,19 +29,26 @@ export interface ServerMatchingOptions
  * 3. Deterministic rules_only fallback inside CampusFoundMatchingEngine (if enabled)
  */
 export function buildServerProviders(
-  options: Pick<ServerMatchingOptions, "cohereApiKey" | "openaiApiKey" | "cache" | "timeoutMs"> = {},
+  options: Pick<
+    ServerMatchingOptions,
+    "cohereApiKey" | "openaiApiKey" | "cache" | "rateLimiter" | "timeoutMs"
+  > = {},
 ): EmbeddingProvider[] {
   const cache = options.cache ?? sharedCache;
+  const rateLimiter = options.rateLimiter ?? sharedRateLimiter;
   const providers: EmbeddingProvider[] = [];
 
   const cohereKey = (options.cohereApiKey ?? process.env.COHERE_API_KEY ?? "").trim();
   if (cohereKey) {
     providers.push(
       new CachedEmbeddingProvider(
-        new CohereEmbedV4Provider({
-          apiKey: cohereKey,
-          timeoutMs: options.timeoutMs,
-        }),
+        new RateLimitedEmbeddingProvider(
+          new CohereEmbedV4Provider({
+            apiKey: cohereKey,
+            timeoutMs: options.timeoutMs,
+          }),
+          rateLimiter,
+        ),
         cache,
       ),
     );
@@ -48,10 +58,13 @@ export function buildServerProviders(
   if (openaiKey) {
     providers.push(
       new CachedEmbeddingProvider(
-        new OpenAIEmbeddingProvider({
-          apiKey: openaiKey,
-          timeoutMs: options.timeoutMs,
-        }),
+        new RateLimitedEmbeddingProvider(
+          new OpenAIEmbeddingProvider({
+            apiKey: openaiKey,
+            timeoutMs: options.timeoutMs,
+          }),
+          rateLimiter,
+        ),
         cache,
       ),
     );

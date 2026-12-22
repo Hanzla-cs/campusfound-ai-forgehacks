@@ -25,15 +25,33 @@ const COLOR_WORDS = new Set([
   "tan", "beige", "cream", "teal", "cyan", "charcoal", "matte", "dark", "light",
 ]);
 
+// Category-echo words alone (e.g. "wallet", "bag", "keys") must not satisfy the
+// rules-v2 specificity gate so a bare category report returns `no_match`.
+const CATEGORY_WORDS = new Set([
+  "electronic", "electronics", "device", "gadget",
+  "bag", "bags",
+  "wallet", "wallets",
+  "key", "keys",
+  "clothing", "clothes", "garment", "apparel",
+  "stationery", "supply", "supplies",
+  "bottle", "bottles",
+  "other", "misc",
+]);
+
 /**
- * Extracts distinct lowercase alphanumeric content tokens (length >= 3, excluding common stopwords
- * and standalone color adjectives) so generic words or color-only probes ("black zzz") cannot
- * satisfy the anti-fishing description overlap gate.
+ * Extracts distinct lowercase alphanumeric specific content tokens (length >= 3, excluding
+ * common stopwords, standalone color adjectives, and bare category-echo words) so generic
+ * probes ("wallet", "black zzz") cannot satisfy the anti-fishing description overlap gate.
  */
 export function tokenizeDescription(text: string): string[] {
   const seen = new Set<string>();
   for (const part of text.toLowerCase().split(NON_ALNUM)) {
-    if (part.length >= 3 && !STOPWORDS.has(part) && !COLOR_WORDS.has(part)) {
+    if (
+      part.length >= 3 &&
+      !STOPWORDS.has(part) &&
+      !COLOR_WORDS.has(part) &&
+      !CATEGORY_WORDS.has(part)
+    ) {
       seen.add(part);
     }
   }
@@ -116,17 +134,20 @@ export function rankByRules(
     if (!isWithinTimeWindow(lost.occurredAt, found.occurredAt, timeWindow)) continue;
 
     const foundTokenSet = new Set(tokenizeDescription(found.description));
-    const overlap =
-      lostTokens.length === 0
-        ? 0
-        : lostTokens.filter((token) => foundTokenSet.has(token)).length / lostTokens.length;
-
-    // Anti-fishing gate: meaningful content-word overlap is mandatory (blocks single-word coincidence).
-    if (overlap < 0.2) continue;
+    const sharedCount = lostTokens.filter((token) => foundTokenSet.has(token)).length;
+    const overlap = lostTokens.length === 0 ? 0 : sharedCount / lostTokens.length;
 
     const foundColor = found.color?.trim().toLowerCase() ?? null;
     const colorMatch = lostColor !== null && foundColor !== null && lostColor === foundColor;
     const locationMatch = lost.locationId !== null && lost.locationId === found.locationId;
+
+    // Anti-fishing & rules-v2 specificity gate:
+    // Require meaningful content overlap (>= 20%) AND either >= 2 shared specific words
+    // or >= 1 shared specific word corroborated by matching color or campus location.
+    const passesSpecificity =
+      sharedCount >= 2 || (sharedCount >= 1 && (colorMatch || locationMatch));
+    if (overlap < 0.2 || !passesSpecificity) continue;
+
     const timeScore = computeTimeProximity(lost.occurredAt, found.occurredAt, timeWindow);
 
     const rawScore =

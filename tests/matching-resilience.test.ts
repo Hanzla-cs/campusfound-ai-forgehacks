@@ -448,7 +448,8 @@ describe("DB-row integration adapter, local eval image resolver, and dataset spl
     }
     const categories = new Set(HELD_OUT_INVENTORY.map((i) => i.features.category));
     assert.equal(categories.size, 8);
-    assert.equal(DEV_CASES.length, 12);
-    assert.equal(HELD_OUT_CASES.length, 40);
+    assert.equal(DEV_CASES.length, 20);
+    assert.equal(HELD_OUT_CASES.length, 80);
+    assert.equal(DEV_CASES.length + HELD_OUT_CASES.length, 100);
   });
 });
