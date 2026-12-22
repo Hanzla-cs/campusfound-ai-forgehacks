@@ -18,7 +18,7 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
 | `engine.ts` | `CampusFoundMatchingEngine` orchestrating `Cohere -> OpenAI -> rules_only` (or explicit `unavailable`), with graceful text-only degradation if photo retrieval/embedding fails. |
 | `integration.ts` | Safe DB-row projection adapters (`buildMatchingRequestFromRows`, `toMatchCandidatePersistenceRows`) that strip non-available items, user IDs, and private evidence without performing DB writes. |
 | `server.ts` | `server-only`-guarded factory reading `COHERE_API_KEY` / `OPENAI_API_KEY` from server environment variables plus `verifyServerProviders()`. |
-| `eval/` | Disjoint synthetic `dev` (12 cases) and `held_out` (40 cases) fixtures, metrics aggregator, sandboxed local image loader, and CLI runner (`npx tsx src/features/matching/eval/run.ts`). |
+| `eval/` | Disjoint synthetic `dev` (20 cases) and `held_out` (80 cases) fixtures (**100 cases total** across all 8 categories), metrics aggregator, dev-only threshold calibrator (`calibrate.ts`), sandboxed local image loader, and CLI runner (`eval/run.ts`). |
 
 ## Provider Contingency Chain
 
@@ -63,6 +63,7 @@ npm run typecheck
 npm run lint
 npm test
 npx tsx src/features/matching/eval/run.ts --split=all
+npx tsx src/features/matching/eval/calibrate.ts
 ```
 
 To run **QA Checklist Case #1** (contradictory blurry bottle photo + wallet description) with live Cohere Embed v4.0:
@@ -84,15 +85,15 @@ To test live embeddings, copy `.env.example` to `.env.local` (never commit `.env
 - **Cohere Embed v4.0 (`COHERE_API_KEY`):** **NOT RUN** — key not yet configured in local `.env.local`.
 - **OpenAI `text-embedding-3-small` (`OPENAI_API_KEY`):** **FAIL (`RATE_LIMIT` / HTTP 429)** in local shell environment; error sanitized cleanly with zero key leakage.
 
-### Offline Synthetic Evaluation (52 cases, disjoint physical items across all 8 categories)
+### Offline Synthetic Evaluation (100 cases, disjoint physical items across all 8 categories)
 
 | Engine | Split | Method(s) | Top-1 Recall | Top-3 Recall | False Sugg. Rate | Anti-Fishing Blocked | Avg Latency | P95 Latency |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rules baseline | `dev` (12) | `rules_only` | 8/9 (88.9%) | 8/9 (88.9%) | 0/3 (0%) | 1/1 (100%) | 1.55 ms | 14.7 ms |
-| Rules baseline | `held_out` (40) | `rules_only` | 25/26 (96.2%) | 25/26 (96.2%) | 0/14 (0%) | 4/4 (100%) | 0.26 ms | 0.54 ms |
+| Rules baseline | `dev` (20) | `rules_only` | 12/13 (92.3%) | 12/13 (92.3%) | 0/7 (0%) | 2/2 (100%) | 0.69 ms | 0.50 ms |
+| Rules baseline | `held_out` (80) | `rules_only` | 50/52 (96.2%) | 50/52 (96.2%) | 0/28 (0%) | 8/8 (100%) | 0.27 ms | 0.59 ms |
 
-- **Held-out breakdown (`rules_only`):** `direct_match` 9/9 (100%), `paraphrase_match` 5/6 (83.3%), `lookalike_match` 7/7 (100%), `unknown_context_match` 4/4 (100%), `no_match` 8/8 (100%), `anti_fishing` 4/4 (100%), `out_of_window` 2/2 (100%).
-- **Observed misses:** `dev-02` and `ho-02` are zero-keyword-overlap paraphrases (e.g., `"wall charger brick and woven type-C cord"` vs `"USB-C laptop power adapter with braided charging cable"`), demonstrating the exact gap live semantic embeddings close once credentials are verified.
+- **Held-out breakdown (`rules_only`, 80 cases):** `direct_match` 21/21 (100%), `paraphrase_match` 6/8 (75.0%), `lookalike_match` 10/10 (100%), `unknown_context_match` 13/13 (100%), `no_match` 16/16 (100%), `anti_fishing` 8/8 (100%), `out_of_window` 4/4 (100%).
+- **Observed misses:** `dev-02`, `ho-02`, and `ho-46` are zero-keyword-overlap paraphrases (e.g., `"wall charger brick and woven type-C cord"` vs `"USB-C laptop power adapter with braided charging cable"`), demonstrating the exact gap live semantic embeddings close once credentials are verified.
 
 ## Known Limitations
 - Live Cohere Embed v4.0 and OpenAI semantic evaluation numbers are **pending verified API credentials** and are not claimed above.

@@ -16,6 +16,7 @@ import {
   type EmbeddingProvider,
   type ResolvedImage,
 } from "../src/features/matching";
+import { calibrateProviderThresholds } from "../src/features/matching/eval/calibrate";
 
 interface ContradictionFixture {
   case: string;
@@ -360,5 +361,33 @@ describe("rules-v2 specificity and outbound provider rate-limiting", () => {
     clock += 61_000;
     const vecs = await provider.embedTexts(["Unseen novel item"], "search_query");
     assert.equal(vecs.length, 1);
+  });
+
+  test("calibrateProviderThresholds sweeps dev split only and evaluates once on 80 held-out cases", async () => {
+    const stubProvider: EmbeddingProvider = {
+      name: "stub-cal",
+      model: "v1",
+      dimension: 4,
+      supportsImages: false,
+      version: "stub-cal-v1-d4",
+      async embedTexts(texts) {
+        return texts.map((t) => {
+          const lower = t.toLowerCase();
+          if (lower.includes("headphone") || lower.includes("earcup")) return [1, 0, 0, 0];
+          if (lower.includes("wallet") || lower.includes("cardholder")) return [0, 1, 0, 0];
+          if (lower.includes("calculator")) return [0, 0, 1, 0];
+          return [0, 0, 0, 1];
+        });
+      },
+    };
+
+    const report = await calibrateProviderThresholds({
+      provider: stubProvider,
+      semanticGrid: [0.36, 0.42],
+      scoreGrid: [0.48, 0.54],
+    });
+    assert.equal(report.gridEvaluated, 4);
+    assert.equal(report.devSummary.totalCases, 20);
+    assert.equal(report.heldOutSummary.totalCases, 80);
   });
 });
