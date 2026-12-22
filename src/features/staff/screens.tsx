@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { signOut } from "@/app/auth/session/sign-out";
-import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check, type ClaimDetail, type ClaimListItem, type ClaimState, type Handed, type RecoveryClient, type RejectReason, type Stage } from "@/features/recovery/client";
+import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check, type ClaimDetail, type ClaimRow, type ClaimState, type Handed, type RecoveryClient, type RejectReason, type Stage } from "@/features/recovery/client";
 import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
@@ -11,6 +11,8 @@ import { photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, CATEGORY_LABEL, ErrorNote, Icon, ItemFields, ItemPicture, Loading, Progress, readItemFields, Reasons, waited, when } from "@/features/ui/parts";
 
 const allClaims = (c: RecoveryClient) => c.claims();
+const pendingClaims = (c: RecoveryClient) => c.pendingClaims();
+const allPickups = (c: RecoveryClient) => c.pickups();
 const allItems = (c: RecoveryClient) => c.inventory();
 const allHistory = (c: RecoveryClient) => c.history();
 const allLocations = (c: RecoveryClient) => c.locations();
@@ -37,17 +39,18 @@ function useWhen() { const { clock24 } = usePrefs(); return useCallback((iso: st
 const STAGE: Record<ClaimState, Stage> = { submitted: "review", approved: "ready", returned: "returned", rejected: "match", withdrawn: "match" };
 
 const LINKS = [["Dashboard", "/staff"], ["Analytics", "/staff/analytics"], ["Quick drop-off", "/staff/dropoff"], ["Found items", "/staff/items"], ["Matches", "/staff/matches"], ["Claims", "/staff/claims"], ["Handover", "/staff/handover"], ["History", "/staff/history"], ["Settings", "/staff/settings"]] as const;
+/** Campus-wide lists the live system has no endpoint for yet. Only the labeled demo links to them. */
+const DEMO_ONLY: string[] = ["/staff/matches", "/staff/history"];
 export function StaffShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { demo } = useRecovery();
-  const { data } = useLoad(allClaims);
+  const { data: open } = useLoad(pendingClaims);
   const prefs = usePrefs();
-  const open = data?.filter((c) => c.status === "submitted").length;
   return (
     <div className={["staff", prefs.large && "large", prefs.contrast && "contrast"].filter(Boolean).join(" ")}>
       <nav aria-label="Staff">
         <Brand href="/staff" />
-        {LINKS.map(([label, href]) => {
+        {LINKS.filter(([, href]) => demo || !DEMO_ONLY.includes(href)).map(([label, href]) => {
           const on = href === "/staff" ? path === href : path.startsWith(href);
           return <Link key={href} href={href} aria-current={on ? "page" : undefined}>{label}{label === "Claims" && !!open && <span>{open}</span>}</Link>;
         })}
@@ -92,9 +95,10 @@ function Panel({ title, href, more, children }: { title: string; href: string; m
   return <section className="card panel"><div className="between"><h2>{title}</h2><Link href={href} className="small" style={{ fontWeight: 650 }}>{more}</Link></div>{children}</section>;
 }
 export function Dashboard() {
+  const { demo } = useRecovery();
   const when = useWhen();
   const claims = useLoad(allClaims), items = useLoad(allItems), stats = useLoad(allAnalytics);
-  const { data: matches, error: noMatches } = useLoad(allSuggestions), { data: history, error: noHistory } = useLoad(allHistory), { data: locations } = useLoad(allLocations);
+  const { data: matches } = useLoad(allSuggestions), { data: history } = useLoad(allHistory), { data: locations } = useLoad(allLocations);
   const open = claims.data?.filter((c) => c.status === "submitted") ?? [];
   const ready = claims.data?.filter((c) => c.status === "approved") ?? [];
   const inReview = new Set(open.map((c) => c.item.id));
@@ -134,29 +138,25 @@ export function Dashboard() {
         <h2>Where items are now</h2>
         <ol className="stops">{stops.map(([label, n, dot]) => <li key={label} style={{ "--dot": dot } as CSSProperties}><span className="code">{n ?? "–"}</span>{label}</li>)}</ol>
       </section>
-      <div className="three">
+      <div className={demo ? "three" : "two"}>
         <Panel title="Needs attention" href="/staff/claims" more="All claims">
           {claims.data && !attention.length && <p className="mute">Nothing is waiting.</p>}
           <ul className="minis">{attention.map((x) => <Mini key={x.id} href={`/staff/claims/${x.id}`} title={x.title} meta={x.meta} warn={x.warn} />)}</ul>
         </Panel>
-        <Panel title="Possible matches" href="/staff/matches" more="All matches">
-          {noMatches && <p className="mute">{noMatches.message}</p>}
+        {demo && <Panel title="Possible matches" href="/staff/matches" more="All matches">
           {matches && !withMatch.length && <p className="mute">No new matches.</p>}
           <ul className="minis">{withMatch.slice(0, 3).map((m) => <Mini key={m.report.id} href="/staff/matches" tag={tagNumber(m.report.id)} title={m.report.description} meta={`May match: ${m.candidates[0].description}`} />)}</ul>
-        </Panel>
+        </Panel>}
         <Panel title="Waiting for pickup" href="/staff/handover" more="Handover">
           {claims.data && !ready.length && <p className="mute">Nobody is due to collect.</p>}
           <ul className="minis">{ready.slice(0, 3).map((c) => <Mini key={c.id} href={`/staff/claims/${c.id}`} tag={tagNumber(c.reportId)} title={c.item.description} meta="Student makes the pass at the desk" />)}</ul>
         </Panel>
-      </div>
-      <div className="three">
         <Panel title="Newest found items" href="/staff/items" more="Found items">
           <ul className="minis">{items.data?.slice(0, 4).map((i) => <li key={i.id} className="mini"><ItemPicture category={i.category} size={30} /><span className="grow"><strong className="clamp">{i.description}</strong><span className="mute small">{when(i.created_at)}</span></span></li>)}</ul>
         </Panel>
-        <Panel title="Latest activity" href="/staff/history" more="History">
-          {noHistory && <p className="mute">Open a claim to see its history.</p>}
+        {demo && <Panel title="Latest activity" href="/staff/history" more="History">
           <ul className="minis">{history?.slice(0, 4).map((e) => <li key={e.id} className="mini"><span className="grow"><strong>{e.text}</strong><span className="mute small clamp">{e.itemName}, {when(e.at)}</span></span></li>)}</ul>
-        </Panel>
+        </Panel>}
         <Panel title="Where things are found" href="/staff/analytics" more="Analytics">
           {places.length > 0 ? <Bars rows={places} /> : <p className="mute">No places recorded yet.</p>}
         </Panel>
@@ -386,7 +386,7 @@ export function Suggestions() {
 }
 
 /* ---------- Claims ---------- */
-function QueueRow({ c }: { c: ClaimListItem }) {
+function QueueRow({ c }: { c: ClaimRow }) {
   const href = `/staff/claims/${c.id}`;
   const sub = c.status === "submitted" ? (c.competing ? `${c.competing + 1} claims for this item` : waited(c.submittedAt)) : c.status === "approved" ? "Waiting for pickup" : c.status === "returned" ? "Returned" : "Rejected";
   return (
@@ -547,7 +547,7 @@ export function Handover() {
   const [checked, setChecked] = useState(false);
   const [scanning, setScanning] = useState(false);
   const canScan = useSyncExternalStore(never, () => !!detectorClass() && !!navigator.mediaDevices, () => false);
-  const ready = useLoad(allClaims).data?.filter((c) => c.status === "approved");
+  const ready = useLoad(allPickups).data;
   const scanned = useCallback((value: string) => { setCode(value); setScanning(false); }, []);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

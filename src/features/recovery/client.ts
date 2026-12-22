@@ -37,6 +37,8 @@ export type ClaimState = ClaimSummary["status"];
 export interface ClaimListItem {
   id: string; reportId: string; status: ClaimState; risk: Risk; item: InventoryRecord; submittedAt: string; competing: number;
 }
+/** What a row in a list shows. Built without opening the claim, so no private proof is loaded for it. */
+export type ClaimRow = Pick<ClaimListItem, "id" | "reportId" | "status" | "submittedAt" | "competing"> & { item: Pick<InventoryRecord, "description" | "category"> };
 export interface ClaimDetail extends ClaimListItem {
   flags: Flag[];
   evidence: { details: string; context: string | null; provenance: string | null } | null;
@@ -84,7 +86,11 @@ export interface RecoveryClient {
   addPhoto(itemId: string, photo: Blob): Promise<void>;
   photos(itemId: string): Promise<{ id: string; url: string }[]>;
   verifyDeposit(itemId: string, input: Omit<VerifyDepositInput, "institutionId">): Promise<void>;
-  /** Claims that still need something from staff: waiting for a decision or for pickup. */
+  /** How many claims wait for a decision. A number only: it never loads private proof. */
+  pendingClaims(): Promise<number>;
+  /** Approved claims waiting for their owner. Never loads private proof. */
+  pickups(): Promise<ClaimRow[]>;
+  /** Claims that still need something from staff: waiting for a decision or for pickup. Opens each one, so use it only where staff review claims. */
   claims(): Promise<ClaimListItem[]>;
   claimById(id: string): Promise<ClaimDetail>;
   review(id: string, review: Review): Promise<void>;
@@ -235,6 +241,8 @@ export function liveClient(institutionId: string): RecoveryClient {
     return request;
   }
 
+  const totals = async () => confirmed(RecoveryAnalytics, await call(`/api/recovery/analytics${q}`));
+
   return {
     demo: false,
     institutionId,
@@ -296,6 +304,14 @@ export function liveClient(institutionId: string): RecoveryClient {
     verifyDeposit: async (id, input) => {
       await send(`/api/inventory/${at(id)}/verify`, input, { CONFLICT: "Someone has already checked this item." });
     },
+    pendingClaims: async () => (await totals()).pendingClaims,
+    pickups: async () => {
+      const approved = await claimList("approved");
+      return Promise.all(approved.map(async (c): Promise<ClaimRow> => {
+        const match = (await candidates(c.report_id)).find((m) => m.id === c.candidate_id);
+        return { id: c.id, reportId: c.report_id, status: c.status, submittedAt: c.created_at, competing: 0, item: { description: match?.description ?? "Found item", category: match?.category ?? "other" } };
+      }));
+    },
     claims,
     claimById: async (id): Promise<ClaimDetail> => {
       const [d, items, list, places, user] = await Promise.all([detail(id), inventory(), claims(), locations(), me()]);
@@ -328,7 +344,7 @@ export function liveClient(institutionId: string): RecoveryClient {
       return { itemName: item?.description ?? "The item", at: receipt.returned_at };
     },
     suggestions: planned,
-    analytics: async () => ({ returns: null, totals: confirmed(RecoveryAnalytics, await call(`/api/recovery/analytics${q}`)) }),
+    analytics: async () => ({ returns: null, totals: await totals() }),
     history: planned,
     subscribe: (onChange) => {
       listeners.add(onChange);
