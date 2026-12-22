@@ -3,9 +3,11 @@ import { imageType, MAX_PHOTO_BYTES } from "@/lib/images";
 import { matchingEngine, photoMatchingReady } from "@/lib/matching/engine";
 import { matchPhotos } from "@/lib/matching/photos";
 import { PHOTO_NOT_COMPARED, runAiMatch } from "@/lib/matching/run";
+import { StudentSearchLimit } from "@/lib/matching/student-limit";
 import { matchingPhotoStore, supabaseMatchingAdmin } from "@/lib/supabase/admin";
 import { ApiError, boundedBody, dbError, failure, institutionParam, jsonBody, sameOrigin, scoped, success } from "@/lib/security/api";
 
+const searches = new StudentSearchLimit();
 type Ctx = { params: Promise<{ id: string }> };
 // Missing RPC/schema cache is a deployment blocker, never a "no match".
 function matchingDbError(error: {code?:string}): never {
@@ -67,7 +69,12 @@ export async function POST(req: Request, ctx: Ctx) {
     if (photo && !imageType(photo)) throw new ApiError(400, "INVALID_INPUT", "Use a JPEG, PNG or WebP photo");
     const admin = supabaseMatchingAdmin();
     const photos = admin && photo ? matchPhotos(matchingPhotoStore(admin), institutionId, photo) : undefined;
-    const engine = matchingEngine(photos?.resolve);
+    let engine = matchingEngine(photos?.resolve);
+    // Past the limit, a search without a photo still runs on rules.
+    if (engine && !searches.allow(user.id)) {
+      if (photo) throw new ApiError(429, "RATE_LIMITED", "Too many photo searches. Try again later");
+      engine = null;
+    }
     const ai = engine && admin
       ? await runAiMatch(engine, (name, args) => admin.rpc(name, args), { institutionId, reportId: id, studentId: user.id }, photos)
       : null;

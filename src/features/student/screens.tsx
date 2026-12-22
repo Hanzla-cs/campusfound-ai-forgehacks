@@ -279,7 +279,7 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
       {failed && <ErrorNote message={failed.message} />}
       {data?.canRun && (data.state !== "matched" || none) && (
         <form className="stack" onSubmit={search}>
-          {photos && !client.demo && <label className="field">Photo of your item<small>Optional. Our AI provider compares it with the desk’s photos. CampusFound doesn’t keep it. Leave out faces, ID cards, bank cards and the cut of a key.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" /></label>}
+          {photos && !client.demo && <label className="field">Photo of your item<small>Optional. We send it to an AI service to compare with the desk’s photos. CampusFound doesn’t keep it. Leave out faces, ID cards, bank cards and the cut of a key.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" /></label>}
           <button className="btn" disabled={busy}>{busy ? "Looking…" : data.state === "not_run" ? "Find possible matches" : "Search again"}</button>
         </form>
       )}

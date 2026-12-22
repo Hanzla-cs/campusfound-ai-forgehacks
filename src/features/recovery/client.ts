@@ -269,6 +269,7 @@ export function liveClient(institutionId: string): RecoveryClient {
         CONFLICT: "This report already has a claim, so its matches can’t be searched again.",
         INVALID_INPUT: photo ? "Use a JPEG, PNG or WebP photo under 4 MB, and an open report." : "Only an open report can be matched.",
         NOT_CONFIGURED: "Matching isn’t available right now. Your report is saved and stays open.",
+        RATE_LIMITED: "You’ve used your photo searches for now. Try again later, or search without the photo.",
       };
       const run = confirmed(MatchRunResult, photo
         ? await call(`${path}${q}`, { method: "POST", headers: { "content-type": photo.type }, body: photo }, messages).finally(changed)

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { MatchingEngine, MatchingRequest, MatchingResult } from "../src/features/matching/contract";
 import { matchPhotos, type PhotoRow, type PhotoStore } from "../src/lib/matching/photos";
+import { StudentSearchLimit } from "../src/lib/matching/student-limit";
 import { PHOTO_NOT_COMPARED, runAiMatch, type MatchRpc } from "../src/lib/matching/run";
 
 // Stub engine and stub database: these check the wiring, not the accuracy of any AI provider.
@@ -113,4 +114,16 @@ test("a stored file that is not a photo is not sent to the provider", async () =
   const photos = photosFrom(stored(undefined, async () => Buffer.from("<svg onload=alert(1)>")));
   await photos.itemRefs([wallet]);
   assert.equal(await photos.resolve(photoPath), null);
+});
+
+test("each student has their own limit on AI searches, and it frees up again", () => {
+  let now = 0;
+  const limit = new StudentSearchLimit(() => now);
+  const allowed = (id: string, tries: number) => Array.from({ length: tries }, () => limit.allow(id)).filter(Boolean).length;
+  assert.equal(allowed("ana", 5), 3);
+  assert.equal(allowed("ben", 1), 1);
+  for (let minute = 1; minute <= 5; minute++) { now = minute * 60_001; allowed("ana", 3); }
+  assert.equal(allowed("ana", 1), 0, "ten in the hour are used");
+  now += 3_600_001;
+  assert.equal(allowed("ana", 1), 1);
 });
