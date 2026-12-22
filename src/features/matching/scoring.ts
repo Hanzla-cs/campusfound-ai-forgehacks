@@ -240,10 +240,14 @@ export function rankScoredCandidates(
 
     const combinedScore = roundScore(weightedSum);
 
-    // Anti-match-fishing content gate: category + color + location + time alone cannot surface inventory.
+    // Anti-match-fishing & multimodal contradiction gate:
+    // - Category + color + location + time alone can never surface inventory.
+    // - When a visual similarity score exists, BOTH text and photo must meet their
+    //   minimum similarity floors so a matching description paired with an unrelated
+    //   (contradictory) photo returns `no_match` instead of leaking a candidate.
     const passedContentGate =
       visual !== null
-        ? semantic >= thresholds.minSemanticSimilarity ||
+        ? semantic >= thresholds.minSemanticSimilarity &&
           visual >= thresholds.minVisualSimilarity
         : semantic >= thresholds.minSemanticSimilarity;
 

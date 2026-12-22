@@ -12,8 +12,9 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
 | `config.ts` | Blueprint experimental starting weights (`40% visual / 30% semantic / 15% location / 10% time / 5% color`), thresholds, anti-fishing floors, `[lost - 1d, lost + 60d]` window, and `512`d defaults. |
 | `cache.ts` | Bounded LRU `VectorCache` keyed by SHA-256 digests so raw item descriptions/images are never kept as cache keys and repeated calls conserve provider quota. |
 | `providers.ts` | Zero-dependency HTTP embedding clients (`CohereEmbedV4Provider` on `/v2/embed`, `OpenAIEmbeddingProvider` on `/v1/embeddings`), `CachedEmbeddingProvider`, timeout/dimension validation, and safe `ImageResolver` callback. |
-| `scoring.ts` | Strict `MatchInput` pre-filter, cosine similarity, color alias/family scoring, dynamic weight renormalization over available signals, anti-fishing content floor, top-3 cap, and factual `reasons[]`. |
-| `rules.ts` | Deterministic `rules_only` baseline (`rules-v1` / `rules-v1-fallback`) with stopword and color-adjective filtering to block match-fishing probes. |
+| `rate-limit.ts` | In-memory sliding-window `ProviderRateLimiter` + `RateLimitedEmbeddingProvider` placed beneath `CachedEmbeddingProvider` so cache hits stay free while outbound paid calls are capped (default 30/min, 200/hr). |
+| `scoring.ts` | Strict `MatchInput` pre-filter, cosine similarity, color alias/family scoring, dynamic weight renormalization over available signals, multimodal contradiction + anti-fishing content floor, top-3 cap, and factual `reasons[]`. |
+| `rules.ts` | Deterministic `rules_only` baseline (`rules-v1` / `rules-v1-fallback`) aligned with `rules-v2` specificity (excludes stopwords, color adjectives, and bare category-echo words; requires >=2 shared specific words or 1 + color/location). |
 | `engine.ts` | `CampusFoundMatchingEngine` orchestrating `Cohere -> OpenAI -> rules_only` (or explicit `unavailable`), with graceful text-only degradation if photo retrieval/embedding fails. |
 | `integration.ts` | Safe DB-row projection adapters (`buildMatchingRequestFromRows`, `toMatchCandidatePersistenceRows`) that strip non-available items, user IDs, and private evidence without performing DB writes. |
 | `server.ts` | `server-only`-guarded factory reading `COHERE_API_KEY` / `OPENAI_API_KEY` from server environment variables plus `verifyServerProviders()`. |
@@ -34,30 +35,26 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
 
 - **Hard pre-ranking gates:** valid UUID, strict `MatchInput` schema, same `category`, and `found.occurredAt` within `[lost - 1 day, lost + 60 days]`.
 - **Dynamic weight renormalization:** starting weights are `0.40 visual`, `0.30 semantic`, `0.15 location`, `0.10 time`, `0.05 color`. Any missing/unknown optional signal (`imageRef === null`, `locationId === null`, `color === null`) is excluded from the denominator and the remaining active weights are renormalized to sum to `1.0`, so unknown context never automatically rules out a valid item.
-- **Anti-match-fishing gate:** category + color + location + time alone can never surface inventory.
+- **Anti-match-fishing & multimodal contradiction gate:** category + color + location + time alone can never surface inventory, and a matching description paired with an unrelated photo must never pass.
   - `semantic` requires `semanticSimilarity >= 0.38` and `combinedScore >= 0.48`.
-  - `multimodal` requires `semanticSimilarity >= 0.38 || visualSimilarity >= 0.45` and `combinedScore >= 0.48`.
-  - `rules_only` strips stopwords and standalone color adjectives before requiring `>= 20%` description keyword overlap and `score >= 0.45`.
+  - `multimodal` requires **both** `semanticSimilarity >= 0.38 && visualSimilarity >= 0.45` and `combinedScore >= 0.48` (verified against the `multimodal-contradiction.json` acceptance fixture in both candidate orderings).
+  - `rules_only` strips stopwords, standalone color adjectives, and bare category-echo words (`"wallet"`, `"bag"`, etc.), then requires `>= 20%` description keyword overlap, `>= 2` shared specific words (or `>= 1` plus matching color or location), and `score >= 0.45`.
 
 ## Server Integration Guide (for Core Backend)
 
+After merging `feat/ai-matching` into the release branch, connect `src/lib/matching/engine.ts` as specified in `docs/INTEGRATION_CONTRACTS.md`:
+
 ```ts
-import {
-  buildMatchingRequestFromRows,
-  toMatchCandidatePersistenceRows,
-} from "@/features/matching";
+import "server-only";
 import { createServerMatchingEngine } from "@/features/matching/server";
 
-const engine = createServerMatchingEngine({
-  locationLabels, // Record<locationId, locationName>
-  imageResolver,  // Optional private Supabase Storage byte loader
-  allowRulesFallback: true,
-});
-
-const request = buildMatchingRequestFromRows({ report: reportRow, inventory: foundRows });
-const result = await engine.rank(request);
-const rowsToPersist = toMatchCandidatePersistenceRows(result);
+export function matchingEngine() {
+  const configured = process.env.COHERE_API_KEY || process.env.OPENAI_API_KEY;
+  return configured ? createServerMatchingEngine({ allowRulesFallback: false }) : null;
+}
 ```
+
+With `allowRulesFallback: false`, any provider outage or rate-limit cap returns `{ state: "unavailable" }`, and the server route cleanly falls back to PostgreSQL `rules-v2`.
 
 ## Running Tests & Evaluation
 
@@ -68,9 +65,20 @@ npm test
 npx tsx src/features/matching/eval/run.ts --split=all
 ```
 
+To run **QA Checklist Case #1** (contradictory blurry bottle photo + wallet description) with live Cohere Embed v4.0:
+
+```bash
+npx tsx src/features/matching/eval/run.ts --contradiction \
+  --lost-image=docs/qa/blurry-bottle.jpg \
+  --wallet-image=docs/qa/black-wallet.jpg \
+  --bottle-image=docs/qa/blue-bottle.jpg
+```
+
 To test live embeddings, copy `.env.example` to `.env.local` (never commit `.env.local`) and set `COHERE_API_KEY` and/or `OPENAI_API_KEY`, then re-run `npx tsx src/features/matching/eval/run.ts --split=all`.
 
-## Measured Results (21 December 2026)
+## Measured Results (22 December 2026)
+
+> **Disclosure:** The metrics below measure the deterministic `rules_only` baseline only — do **not** present them as live AI/embedding accuracy. Live Cohere/OpenAI evaluation requires verified API credentials.
 
 ### Provider Live Verification Status
 - **Cohere Embed v4.0 (`COHERE_API_KEY`):** **NOT RUN** — key not yet configured in local `.env.local`.

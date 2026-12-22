@@ -322,14 +322,14 @@ describe("semantic, multimodal, caching, and provider failover", () => {
       imageMap: {
         LOST_IMG: [1, 0, 0, 0],
         MATCH_IMG: [0.98, 0.19, 0, 0],
-        DIFF_IMG: [0.1, 0.99, 0, 0],
+        MODERATE_IMG: [0.6, 0.8, 0, 0],
       },
     });
 
     const resolver = async (ref: string): Promise<ResolvedImage | null> => {
       if (ref === "lost/photo1.jpg") return { mimeType: "image/jpeg", base64: "LOST_IMG" };
       if (ref === "found/item1.jpg") return { mimeType: "image/jpeg", base64: "MATCH_IMG" };
-      if (ref === "found/item2.jpg") return { mimeType: "image/jpeg", base64: "DIFF_IMG" };
+      if (ref === "found/item2.jpg") return { mimeType: "image/jpeg", base64: "MODERATE_IMG" };
       return null;
     };
 

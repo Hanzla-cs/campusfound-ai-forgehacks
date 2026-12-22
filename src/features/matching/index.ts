@@ -41,6 +41,13 @@ export {
   type ResolvedImage,
 } from "./providers";
 export {
+  DEFAULT_PROVIDER_RATE_LIMITS,
+  ProviderRateLimiter,
+  RateLimitedEmbeddingProvider,
+  type RateLimiterOptions,
+  type RateLimitWindow,
+} from "./rate-limit";
+export {
   computeTimeProximity,
   isWithinTimeWindow,
   rankByRules,

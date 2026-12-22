@@ -13,9 +13,11 @@ import {
   DEV_CASES,
   DEV_INVENTORY,
   EVAL_LOCATION_LABELS,
+  EVAL_LOCATIONS,
   HELD_OUT_CASES,
   HELD_OUT_INVENTORY,
 } from "./fixtures";
+import { createLocalEvalImageResolver } from "./images";
 import {
   evaluateEngine,
   formatKindBreakdownMarkdown,
@@ -106,12 +108,126 @@ async function runSplit(
   return summaries;
 }
 
+function getArgValue(prefix: string): string | undefined {
+  const match = process.argv.find((a) => a.startsWith(prefix));
+  return match ? match.slice(prefix.length) : undefined;
+}
+
+async function runContradictionCli(provider: EmbeddingProvider): Promise<void> {
+  const lostImage = getArgValue("--lost-image=");
+  const walletImage = getArgValue("--wallet-image=");
+  const bottleImage = getArgValue("--bottle-image=");
+  if (!lostImage || !walletImage || !bottleImage) {
+    console.log(
+      "Usage: npx tsx src/features/matching/eval/run.ts --contradiction --lost-image=<path> --wallet-image=<path> --bottle-image=<path>",
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const rootDir = process.cwd();
+  const resolver = createLocalEvalImageResolver(rootDir);
+  const rel = (p: string) => path.relative(rootDir, path.resolve(rootDir, p));
+  const engine = new CampusFoundMatchingEngine({
+    providers: [provider],
+    imageResolver: resolver,
+    allowRulesFallback: false,
+    locationLabels: EVAL_LOCATION_LABELS,
+  });
+
+  const candidates = [
+    {
+      id: "c0000000-0000-4000-8000-000000000001",
+      features: {
+        category: "wallets" as const,
+        description: "Black leather wallet with a brass snap and three card slots",
+        color: "black",
+        locationId: EVAL_LOCATIONS.studentUnion,
+        occurredAt: "2026-12-20T14:00:00Z",
+        imageRef: rel(walletImage),
+      },
+    },
+    {
+      id: "c0000000-0000-4000-8000-000000000002",
+      features: {
+        category: "bottles" as const,
+        description: "Bright blue aluminum water bottle with a loop cap",
+        color: "blue",
+        locationId: EVAL_LOCATIONS.studentUnion,
+        occurredAt: "2026-12-20T14:00:00Z",
+        imageRef: rel(bottleImage),
+      },
+    },
+  ];
+
+  const contradictionDiag = await engine.rankWithDiagnostics({
+    lost: {
+      category: "wallets",
+      description: "Black leather wallet with a brass snap and three card slots",
+      color: "black",
+      locationId: EVAL_LOCATIONS.studentUnion,
+      occurredAt: "2026-12-20T12:00:00Z",
+      imageRef: rel(lostImage),
+    },
+    candidates,
+  });
+
+  const positiveDiag = await engine.rankWithDiagnostics({
+    lost: {
+      category: "wallets",
+      description: "Black leather wallet with a brass snap and three card slots",
+      color: "black",
+      locationId: EVAL_LOCATIONS.studentUnion,
+      occurredAt: "2026-12-20T12:00:00Z",
+      imageRef: rel(walletImage),
+    },
+    candidates,
+  });
+
+  console.log("\n=== Multimodal Contradiction Check (QA Case #1) ===");
+  console.log(
+    JSON.stringify(
+      {
+        provider: provider.name,
+        model: provider.model,
+        version: provider.version,
+        contradiction: {
+          state: contradictionDiag.result.state,
+          method:
+            contradictionDiag.result.state === "unavailable"
+              ? "unavailable"
+              : contradictionDiag.result.method,
+          candidates: contradictionDiag.result.candidates.length,
+          visualAppliedCount: contradictionDiag.visualAppliedCount,
+          breakdowns: contradictionDiag.breakdowns,
+          pass: contradictionDiag.result.state === "no_match",
+        },
+        positiveControl: {
+          state: positiveDiag.result.state,
+          method:
+            positiveDiag.result.state === "unavailable"
+              ? "unavailable"
+              : positiveDiag.result.method,
+          topCandidateId: positiveDiag.result.candidates[0]?.id ?? null,
+          visualAppliedCount: positiveDiag.visualAppliedCount,
+          breakdowns: positiveDiag.breakdowns,
+          pass:
+            positiveDiag.result.state === "matched" &&
+            positiveDiag.result.candidates[0]?.id === candidates[0].id,
+        },
+      },
+      null,
+      2,
+    ),
+  );
+}
+
 async function main(): Promise<void> {
   loadDotEnvLocal();
   const args = new Set(process.argv.slice(2));
-  const splitArg =
-    process.argv.find((a) => a.startsWith("--split="))?.split("=")[1] ?? "held_out";
+  const splitArg = getArgValue("--split=") ?? "held_out";
   const outputJson = args.has("--json");
+  const contradictionMode = args.has("--contradiction");
   const splits: Array<"dev" | "held_out"> =
     splitArg === "all" ? ["dev", "held_out"] : splitArg === "dev" ? ["dev"] : ["held_out"];
 
@@ -128,6 +244,19 @@ async function main(): Promise<void> {
     }
   } else if (!outputJson) {
     console.log("[provider-check] COHERE_API_KEY not set — skipping live Cohere evaluation.");
+  }
+
+  if (contradictionMode) {
+    const multimodal = liveProviders.find((p) => p.provider.supportsImages);
+    if (!multimodal) {
+      console.error(
+        "Contradiction photo check requires a live multimodal provider (set COHERE_API_KEY in .env.local).",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    await runContradictionCli(multimodal.provider);
+    return;
   }
 
   const openaiKey = (process.env.OPENAI_API_KEY ?? "").trim();
