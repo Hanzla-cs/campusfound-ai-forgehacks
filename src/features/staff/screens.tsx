@@ -35,7 +35,7 @@ function useWhen() { const { clock24 } = usePrefs(); return useCallback((iso: st
 
 const STAGE: Record<ClaimState, Stage> = { submitted: "review", approved: "ready", returned: "returned", rejected: "match", withdrawn: "match" };
 
-const LINKS = [["Dashboard", "/staff"], ["Analytics", "/staff/analytics"], ["Quick drop-off", "/staff/dropoff"], ["Found items", "/staff/items"], ["AI matches", "/staff/matches"], ["Claims", "/staff/claims"], ["Handover", "/staff/handover"], ["History", "/staff/history"], ["Settings", "/staff/settings"]] as const;
+const LINKS = [["Dashboard", "/staff"], ["Analytics", "/staff/analytics"], ["Quick drop-off", "/staff/dropoff"], ["Found items", "/staff/items"], ["Matches", "/staff/matches"], ["Claims", "/staff/claims"], ["Handover", "/staff/handover"], ["History", "/staff/history"], ["Settings", "/staff/settings"]] as const;
 export function StaffShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { demo } = useRecovery();
@@ -138,7 +138,7 @@ export function Dashboard() {
           {claims.data && !attention.length && <p className="mute">Nothing is waiting.</p>}
           <ul className="minis">{attention.map((x) => <Mini key={x.id} href={`/staff/claims/${x.id}`} title={x.title} meta={x.meta} warn={x.warn} />)}</ul>
         </Panel>
-        <Panel title="Possible matches" href="/staff/matches" more="AI matches">
+        <Panel title="Possible matches" href="/staff/matches" more="All matches">
           {noMatches && <p className="mute">{noMatches.message}</p>}
           {matches && !withMatch.length && <p className="mute">No new matches.</p>}
           <ul className="minis">{withMatch.slice(0, 3).map((m) => <Mini key={m.report.id} href="/staff/matches" tag={tagNumber(m.report.id)} title={m.report.description} meta={`May match: ${m.candidates[0].description}`} />)}</ul>
@@ -363,14 +363,14 @@ export function CheckDeposit({ id }: { id: string }) {
   );
 }
 
-/* ---------- AI matches ---------- */
+/* ---------- Possible matches ---------- */
 export function Suggestions() {
   const when = useWhen();
   const { data, error, reload } = useLoad(allSuggestions);
   const rules = data?.some((s) => s.candidates.some((c) => c.method === "rules_only"));
   return (
     <>
-      <div><h1>AI matches</h1><p className="mute" style={{ marginTop: 6 }}>Open reports and found items that may belong together. These are suggestions: the student sends proof, then you decide.</p></div>
+      <div><h1>Possible matches</h1><p className="mute" style={{ marginTop: 6 }}>Open reports and found items that may belong together. These are suggestions: the student sends proof, then you decide.</p></div>
       {rules && <div className="note"><Icon name="alert" /><p>These matches come from simple rules (type, description, color, place and time), not from the AI.</p></div>}
       {error && <ErrorNote message={error.code === "NOT_IMPLEMENTED" ? "This overview isn’t connected yet. Students can already look for matches from their own report, and their claims appear under Claims." : error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
       {!data && !error && <Loading />}
