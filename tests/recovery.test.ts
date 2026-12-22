@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { tagNumber } from "../src/features/recovery/client";
-import { demoClient, rank, resetDemo, seed } from "../src/features/recovery/demo";
+import { neededChecks, tagNumber } from "../src/features/recovery/client";
+import { demoClient, rank, resetDemo, seed, switchDemoStaff } from "../src/features/recovery/demo";
 import { Candidate } from "../src/types/contracts";
 
 const c = demoClient();
@@ -21,44 +21,65 @@ test("demo ranking follows the candidate contract and stays rules_only", () => {
 });
 test("nothing similar gives an honest no-match", async () => {
   const r = await c.createReport({ category: "wallets", description: "Brown wallet", occurredAt: now() });
-  assert.equal((await c.matches(r.id)).state, "no_match");
+  assert.equal((await c.matches(r.id)).state, "not_run");
+  assert.equal((await c.runMatches(r.id)).state, "no_match");
   assert.equal((await c.caseById(r.id)).stage, "reported");
 });
 test("student views never contain the desk's hidden detail", async () => {
-  const hidden = seed().items.map((i) => i.deskRecord);
+  const hidden = seed().items.map((i) => i.deskRecord).filter(Boolean);
   const mine = await c.cases();
   const text = JSON.stringify([mine, await c.inventory(), await Promise.all(mine.map((m) => c.matches(m.report.id)))]);
   for (const h of hidden) assert.equal(text.includes(h), false);
 });
-test("a pass releases an item once, and a second approval is refused", async () => {
+const bag = ["details_match", "context_match"] as const;
+const approveMine = async () => {
+  const id = (await c.cases())[0].report.id, claim = (await c.claims()).find((x) => x.reportId === id)!;
+  await c.review(claim.id, { action: "approve", checks: [...bag, "conflict_resolved"] });
+  return { id, claim };
+};
+test("one approval reserves the item and closes the other claim", async () => {
   const [a, b] = (await c.claims()).filter((x) => x.item.description.startsWith("Black backpack"));
-  await assert.rejects(c.issuePickup(a.id));
-  await c.decide(a.id, "approve", "Details match");
-  await assert.rejects(c.decide(b.id, "approve", "Also matches"));
-  await c.issuePickup(a.id);
-  const passes = JSON.stringify(await c.claimById(a.id));
-  assert.equal(passes.includes("DEMO-"), false, "staff screens must not show the student's code");
-  await assert.rejects(c.handover("WRONG"));
+  await assert.rejects(c.createPass(a.reportId));
+  await assert.rejects(c.review(a.id, { action: "approve", checks: [...bag] }), "two claims need the extra check");
+  await c.review(a.id, { action: "approve", checks: [...bag, "conflict_resolved"] });
+  assert.equal((await c.claimById(b.id)).status, "rejected");
+  await assert.rejects(c.review(b.id, { action: "approve", checks: [...bag, "conflict_resolved"] }));
 });
-test("the owner's pass works exactly once", async () => {
-  const id = (await c.cases())[0].report.id;
-  const claim = (await c.claims()).find((x) => x.reportId === id)!;
-  await c.decide(claim.id, "approve", "Details match");
-  await c.issuePickup(claim.id);
-  const code = (await c.caseById(id)).pickup!.code;
-  await c.handover(code);
+test("a valuable item needs two different staff members", async () => {
+  const claim = (await c.claims()).find((x) => x.item.category === "electronics")!;
+  const checks = neededChecks(claim.risk, []);
+  await assert.rejects(c.review(claim.id, { action: "approve", checks }));
+  await c.review(claim.id, { action: "verify", checks });
+  await assert.rejects(c.review(claim.id, { action: "approve", checks }));
+  switchDemoStaff();
+  await c.review(claim.id, { action: "approve", checks });
+  assert.equal((await c.claimById(claim.id)).status, "approved");
+});
+test("the owner's pass works exactly once, and staff never see its code", async () => {
+  const { id, claim } = await approveMine();
+  const old = await c.createPass(id), pass = await c.createPass(id);
+  assert.equal(JSON.stringify([await c.claimById(claim.id), await c.claims(), await c.history()]).includes(pass.code), false);
+  await assert.rejects(c.handover(old.code));
+  await c.handover(pass.code);
   assert.equal((await c.caseById(id)).stage, "returned");
-  assert.equal((await c.caseById(id)).pickup, null);
-  await assert.rejects(c.handover(code));
+  await assert.rejects(c.handover(pass.code));
 });
 test("a rejected claim reopens the report without telling why", async () => {
   const id = (await c.cases())[0].report.id;
   const claim = (await c.claims()).find((x) => x.reportId === id)!;
-  await c.decide(claim.id, "reject", "Secret reason text");
+  await c.review(claim.id, { action: "reject", reason: "evidence_mismatch" });
   const view = await c.caseById(id);
   assert.equal(view.notice, "rejected");
   assert.equal(view.report.status, "open");
-  assert.equal(JSON.stringify(view).includes("Secret reason text"), false);
+  assert.equal(JSON.stringify(view).includes("evidence_mismatch"), false);
+});
+test("a drop-off can't be matched until staff check it", async () => {
+  const item = await c.quickIntake({ category: "wallets", receivedLocationId: (await c.desks())[0].id, color: "Brown" });
+  const r = await c.createReport({ category: "wallets", description: "Brown leather wallet", color: "Brown", occurredAt: now() });
+  assert.equal((await c.runMatches(r.id)).state, "no_match");
+  await c.verifyDeposit(item.id, { description: "Leather wallet", privateEvidence: "Coffee stain", storageLocation: "Safe" });
+  assert.equal((await c.runMatches(r.id)).state, "matched");
+  await assert.rejects(c.verifyDeposit(item.id, { description: "Leather wallet", privateEvidence: "Coffee stain", storageLocation: "Safe" }));
 });
 test("staff suggestions leave out the student's identity and reports that already have a claim", async () => {
   const list = await c.suggestions();
@@ -71,10 +92,7 @@ test("return times come from real handovers", async () => {
   const before = (await c.analytics()).returns!;
   assert.equal(before.length, (await c.inventory()).filter((i) => i.status === "returned").length);
   for (const r of before) assert.ok(Date.parse(r.returnedAt) > Date.parse(r.loggedAt));
-  const id = (await c.cases())[0].report.id;
-  const claim = (await c.claims()).find((x) => x.reportId === id)!;
-  await c.decide(claim.id, "approve", "Details match");
-  await c.issuePickup(claim.id);
-  await c.handover((await c.caseById(id)).pickup!.code);
+  const { id } = await approveMine();
+  await c.handover((await c.createPass(id)).code);
   assert.equal((await c.analytics()).returns!.length, before.length + 1);
 });
