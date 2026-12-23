@@ -21,6 +21,8 @@ The candidate changed the handover page, so `cases-b.mjs` now checks the code be
 - C14 and C15 failed because the test looked for old wording and for a suggestion that is now hidden. The expected results are unchanged, and both passed after the test was corrected.
 - F03 still fails. Its expected result says that the page tells staff to reload. The page now tells them to look under Needs checking instead. It doesn't claim success, and the item is listed once. The result stays FAIL.
 
-`hosted-direct-calls.js` is for the technical testers on the hosted site.
+`hosted-direct-calls.js` is for the technical testers in round 1. It sends only GET requests. `hosted-direct-calls-round-2.js` holds the sending checks for a later approved round, and sends nothing until its `SITE` is filled in. Both check the signed-in account first and lock the browser at the first unexpected answer. `direct-calls-check.mjs` proves that with simulated breaches, and nothing reaches the hosted site. A stop can't undo the request that caused it.
+
+To unlock a browser after looking into the cause, the project lead runs `localStorage.removeItem("campusfound-direct-calls-halt")` in its console on the test site and reloads the page.
 
 `count-records.mjs` walks through Part 2 of the manual tests once in a disposable copy and counts the records it leaves. It needs the same settings as `run-photo.mjs`.
