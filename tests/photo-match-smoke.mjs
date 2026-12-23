@@ -24,12 +24,14 @@ const newStudent = () => S.slice(0, -4) + String(++students).padStart(4, "0");
 
 const wallet = (tilt, bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="${bg}"/><g transform="rotate(${tilt} 320 240)"><rect x="150" y="130" width="340" height="220" rx="22" fill="#5b3318"/><rect x="164" y="144" width="312" height="192" rx="14" fill="none" stroke="#d8b48a" stroke-width="4" stroke-dasharray="10 8"/><path d="M150 230h340" stroke="#3b1f0d" stroke-width="6"/><circle cx="450" cy="240" r="14" fill="#d9a531"/></g></svg>`;
 const bottle = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#dfeedd"/><rect x="280" y="40" width="80" height="50" rx="8" fill="#222"/><path d="M285 90h70v40q45 20 45 70v210q0 30-30 30H270q-30 0-30-30V200q0-50 45-70z" fill="#1f7fd6"/><rect x="240" y="250" width="160" height="80" fill="#fff"/></svg>`;
-// The marker after the image data is ignored by decoders. Only the stand-in reads it.
-const draw = async (svg, marker) => Buffer.concat([await sharp(Buffer.from(svg)).jpeg().toBuffer(), Buffer.from(marker)]);
-const pictures = { desk: await draw(wallet(0, "#c9ccd4"), "WALLET"), own: await draw(wallet(14, "#f3e7d3"), "WALLET"), bottle: await draw(bottle, "BOTTLE") };
+const draw = (svg) => sharp(Buffer.from(svg)).jpeg().toBuffer();
+const pictures = { desk: await draw(wallet(0, "#c9ccd4")), own: await draw(wallet(14, "#f3e7d3")), bottle: await draw(bottle),
+  // The stand-in for Cohere refuses this one.
+  refused: await sharp({ create: { width: 640, height: 480, channels: 3, background: "#ff00ff" } }).jpeg().toBuffer() };
+const damaged = (photo) => photo.subarray(0, photo.length >> 1);
 
 const base = { category: "wallets", color: "brown", location_id: null, occurred_at: at };
-const path = `${A}/${I}/99999999-9999-4999-8999-999999999999.jpg`;
+const path = `${A}/${I}/99999999-9999-4999-8999-999999999999.jpg`, second = path.replace("9999.jpg", "9998.jpg");
 let mode = "normal", saved = [], seen = [];
 const problems = [];
 const mock = createServer(async (req, res) => {
@@ -45,17 +47,17 @@ const mock = createServer(async (req, res) => {
     if (p === "/rest/v1/memberships") return reply(200, q.get("institution_id") === "eq." + A ? [{ role: user === F ? "staff" : "student" }] : []);
     if (p === "/rest/v1/rpc/cf_ai_match_context") {
       assert.ok(service); assert.deepEqual(args, { p_institution_id: A, p_report_id: R, p_student_id: searching });
-      return reply(200, { report: { ...base, description: "Brown leather bifold wallet with stitched edge" }, items: mode === "vague" ? [] : [{ ...base, id: I, description: "Leather bifold wallet, contrast stitching, brass snap" }] });
+      return reply(200, { report: { ...base, description: mode === "vague" ? "Brown wallet" : "Brown leather bifold wallet with stitched edge" }, items: mode === "vague" || mode === "nothing_at_desk" ? [] : [{ ...base, id: I, description: "Leather bifold wallet, contrast stitching, brass snap" }] });
     }
     if (p === "/rest/v1/item_images") {
       assert.ok(service, "photos are read with the server credential");
       assert.equal(q.get("institution_id"), "eq." + A); assert.equal(q.get("found_item_id"), `in.(${I})`);
-      return mode === "list_down" ? reply(500, { code: "XX000" }) : reply(200, mode === "no_desk_photo" ? [] : [{ found_item_id: I, object_path: path }]);
+      return mode === "list_down" ? reply(500, { code: "XX000" }) : reply(200, mode === "no_desk_photo" ? [] : [path, second].map((object_path) => ({ found_item_id: I, object_path })));
     }
-    if (p === `/storage/v1/object/campusfound-items/${path}`) {
+    if (p === `/storage/v1/object/campusfound-items/${path}` || p === `/storage/v1/object/campusfound-items/${second}`) {
       assert.ok(service);
       if (mode === "file_missing") return reply(404, { statusCode: "404", error: "not_found", message: path });
-      res.writeHead(200, { "content-type": "image/jpeg" }); return res.end(pictures.desk);
+      res.writeHead(200, { "content-type": "image/jpeg" }); return res.end(mode === "all_damaged" || (mode === "first_damaged" && p.endsWith(path)) ? damaged(pictures.desk) : pictures.desk);
     }
     if (p === "/rest/v1/rpc/cf_store_ai_matches") {
       assert.ok(service);
@@ -113,8 +115,12 @@ try {
     mode = "no_desk_photo"; assert.equal((await send(3202, "desk has no photo", 200, pictures.own)).method, "semantic");
     mode = "file_missing"; await notCompared("desk photo missing", pictures.own);
     mode = "list_down"; await notCompared("photo list unavailable", pictures.own);
-    mode = "vague"; await notCompared("vague report", pictures.own);
-    mode = "normal"; await notCompared("provider over its limit", Buffer.concat([pictures.own, Buffer.from("PROVIDER_DOWN")]));
+    mode = "first_damaged"; assert.equal((await send(3202, "first desk photo damaged, second one used", 200, pictures.own)).method, "multimodal");
+    mode = "all_damaged"; await notCompared("every desk photo damaged", pictures.own);
+    mode = "vague"; assert.equal(await send(3202, "vague report", 422, pictures.own), null); assert.ok(!seen.includes("cf_run_rules_match"));
+    mode = "nothing_at_desk"; assert.deepEqual(await send(3202, "nothing at the desk could be it", 200, pictures.own), { state: "no_match", method: "rules_only", version: "rules-v2", candidates: [] });
+    mode = "normal"; await notCompared("provider over its limit", pictures.refused);
+    await send(3202, "damaged photo", 400, damaged(pictures.own));
     await send(3202, "not a photo", 400, Buffer.from("<svg/>"));
     await send(3202, "photo over 4 MB", 400, Buffer.concat([pictures.own, Buffer.alloc(4 * 1024 * 1024)]));
     const busy = newStudent();

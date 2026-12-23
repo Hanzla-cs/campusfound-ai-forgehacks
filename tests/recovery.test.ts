@@ -96,3 +96,19 @@ test("return times come from real handovers", async () => {
   await c.handover((await c.createPass(id)).code);
   assert.equal((await c.analytics()).returns!.length, before.length + 1);
 });
+test("mistakes can be undone, and the handover shows who collects what", async () => {
+  const { id, claim } = await approveMine();
+  const pass = await c.createPass(id), shown = await c.previewHandover(pass.code);
+  assert.equal(shown.item.description, claim.item.description); assert.ok(shown.email);
+  await c.revoke(claim.id);
+  await assert.rejects(c.handover(pass.code));
+  assert.deepEqual([(await c.caseById(id)).stage, (await c.caseById(id)).canSearch], ["match", false]);
+  await c.reopen(claim.id);
+  assert.equal((await c.caseById(id)).stage, "review");
+  await c.withdraw(id);
+  await assert.rejects(c.withdraw(id));
+  assert.equal((await c.caseById(id)).notice, "withdrawn");
+  await c.closeReport(id);
+  assert.equal((await c.caseById(id)).closed, true);
+  await assert.rejects(c.closeReport(id));
+});

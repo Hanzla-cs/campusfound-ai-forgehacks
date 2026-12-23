@@ -20,6 +20,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return success({ status: recoveryResult(ClaimStatus, data, error) });
     }
 
+    if (input.action === "reopen") {
+      const { data, error } = await db.rpc("cf_reopen_claim", target);
+      return success({ status: recoveryResult(ClaimStatus, data, error) });
+    }
+
     const { data, error } = await db.rpc("cf_review_claim", {
       ...target,
       p_action: input.action,

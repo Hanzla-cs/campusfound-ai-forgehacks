@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { inTime } from "@/lib/supabase/auth-check";
 
 // Refreshes the Supabase session cookie on every matched request.
 // Without this, server components cannot persist a refreshed token and
@@ -23,7 +24,8 @@ export async function proxy(request: NextRequest) {
 
   // getUser() validates the token with Supabase Auth and triggers a refresh when needed.
   // Do not add logic between client creation and this call.
-  await supabase.auth.getUser();
+  // If the service doesn’t answer, the request goes on: the page or API route checks the session itself and says so.
+  await inTime(supabase.auth.getUser()).catch(() => null);
   return response;
 }
 

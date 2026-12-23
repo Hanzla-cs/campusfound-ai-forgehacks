@@ -5,9 +5,10 @@ import {
   type LostReportInput, type QuickIntakeInput, type ReportSummary, type VerifyDepositInput,
 } from "@/types/contracts";
 import {
-  ClaimList, PickupAuthorization, RecoveryAnalytics, RecoveryReceipt, StaffClaimDetail,
+  ClaimList, PickupAuthorization, PickupPreview, RecoveryAnalytics, RecoveryReceipt, StaffClaimDetail,
   type ClaimAction, type ClaimSubmission, type ClaimSummary, type VerificationCheck,
 } from "@/types/recovery";
+import { submittedAt, type QueuedClaim } from "@/lib/recovery-queue";
 
 /** Where an item is on its way back. Always derived from server state, never set by the UI. */
 export const STAGES = ["reported", "match", "review", "ready", "returned"] as const;
@@ -27,7 +28,10 @@ export interface CaseView {
   report: ReportSummary;
   stage: Stage;
   closed: boolean;
-  notice: "rejected" | null;
+  /** How the last claim ended, while the report is still open. */
+  notice: "rejected" | "withdrawn" | null;
+  /** False once a claim was made: the matches it was based on are kept for the record. */
+  canSearch: boolean;
   locationName: string | null;
   returnedAt: string | null;
 }
@@ -58,6 +62,10 @@ export interface ReturnTime { loggedAt: string; returnedAt: string }
 /** The campus system gives current totals; single return times exist only in the demo. */
 export interface Analytics { returns: ReturnTime[] | null; totals: RecoveryAnalytics | null }
 export interface HistoryEvent { id: string; at: string; text: string; itemId: string; itemName?: string }
+/** What a working pass releases. Nothing has changed yet. */
+export interface HandoverPreview {
+  item: Pick<InventoryRecord, "description" | "category" | "color" | "reference">; keptAt: string | null; email: string | null; expiresAt: string;
+}
 export interface Handed { itemName: string; at: string }
 
 export class RecoveryError extends Error {
@@ -78,9 +86,16 @@ export interface RecoveryClient {
   /** Starts a search. Only call this when the student asks. The photo is compared and never stored. */
   runMatches(reportId: string, photo?: Blob): Promise<MatchView>;
   submitClaim(reportId: string, candidateId: string, evidence: Evidence): Promise<void>;
+  /** The student takes back a claim nobody has decided yet. */
+  withdraw(reportId: string): Promise<void>;
+  closeReport(reportId: string): Promise<void>;
   /** The student makes the pass. A new one stops the last one working. */
   createPass(reportId: string): Promise<PickupPass>;
+  /** The newest 100 items. */
   inventory(): Promise<InventoryRecord[]>;
+  /** Drop-offs nobody has checked yet, longest wait first. */
+  deposits(): Promise<InventoryRecord[]>;
+  item(id: string): Promise<InventoryRecord>;
   registerFound(input: Omit<FoundItemInput, "institutionId">): Promise<InventoryRecord>;
   quickIntake(input: Omit<QuickIntakeInput, "institutionId" | "custodyConfirmed">): Promise<InventoryRecord>;
   addPhoto(itemId: string, photo: Blob): Promise<void>;
@@ -90,10 +105,16 @@ export interface RecoveryClient {
   pendingClaims(): Promise<number>;
   /** Approved claims waiting for their owner. Never loads private proof. */
   pickups(): Promise<ClaimRow[]>;
-  /** Claims that still need something from staff: waiting for a decision or for pickup. Opens each one, so use it only where staff review claims. */
+  /** Claims that still need something from staff: waiting for a decision or for pickup. Never loads private proof. */
   claims(): Promise<ClaimListItem[]>;
   claimById(id: string): Promise<ClaimDetail>;
   review(id: string, review: Review): Promise<void>;
+  /** Takes back an approval. The item can be claimed again and the pickup pass stops working. */
+  revoke(id: string): Promise<void>;
+  /** Puts a rejected claim back in the queue. Every check starts again. */
+  reopen(id: string): Promise<void>;
+  /** Shows what a pass releases and to whom. Doesn't use the pass. */
+  previewHandover(code: string): Promise<HandoverPreview>;
   /** Call only after staff confirmed the person's identity. */
   handover(code: string): Promise<Handed>;
   suggestions(): Promise<Suggestion[]>;
@@ -125,7 +146,7 @@ export const isCode = (code: string) => /^[0-9a-f]{64}$/.test(code);
 const EVENT_TEXT: Record<string, string> = {
   lost_reported: "Student reported it lost", report_closed: "Report closed", found_registered: "Added to found items",
   deposit_received: "Dropped off at the desk", deposit_verified: "Checked by staff", claim_submitted: "Claim received",
-  claim_approved: "Claim approved, item reserved", claim_rejected: "Claim rejected", claim_withdrawn: "Claim withdrawn", claim_revoked: "Approval taken back",
+  claim_approved: "Claim approved, item reserved", claim_rejected: "Claim rejected", claim_withdrawn: "Claim withdrawn", approval_revoked: "Approval taken back", claim_reopened: "Claim reopened",
   pickup_issued: "Pickup pass created", pickup_revoked: "Earlier pickup pass cancelled", returned: "Returned to the owner",
 };
 const eventText = (kind: string) => EVENT_TEXT[kind] ?? kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -140,6 +161,7 @@ const FALLBACK: Partial<Record<ErrorCode, string>> = {
   UNAUTHENTICATED: "You’ve been signed out. Sign in again to continue.",
   FORBIDDEN: "Your account can’t do this.",
   RATE_LIMITED: "You’ve reached today’s limit. Try again tomorrow.",
+  UNAVAILABLE: "CampusFound is temporarily unavailable. Nothing was changed. Try again in a moment.",
   NOT_CONFIGURED: "The campus system can’t do this right now. Nothing was changed.",
   INTERNAL: "The campus system couldn’t confirm this. Reload the page to see what was saved before you try again.",
 };
@@ -166,6 +188,13 @@ function confirmed<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
+const BAD_PASS = "This pass was already used, replaced or has expired. Don’t hand anything over. Ask the student for a new pass.";
+function wholeCode(raw: string): string {
+  const code = cleanCode(raw);
+  if (!isCode(code)) throw new RecoveryError("INVALID_INPUT", "This code isn’t complete. It has 64 letters and numbers.");
+  return code;
+}
+
 const planned = async (): Promise<never> => {
   throw new RecoveryError("NOT_IMPLEMENTED", "This isn’t connected to the campus system yet.");
 };
@@ -187,6 +216,7 @@ export function liveClient(institutionId: string): RecoveryClient {
 
   const locations = async (): Promise<Location[]> => confirmed(LocationList, await call(`/api/locations${q}`));
   const inventory = () => call<InventoryRecord[]>(`/api/inventory${q}`);
+  const item = (id: string) => call<InventoryRecord>(`/api/inventory/${at(id)}${q}`, undefined, { NOT_FOUND: "We couldn’t find this item." });
   const claimList = async (status?: ClaimState) => confirmed(ClaimList, await call(`/api/recovery/claims${q}${status ? `&status=${status}` : ""}`));
   const candidates = async (reportId: string) => confirmed(CandidateList, await call(`/api/reports/${at(reportId)}/matches${q}`));
   const detail = async (id: string) => confirmed(StaffClaimDetail, await call(`/api/recovery/claims/${at(id)}${q}`));
@@ -195,49 +225,23 @@ export function liveClient(institutionId: string): RecoveryClient {
 
   /** Newest first, and only the claims of this report. */
   const forReport = (claims: ClaimSummary[], id: string) => claims.filter((c) => c.report_id === id).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  /** Saved matches this student hasn't already claimed. */
-  const untried = (found: Candidate[], claims: ClaimSummary[]) => found.filter((m) => !claims.some((c) => c.candidate_id === m.id));
 
   async function view(report: ReportSummary, claims: ClaimSummary[], places: Location[]): Promise<CaseView> {
     const own = forReport(claims, report.id);
-    const hasMatch = report.status === "open" && untried(await candidates(report.id).catch(() => []), own).length > 0;
+    const hasMatch = report.status === "open" && (await candidates(report.id).catch(() => [])).length > 0;
+    const last = own[0]?.status;
     return {
-      report, stage: stageOf(report, own[0], hasMatch), closed: report.status === "closed",
-      notice: report.status === "open" && own[0]?.status === "rejected" ? "rejected" : null,
+      report, stage: stageOf(report, own[0], hasMatch), closed: report.status === "closed", canSearch: own.length === 0,
+      notice: report.status === "open" && (last === "rejected" || last === "withdrawn") ? last : null,
       locationName: nameOf(places, report.location_id),
       returnedAt: report.status === "resolved" ? own.find((c) => c.status === "returned")?.updated_at ?? null : null,
     };
   }
 
-  /** The inventory list holds the newest 100 items, so an older one is described by its saved match instead. */
-  async function itemFor(d: StaffClaimDetail, items: InventoryRecord[]): Promise<InventoryRecord> {
-    const known = items.find((i) => i.id === d.itemId);
-    if (known) return known;
-    const [claim, saved] = await Promise.all([claimList(d.status), candidates(d.reportId)]);
-    const match = saved.find((m) => m.id === claim.find((c) => c.id === d.id)?.candidate_id);
-    const received = d.custody.find((e) => e.entity === "item")?.at ?? d.custody[0]?.at ?? new Date(0).toISOString();
-    return {
-      id: d.itemId, institution_id: institutionId, category: match?.category ?? "other", description: match?.description ?? "Found item", color: match?.color ?? null,
-      location_id: null, occurred_at: received, created_at: received, received_at: received, received_location_id: null, storage_location: null, reference: "",
-      status: d.status === "returned" ? "returned" : d.status === "approved" ? "reserved" : "available",
-    };
-  }
-  const submittedAt = (d: StaffClaimDetail) => d.custody.find((e) => e.entity === "claim" && e.kind === "claim_submitted")?.at ?? d.custody.at(-1)?.at ?? new Date(0).toISOString();
-
   function claims(): Promise<ClaimListItem[]> {
     if (open) return open;
-    const load = async () => {
-      const [waiting, approved, items] = await Promise.all([claimList("submitted"), claimList("approved"), inventory()]);
-      const details = await Promise.all([...waiting, ...approved].map((c) => detail(c.id)));
-      const active = details.filter((d) => d.status === "submitted" || d.status === "approved");
-      const list = await Promise.all(active.map(async (d): Promise<ClaimListItem> => ({
-        id: d.id, reportId: d.reportId, status: d.status, risk: d.risk, item: await itemFor(d, items), submittedAt: submittedAt(d),
-        competing: active.filter((o) => o.id !== d.id && o.itemId === d.itemId && o.status === "submitted").length,
-      })));
-      return list.sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
-    };
     // The menu and the page ask at the same moment: they share one request, and the next question asks again.
-    const request = load().finally(() => { if (open === request) open = null; });
+    const request = call<QueuedClaim[]>(`/api/recovery/claims/queue${q}`).finally(() => { if (open === request) open = null; });
     open = request;
     return request;
   }
@@ -261,9 +265,10 @@ export function liveClient(institutionId: string): RecoveryClient {
     },
     createReport: (input) => send<ReportSummary>("/api/reports", input, { NETWORK: "We couldn’t confirm your report was saved. Look in Your reports before you send it again." }),
     matches: async (id) => {
+      // The server leaves out items this student can't claim anymore.
       const [saved, own] = await Promise.all([candidates(id), claimList()]);
-      const mine = forReport(own, id), left = untried(saved, mine);
-      return { state: left.length ? "matched" : mine.length ? "no_match" : "not_run", candidates: left, canRun: mine.length === 0 };
+      const claimed = own.some((c) => c.report_id === id);
+      return { state: saved.length ? "matched" : claimed ? "no_match" : "not_run", candidates: saved, canRun: !claimed };
     },
     runMatches: async (id, photo) => {
       const path = `/api/reports/${at(id)}/matches`, messages: Messages = {
@@ -284,6 +289,12 @@ export function liveClient(institutionId: string): RecoveryClient {
         RATE_LIMITED: "You’ve sent 5 claims today. Try again tomorrow, or ask at the campus desk.",
       });
     },
+    withdraw: async (reportId) => {
+      const claim = forReport(await claimList("submitted"), reportId)[0], decided = "The desk has already decided this claim, so it can’t be withdrawn.";
+      if (!claim) { changed(); throw new RecoveryError("CONFLICT", decided); }
+      await send(`/api/recovery/claims/${at(claim.id)}/actions`, { action: "withdraw" }, { CONFLICT: decided });
+    },
+    closeReport: async (id) => { await send(`/api/reports/${at(id)}/close`, {}, { CONFLICT: "Only an open report can be closed." }); },
     createPass: async (reportId) => {
       const claim = forReport(await claimList("approved"), reportId)[0];
       if (!claim) throw new RecoveryError("CONFLICT", "This item isn’t ready for pickup. Ask at the campus desk.");
@@ -293,8 +304,12 @@ export function liveClient(institutionId: string): RecoveryClient {
       return { code: pass.token, expiresAt: pass.expires_at };
     },
     inventory,
+    deposits: () => call<InventoryRecord[]>(`/api/inventory${q}&status=unverified`),
+    item,
     registerFound: (input) => send<InventoryRecord>("/api/inventory", input),
-    quickIntake: (input) => send<InventoryRecord>("/api/inventory/quick-intake", { ...input, custodyConfirmed: true }),
+    quickIntake: (input) => send<InventoryRecord>("/api/inventory/quick-intake", { ...input, custodyConfirmed: true }, {
+      NETWORK: "We couldn’t confirm this drop-off was saved. Look for it under Needs checking before you send it again.",
+    }),
     addPhoto: async (id, photo) => {
       try {
         await call(`/api/inventory/${at(id)}/images${q}`, { method: "POST", headers: { "content-type": photo.type }, body: photo }, {
@@ -307,24 +322,19 @@ export function liveClient(institutionId: string): RecoveryClient {
       await send(`/api/inventory/${at(id)}/verify`, input, { CONFLICT: "Someone has already checked this item." });
     },
     pendingClaims: async () => (await totals()).pendingClaims,
-    pickups: async () => {
-      const approved = await claimList("approved");
-      return Promise.all(approved.map(async (c): Promise<ClaimRow> => {
-        const match = (await candidates(c.report_id)).find((m) => m.id === c.candidate_id);
-        return { id: c.id, reportId: c.report_id, status: c.status, submittedAt: c.created_at, competing: 0, item: { description: match?.description ?? "Found item", category: match?.category ?? "other" } };
-      }));
-    },
+    pickups: async () => (await claims()).filter((c) => c.status === "approved"),
     claims,
     claimById: async (id): Promise<ClaimDetail> => {
-      const [d, items, list, places, user] = await Promise.all([detail(id), inventory(), claims(), locations(), me()]);
-      const item = await itemFor(d, items);
+      const d = await detail(id);
+      const [found, list, places, user] = await Promise.all([item(d.itemId), claims(), locations(), me()]);
       const others = list.filter((c) => c.id !== id && c.item.id === d.itemId && c.status === "submitted");
-      const firstChecks = d.verification.filter((v) => v.reason === `checks_verified:${d.flags.join(",")}`);
-      const first = firstChecks.find((v) => v.actorId !== user.id) ?? firstChecks[0];
+      // Reopening a claim starts its checks again. The latest one tells who still has to act.
+      const since = d.verification.slice(d.verification.map((v) => v.reason).lastIndexOf("claim_reopened") + 1);
+      const first = since.filter((v) => v.reason === `checks_verified:${d.flags.join(",")}`).at(-1);
       return {
-        id: d.id, reportId: d.reportId, status: d.status, risk: d.risk, item, submittedAt: submittedAt(d), competing: others.length,
+        id: d.id, reportId: d.reportId, status: d.status, risk: d.risk, item: found, submittedAt: submittedAt(d), competing: others.length,
         flags: d.flags, evidence: d.evidence, deskRecord: d.itemEvidence?.identifyingDetail ?? null,
-        custodyNote: item.storage_location ?? d.itemEvidence?.custodyNote ?? null, locationName: nameOf(places, item.location_id),
+        custodyNote: found.storage_location ?? d.itemEvidence?.custodyNote ?? null, locationName: nameOf(places, found.location_id),
         otherClaimIds: others.map((c) => c.id),
         firstCheck: first ? { at: first.at, mine: first.actorId === user.id } : null,
         rejectReason: d.status === "rejected" ? d.verification.at(-1)?.reason ?? null : null,
@@ -336,14 +346,30 @@ export function liveClient(institutionId: string): RecoveryClient {
         CONFLICT: "The campus system didn’t accept this. The claim may have changed, or it still needs a first check by another staff member.",
       });
     },
+    revoke: async (id) => {
+      await send(`/api/recovery/claims/${at(id)}/actions`, { action: "revoke" }, { CONFLICT: "This approval can’t be taken back. The item may already be with its owner." });
+    },
+    reopen: async (id) => {
+      await send(`/api/recovery/claims/${at(id)}/actions`, { action: "reopen" }, {
+        CONFLICT: "This claim can’t be reopened. The item may be reserved or returned, or the student closed the report or sent a newer claim.",
+      });
+    },
+    previewHandover: async (raw) => {
+      const p = confirmed(PickupPreview, await call("/api/recovery/pickup/preview", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ institutionId, token: wholeCode(raw) }),
+      }, { CONFLICT: BAD_PASS, NETWORK: "We couldn’t check this code. Check your connection and try again." }));
+      return {
+        item: { description: p.item_description, category: p.item_category, color: p.item_color, reference: p.item_reference },
+        keptAt: p.storage_location, email: p.claimant_email, expiresAt: p.expires_at,
+      };
+    },
     handover: async (raw) => {
-      const token = cleanCode(raw);
-      if (!isCode(token)) throw new RecoveryError("INVALID_INPUT", "This code isn’t complete. It has 64 letters and numbers.");
+      const token = wholeCode(raw);
       const receipt = confirmed(RecoveryReceipt, await send("/api/recovery/pickup/redeem", { token, identityChecked: true }, {
-        CONFLICT: "This pass was already used, replaced or has expired. Don’t hand anything over. Ask the student for a new pass.",
+        CONFLICT: BAD_PASS, NETWORK: "We couldn’t confirm the handover. Before you hand anything over, look at the item’s status under Found items.",
       }));
-      const item = await inventory().then((all) => all.find((i) => i.id === receipt.item_id), () => undefined);
-      return { itemName: item?.description ?? "The item", at: receipt.returned_at };
+      const returned = await item(receipt.item_id).catch(() => undefined);
+      return { itemName: returned?.description ?? "The item", at: receipt.returned_at };
     },
     suggestions: planned,
     analytics: async () => ({ returns: null, totals: await totals() }),

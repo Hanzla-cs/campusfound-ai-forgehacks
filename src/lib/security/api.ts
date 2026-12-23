@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { ConfigurationError, supabaseServer } from "../supabase/server";
 import type { ErrorCode, Role } from "../../types/contracts";
 import { uuid } from "../../types/contracts";
+import { inTime, refusedByAuth } from "@/lib/supabase/auth-check";
 export class ApiError extends Error {
   constructor(public status:number,public code:ErrorCode,message:string){super(message);}
 }
@@ -13,7 +14,9 @@ export function failure(err:unknown){
 }
 export async function identity(){
   const db=await supabaseServer();
-  const {data,error}=await db.auth.getUser();
+  // An outage must never look like being signed out.
+  const {data,error}=await inTime(db.auth.getUser()).catch(()=>{throw new ApiError(503,"UNAVAILABLE","Sign-in service is unavailable");});
+  if(error && !refusedByAuth(error)) throw new ApiError(503,"UNAVAILABLE","Sign-in service is unavailable");
   if(error || !data.user) throw new ApiError(401,"UNAUTHENTICATED","Sign in required");
   return {db,user:data.user};
 }
@@ -47,7 +50,7 @@ export function dbError(error:{code?:string}):never{
  if(error.code==="42501") throw new ApiError(403,"FORBIDDEN","Access denied");
  if(error.code==="CF429") throw new ApiError(429,"RATE_LIMITED","Too many reports. Try again later");
  if(error.code==="23505") throw new ApiError(409,"CONFLICT","Record conflicts with existing state");
- if(["23503","23514","23502","22023","22P02"].includes(error.code??"")) throw new ApiError(400,"INVALID_INPUT","Record violates validation constraints");
+ if(["23503","23514","23502","22023","22P02"].includes(error.code??"")) throw new ApiError(400,"INVALID_INPUT","Some of these details weren’t accepted. Check them and try again.");
  throw new ApiError(500,"INTERNAL","Database operation failed");
 }
 export const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";

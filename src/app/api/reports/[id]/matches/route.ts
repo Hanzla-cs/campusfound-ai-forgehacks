@@ -1,8 +1,9 @@
 import { CandidateList, MatchRunResult, RulesMatchRequest, uuid } from "@/types/contracts";
-import { imageType, MAX_PHOTO_BYTES } from "@/lib/images";
+import { MAX_PHOTO_BYTES } from "@/lib/images";
+import { cleanPhoto } from "@/lib/photo";
 import { matchingEngine, photoMatchingReady } from "@/lib/matching/engine";
 import { matchPhotos } from "@/lib/matching/photos";
-import { PHOTO_NOT_COMPARED, runAiMatch } from "@/lib/matching/run";
+import { PHOTO_NOT_COMPARED, REPORT_TOO_VAGUE, runAiMatch } from "@/lib/matching/run";
 import { StudentSearchLimit } from "@/lib/matching/student-limit";
 import { matchingPhotoStore, supabaseMatchingAdmin } from "@/lib/supabase/admin";
 import { ApiError, boundedBody, dbError, failure, institutionParam, jsonBody, sameOrigin, scoped, success } from "@/lib/security/api";
@@ -65,8 +66,8 @@ export async function POST(req: Request, ctx: Ctx) {
     const { institutionId } = parsed.data;
     const { db, user } = await scoped(institutionId, ["student"]);
     if (withPhoto && !photoMatchingReady()) throw new ApiError(503, "NOT_CONFIGURED", "Photo matching is not available");
-    const photo = withPhoto ? await boundedBody(req, MAX_PHOTO_BYTES) : null;
-    if (photo && !imageType(photo)) throw new ApiError(400, "INVALID_INPUT", "Use a JPEG, PNG or WebP photo");
+    const photo = withPhoto ? await cleanPhoto(await boundedBody(req, MAX_PHOTO_BYTES)) : null;
+    if (withPhoto && !photo) throw new ApiError(400, "INVALID_INPUT", "Use a JPEG, PNG or WebP photo");
     const admin = supabaseMatchingAdmin();
     const photos = admin && photo ? matchPhotos(matchingPhotoStore(admin), institutionId, photo) : undefined;
     let engine = matchingEngine(photos?.resolve);
@@ -80,9 +81,12 @@ export async function POST(req: Request, ctx: Ctx) {
       : null;
     if (ai === PHOTO_NOT_COMPARED)
       throw new ApiError(503, "PHOTO_NOT_COMPARED", "We couldn’t compare your photo, so we aren’t suggesting anything from it. Try again, or search without the photo.");
+    if (ai === REPORT_TOO_VAGUE)
+      throw new ApiError(422, "REPORT_TOO_VAGUE", "Your description is too general to compare photos with. Search without the photo, or start a new report that names a brand, a material or something else you can see.");
     if (ai) {
       const candidates = await readCandidates(db, institutionId, id);
-      return success(MatchRunResult.parse({ ...ai, candidates }));
+      // The student may already have claimed everything it found.
+      return success(MatchRunResult.parse({ ...ai, state: candidates.length ? "matched" : "no_match", candidates }));
     }
     const { error } = await db.rpc("cf_run_rules_match", { p_institution_id: institutionId, p_report_id: id });
     if (error) matchingDbError(error);

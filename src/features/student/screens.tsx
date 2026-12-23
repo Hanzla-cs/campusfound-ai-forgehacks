@@ -9,7 +9,7 @@ import { resetDemo } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { RecoveryRiskByCategory } from "@/types/recovery";
 import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
-import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
+import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, REPORT_DAYS, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
 
 const TABS = [["Home", "/student", "home"], ["Reports", "/student/reports", "list"], ["Activity", "/student/activity", "activity"], ["Profile", "/student/profile", "person"]] as const;
 
@@ -50,6 +50,7 @@ const STATUS_TEXT: Record<Stage, [string, string]> = {
 function statusOf(c: CaseView): [string, string] {
   if (c.closed) return ["Closed", "This report is closed."];
   if (c.notice === "rejected") return ["Claim not approved", "Your report is still open."];
+  if (c.notice === "withdrawn") return ["Claim withdrawn", "Your report is still open."];
   return STATUS_TEXT[c.stage];
 }
 const place = (c: CaseView) => [c.locationName, when(c.report.occurred_at)].filter(Boolean).join(", ");
@@ -152,7 +153,7 @@ export function ReportLost() {
     e.preventDefault();
     if (busy) return;
     let input: ReturnType<typeof readItemFields>;
-    try { input = readItemFields(new FormData(e.currentTarget)); setInvalid(""); } catch (err) { setInvalid((err as Error).message); return; }
+    try { input = readItemFields(new FormData(e.currentTarget), REPORT_DAYS); setInvalid(""); } catch (err) { setInvalid((err as Error).message); return; }
     void run(async () => { const r = await client.createReport(input); router.push(`/student/reports/${r.id}`); });
   };
   return (
@@ -216,22 +217,31 @@ export function Reports() {
 
 function useCase(id: string) { return useLoad(useCallback((c: RecoveryClient) => c.caseById(id), [id])); }
 
+/** A search can't run again once a report has a claim, so the way on is a new report. */
+const NewReport = () => <Link className="btn" href="/student/report/lost">Start a new report</Link>;
 export function ReportDetail({ id }: { id: string }) {
+  const client = useRecovery();
   const { data: c, error, reload } = useCase(id);
+  const { busy, error: failed, run } = useAction();
   if (!c) return <><Top back="Your reports" href="/student/reports" />{error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />}</>;
   const r = c.report, returned = c.stage === "returned";
   const title: Record<Stage, string> = { reported: "Your report is open", match: "We may have found it", review: "The desk is checking", ready: "It’s ready for you", returned: "It’s back with you" };
+  const act = (question: string, action: () => Promise<void>) => { if (!busy && window.confirm(question)) void run(action); };
   return (
     <>
       <Top back="Your reports" href="/student/reports" />
-      <h1>{title[c.stage]}</h1>
+      <h1>{c.closed ? "This report is closed" : title[c.stage]}</h1>
       <ItemTag id={r.id} name={r.description} category={r.category} stage={c.stage} torn={returned}
         detail={returned && c.returnedAt ? `Collected ${when(c.returnedAt)}` : place(c)}
         stub={returned ? undefined : <><strong style={{ fontSize: 17 }}>{statusOf(c)[0]}</strong><p className="small">{statusOf(c)[1]}</p></>} />
       {returned && <div className="stub-torn"><span className="code" style={{ fontSize: 44 }}>{tagNumber(r.id)}</span>Pass used</div>}
-      {c.notice === "rejected" && <div className="note warn"><Icon name="alert" /><p>The desk couldn’t confirm this one is yours. You can ask at the desk, or check for other matches.</p></div>}
+      {c.notice === "rejected" && <div className="note warn"><Icon name="alert" /><p>The desk didn’t approve this claim. If you think that’s a mistake, ask at the desk: staff can reopen it.</p></div>}
       {c.stage === "ready" && <Link className="btn" href={`/student/reports/${id}/pickup`}>Open pickup pass</Link>}
-      {(c.stage === "match" || (c.stage === "reported" && !c.closed)) && <Link className="btn" href={`/student/reports/${id}/matches`}>{c.stage === "match" ? "See possible matches" : "Find possible matches"}</Link>}
+      {(c.stage === "match" || (c.stage === "reported" && !c.closed && c.canSearch)) && <Link className="btn" href={`/student/reports/${id}/matches`}>{c.stage === "match" ? "See possible matches" : "Find possible matches"}</Link>}
+      {c.stage === "reported" && !c.closed && !c.canSearch && <><p>There are no other matches on this report. To search again, start a new one.</p><NewReport /></>}
+      {failed && <ErrorNote message={failed.message} />}
+      {r.status === "claim_pending" && c.stage === "review" && <button type="button" className="btn quiet" disabled={busy} onClick={() => act("Withdraw this claim? The desk stops checking it. Your report stays open.", () => client.withdraw(id))}>Withdraw this claim</button>}
+      {r.status === "open" && <button type="button" className="btn quiet" disabled={busy} onClick={() => act("Close this report? You can’t open it again.", () => client.closeReport(id))}>Close this report</button>}
     </>
   );
 }
@@ -263,8 +273,9 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
       {!data && !error && <Loading />}
       {data?.state === "not_run" && <><h1>Look for your item</h1><p>We compare your report with the items at the campus desks. This is a suggestion only: staff always decide.</p></>}
       {data && data.state !== "not_run" && (none || data.state === "no_match") && (
-        <><h1>No match yet</h1><p>Your report stays open. Try again when the desk has new items.</p>
-          {data.canRun && <p className="mute small">A brand, material or special mark in your report makes a match more likely.</p>}</>
+        data.canRun ? <><h1>No match yet</h1><p>Your report stays open. Try again when the desk has new items.</p>
+          <p className="mute small">A brand, material or special mark in your report makes a match more likely.</p></>
+          : <><h1>No other matches on this report</h1><p>A report with a claim can’t be searched again. Start a new one to look at what the desk has now.</p><NewReport /></>
       )}
       {data?.state === "matched" && !none && (
         <>

@@ -1,7 +1,7 @@
 # CampusFound API contract v1 — Foundation
 Keep shared types in `src/types/contracts.ts`; the matching engine interface is `src/features/matching/contract.ts`.
 The local recovery branch adds [claims, verification, collection, custody, and analytics contracts](CORE_RECOVERY_API.md). Use that document and `src/types/recovery.ts` for recovery integration.
-All endpoints are same-origin, JSON, session-authenticated. Response envelope: `{data:T,error:null}` or `{data:null,error:{code,message}}`. Errors: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 unavailable resource, 409 conflict, 429 report rate limit, 503 not configured, 500 unexpected server failure. Never send raw SQL/provider errors.
+All endpoints are same-origin, JSON, session-authenticated. Response envelope: `{data:T,error:null}` or `{data:null,error:{code,message}}`. Errors: 400 invalid input, 401 unauthenticated, 403 unauthorized, 404 unavailable resource, 409 conflict, 429 report rate limit, 422 `REPORT_TOO_VAGUE` for a photo search whose report names nothing specific, 503 not configured or `UNAVAILABLE` when the sign-in service does not answer, 500 unexpected server failure. Never send raw SQL/provider errors.
 Institution context is explicit in a request and checked against an active membership on the server and in PostgreSQL. No client-supplied user ID, role, status, score or decision actor is trusted. Use UUIDs, ISO-8601 timestamps with offset, category enum, capped text lengths. Mutations do not auto-retry; clients disable duplicate submissions. Status-changing endpoints must be transactional and idempotent before release.
 
 | Method and route | Access | Request | Successful response | Phase 1 scope |
@@ -11,6 +11,8 @@ Institution context is explicit in a request and checked against an active membe
 | POST /api/reports | student | LostReportInput | 201 ReportSummary | implemented |
 | GET /api/reports/:id?institutionId=UUID | student, own | institution | ReportSummary (404 when unavailable) | local integration proposal |
 | GET /api/inventory?institutionId=UUID | staff/admin | institution | InventorySummary[] (safe projection) | implemented |
+| GET /api/inventory?institutionId=UUID&status=unverified | staff/admin | institution | Drop-offs to check, longest wait first | implemented |
+| GET /api/inventory/:id?institutionId=UUID | staff/admin | institution | InventorySummary, 404 when missing | implemented |
 | POST /api/inventory | staff/admin | FoundItemInput incl. restricted detail | 201 InventorySummary (never echo evidence) | implemented |
 | GET /api/locations?institutionId=UUID | any member | institution | {id,name}[] | implemented |
 | POST /api/reports/:id/matches | student, owns report | {institutionId} | 200 MatchRunResult | implemented; AI method only when an engine is connected |

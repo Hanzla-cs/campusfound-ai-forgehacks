@@ -7,7 +7,7 @@ import { DEMO_INSTITUTION } from "./demo";
 
 export type Gate =
   | { state: "ok"; demo: boolean; institutionId: string }
-  | { state: "forbidden" | "not_configured" | "error" };
+  | { state: "forbidden" | "not_configured" | "unavailable" | "error" };
 
 export const isDemo = () => process.env.NEXT_PUBLIC_CF_DEMO === "1";
 
@@ -24,7 +24,7 @@ export async function gate(roles: Role[]): Promise<Gate> {
   } catch (e) {
     if (e instanceof ConfigurationError) return { state: "not_configured" };
     if (e instanceof ApiError && e.status === 401) signedOut = true;
-    else if (e instanceof ApiError) return { state: "error" };
+    else if (e instanceof ApiError) return { state: e.status === 503 ? "unavailable" : "error" };
     else throw e;
   }
   if (signedOut) redirect("/auth/sign-in");

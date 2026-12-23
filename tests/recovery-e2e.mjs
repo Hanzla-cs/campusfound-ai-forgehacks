@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
+import sharp from "sharp";
 
 const { CF_E2E_URL: url, CF_E2E_ANON_KEY: anon, CF_E2E_SERVICE_KEY: service } = process.env;
 assert.ok(url && anon && service, "local stack settings are required");
@@ -33,7 +34,7 @@ async function person(name, institution, role) {
   } });
   const signedIn = await db.auth.signInWithPassword({ email, password });
   assert.ifError(signedIn.error);
-  people[name] = { id: made.data.user.id, db, cookie: () => [...jar].map(([key, value]) => key + "=" + value).join("; ") };
+  people[name] = { email, id: made.data.user.id, db, cookie: () => [...jar].map(([key, value]) => key + "=" + value).join("; ") };
 }
 
 async function api(name, path, body, { type = "application/json" } = {}) {
@@ -102,10 +103,19 @@ test("item photos stay with staff of the same institution", async () => {
   await ok(403, "outsider", path.replace(A, B), png, type);
   await ok(400, "staff1", path, Buffer.from("<svg onload=alert(1)>"), type);
   await ok(201, "staff1", path, png, type);
-  const [photo] = await ok(200, "staff2", path);
-  assert.deepEqual(Buffer.from(await (await fetch(photo.url)).arrayBuffer()), png);
+  // What is stored is a fresh copy. A sender's own hidden data and a half file never get in.
+  const camera = await sharp(png).resize(64, 48, { fit: "fill" }).withExif({ IFD0: { Copyright: "hidden-owner" } }).jpeg().toBuffer();
+  assert.ok(camera.includes("hidden-owner"));
+  await ok(201, "staff1", path, camera, { type: "image/jpeg" });
+  await ok(400, "staff1", path, camera.subarray(0, camera.length - 60), { type: "image/jpeg" });
+  const photos = await ok(200, "staff2", path);
+  assert.equal(photos.length, 2);
+  for (const photo of photos) {
+    const bytes = Buffer.from(await (await fetch(photo.url)).arrayBuffer());
+    assert.equal((await sharp(bytes).metadata()).format, "jpeg"); assert.ok(!bytes.includes("hidden-owner"));
+  }
   await ok(403, "ana", path);
-  const stored = await admin.from("item_images").select("object_path").eq("found_item_id", item.id).single();
+  const stored = await admin.from("item_images").select("object_path").eq("found_item_id", item.id).limit(1).single();
   for (const name of ["ana", "outsider"]) {
     const direct = await people[name].db.storage.from("campusfound-items").download(stored.data.object_path);
     assert.ok(direct.error, name + " cannot download the photo directly");
@@ -143,13 +153,20 @@ test("two people claim the same item at once and evidence stays private", async 
   await ok(403, "outsider", detail + "?institutionId=" + B);
   assert.deepEqual((await ok(200, "staff1", detail + q)).flags, ["competing_claim"]);
   assert.deepEqual((await ok(200, "ben", "/api/recovery/claims" + q)).map(({ id }) => id), [b.id]);
+  const queue = await ok(200, "staff1", "/api/recovery/claims/queue" + q);
+  assert.deepEqual(queue.map(({ id, competing, item: { id: found } }) => [id, competing, found]).sort(), [[a.id, 1, item.id], [b.id, 1, item.id]].sort());
+  assert.ok(!/Initials|dent on|receipt/i.test(JSON.stringify(queue)), "the list holds no proof");
+  for (const name of ["ana", "outsider"]) await ok(403, name, "/api/recovery/claims/queue" + q);
+  assert.equal((await ok(200, "staff2", "/api/inventory/" + item.id + q)).reference, item.reference);
+  for (const name of ["ana", "outsider"]) await ok(403, name, "/api/inventory/" + item.id + q);
+  await ok(404, "outsider", "/api/inventory/" + item.id + "?institutionId=" + B);
 });
 
 test("direct database access through the public API is refused", async () => {
-  for (const table of ["claim_evidence", "handover_authorizations", "match_candidates"]) {
+  for (const table of ["claim_evidence", "found_evidence", "handover_authorizations", "match_candidates"]) {
     for (const name of ["ana", "staff1", "outsider"]) assert.ok((await people[name].db.from(table).select("*")).error, name + " " + table);
   }
-  for (const table of ["found_items", "found_evidence", "case_events", "verification_events", "item_images"]) {
+  for (const table of ["found_items", "case_events", "verification_events", "item_images"]) {
     for (const name of ["ana", "outsider"]) assert.deepEqual((await people[name].db.from(table).select("*").eq("institution_id", A)).data, [], name + " " + table);
   }
   for (const [table, change] of [["claims", { status: "approved" }], ["found_items", { status: "available" }], ["memberships", { role: "staff" }]]) {
@@ -189,6 +206,11 @@ test("pickup codes expire, bind to the campus and work once under concurrent use
   assert.ifError((await admin.from("handover_authorizations").update({ created_at: past(20), expires_at: past(10) }).eq("claim_id", claims[winner].id)).error);
   assert.equal((await redeem("staff1", stale)).status, 409);
   token = (await ok(201, winner, ...act(claims[winner].id, "issue_pickup"))).token;
+  const look = (name, value, site = A) => api(name, "/api/recovery/pickup/preview", { institutionId: site, token: value });
+  assert.equal((await look("staff1", stale)).status, 409);
+  const shown = (await look("staff1", token)).data;
+  assert.deepEqual([shown.claimant_email, shown.item_reference, shown.storage_location], [people[winner].email, item.reference, "Shelf B"]);
+  assert.deepEqual([(await look(winner, token)).status, (await look("outsider", token)).status, (await look("outsider", token, B)).status], [403, 403, 409]);
   assert.equal((await redeem("outsider", token)).status, 403);
   assert.equal((await redeem("outsider", token, B)).status, 409);
   assert.equal((await redeem(winner, token)).status, 403);
@@ -202,6 +224,30 @@ test("pickup codes expire, bind to the campus and work once under concurrent use
   const history = (await ok(200, "staff1", "/api/recovery/claims/" + claims[winner].id + q)).custody.map(({ kind }) => kind);
   assert.equal(history.filter((kind) => kind === "returned").length, 1);
   assert.ok(history.indexOf("deposit_received") < history.indexOf("deposit_verified"));
+});
+
+test("mistakes on both sides can be undone over HTTP", async () => {
+  const found = await ok(201, "staff1", "/api/inventory", { institutionId: A, category: "bottles", description: "Enamel flask with fern print", color: "green", occurredAt: new Date().toISOString(), privateEvidence: "Chip under the lid" });
+  const lost = await report("ana", "bottles", "Enamel flask, fern print", "green");
+  const saved = () => ok(200, "ana", "/api/reports/" + lost.id + "/matches" + q);
+  const claim = async () => (await ok(201, "ana", "/api/recovery/claims", { institutionId: A, reportId: lost.id, candidateId: (await saved())[0].id, privateEvidence: { details: "Chip under the lid" } })).id;
+  assert.equal((await match("ana", lost.id)).state, "matched");
+  const first = await claim();
+  await ok(200, "ana", ...act(first, "withdraw"));
+  const second = await claim();
+  await ok(200, "staff1", ...act(second, "reject", { reason: "insufficient_evidence" }));
+  assert.deepEqual(await saved(), [], "a refused item is no longer suggested");
+  await ok(403, "ana", ...act(second, "reopen"));
+  await ok(403, "outsider", ...act(second, "reopen"));
+  await ok(200, "staff2", ...act(second, "reopen"));
+  await ok(409, "staff2", ...act(second, "reopen"));
+  await ok(200, "staff1", ...act(second, "approve", { checks: ["details_match"] }));
+  assert.deepEqual(await saved(), [], "a reserved item is no longer suggested");
+  await ok(200, "staff2", ...act(second, "revoke"));
+  assert.equal((await ok(200, "staff1", "/api/inventory/" + found.id + q)).status, "available");
+  assert.equal((await saved()).length, 1);
+  await ok(200, "ana", "/api/reports/" + lost.id + "/close", { institutionId: A });
+  await ok(409, "staff1", ...act(second, "reopen"));
 });
 
 test("evidence and pickup codes never reach the server log", () => {

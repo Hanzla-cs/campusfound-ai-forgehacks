@@ -3,9 +3,11 @@ import { ApiError, dbError, failure, institutionParam, inventoryFields, jsonBody
 export async function GET(req:Request){
  try{const institutionId=institutionParam(req);const {db}=await scoped(institutionId,["staff","institution_admin"]);
  const status=new URL(req.url).searchParams.get("status");
+ // Unchecked drop-offs are work to do, so the longest wait comes first and can never fall off the list.
+ const oldestFirst=status==="unverified";
  let query=db.from("found_items").select(inventoryFields).eq("institution_id",institutionId);
  if(status!==null){const parsed=InventoryStatus.safeParse(status);if(!parsed.success) throw new ApiError(400,"INVALID_INPUT","Invalid status");query=query.eq("status",parsed.data);}
- const {data,error}=await query.order("created_at",{ascending:false}).limit(100);
+ const {data,error}=await query.order("created_at",{ascending:oldestFirst}).limit(100);
  if(error) dbError(error);return success(data);}catch(e){return failure(e);}
 }
 export async function POST(req:Request){

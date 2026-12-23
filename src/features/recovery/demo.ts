@@ -149,9 +149,11 @@ function flagsOf(s: DemoState, c: DemoClaim): Flag[] {
   return flags;
 }
 const newest = (s: DemoState, reportId: string) => s.claims.filter((c) => c.reportId === reportId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/** Not a judgment on the proof: the student took it back, or the desk freed the item again. */
+const mayClaimAgain = (c: DemoClaim) => c.status === "withdrawn" || (c.status === "rejected" && ["item_reserved_elsewhere", "approval_revoked"].includes(c.rejectReason ?? ""));
 function savedMatches(s: DemoState, r: DemoReport): Candidate[] {
   if (!s.searched.includes(r.id)) return [];
-  const tried = new Set(newest(s, r.id).map((c) => c.itemId));
+  const tried = new Set(newest(s, r.id).filter((c) => !mayClaimAgain(c)).map((c) => c.itemId));
   return rank(r, s.items.filter((i) => !tried.has(i.id)));
 }
 
@@ -162,8 +164,8 @@ export function caseOf(s: DemoState, r: DemoReport): CaseView {
   if (claim?.status === "approved") stage = "ready";
   if (claim?.status === "returned") stage = "returned";
   return {
-    report: r, stage, closed: r.status === "closed", locationName: placeName(r.location_id),
-    notice: claim?.status === "rejected" ? "rejected" : null,
+    report: r, stage, closed: r.status === "closed", canSearch: !claim, locationName: placeName(r.location_id),
+    notice: r.status === "open" && (claim?.status === "rejected" || claim?.status === "withdrawn") ? claim.status : null,
     returnedAt: s.passes.find((p) => p.claimId === claim?.id && p.usedAt)?.usedAt ?? null,
   };
 }
@@ -181,6 +183,14 @@ export function demoClient(): RecoveryClient {
   const claimIn = (s: DemoState, id: string) => s.claims.find((c) => c.id === id) ?? fail("NOT_FOUND", "We couldn’t find this claim.");
   const event = (itemId: string, text: string): HistoryEvent => ({ id: crypto.randomUUID(), at: new Date().toISOString(), itemId, text });
   const myReport = (s: DemoState, id: string) => s.reports.find((r) => r.id === id && r.owner === "me") ?? fail("NOT_FOUND", "We couldn’t find this report.");
+  const reportsWith = (s: DemoState, ids: string[], status: ReportSummary["status"]) => s.reports.map((r) => ids.includes(r.id) ? { ...r, status } : r);
+  const passFor = (s: DemoState, raw: string): DemoPass => {
+    const code = cleanCode(raw);
+    const pass = s.passes.find((p) => p.code === code) ?? fail("CONFLICT", "This pass isn’t valid. Don’t hand anything over. Ask the student for a new pass.");
+    if (pass.usedAt) fail("CONFLICT", "This pass was already used. Don’t hand anything over.");
+    if (Date.parse(pass.expiresAt) <= Date.now()) fail("CONFLICT", "This pass has expired. Ask the student for a new one.");
+    return pass;
+  };
   const add = (fields: Pick<DemoItem, "category" | "description" | "color" | "location_id" | "occurred_at" | "status" | "deskRecord" | "custodyNote" | "received_location_id" | "storage_location">, text: string) => {
     const s = read(), id = crypto.randomUUID(), now = new Date().toISOString();
     const i: DemoItem = { ...fields, id, institution_id: DEMO_INSTITUTION, created_at: now, received_at: now, reference: reference(id) };
@@ -226,6 +236,16 @@ export function demoClient(): RecoveryClient {
       const c: DemoClaim = { id: crypto.randomUUID(), reportId, itemId, evidence, status: "submitted", createdAt: new Date().toISOString(), rejectReason: null, firstCheck: null };
       write({ ...s, claims: [...s.claims, c], events: [...s.events, event(itemId, "Claim received")], reports: s.reports.map((r) => r.id === reportId ? { ...r, status: "claim_pending" } : r) });
     },
+    withdraw: async (reportId) => {
+      const s = read(); myReport(s, reportId);
+      const c = newest(s, reportId).find((x) => x.status === "submitted") ?? fail("CONFLICT", "The desk has already decided this claim, so it can’t be withdrawn.");
+      write({ ...s, claims: s.claims.map((o) => o.id === c.id ? { ...o, status: "withdrawn" } : o), reports: reportsWith(s, [reportId], "open"), events: [...s.events, event(c.itemId, "Claim withdrawn")] });
+    },
+    closeReport: async (id) => {
+      const s = read();
+      if (myReport(s, id).status !== "open") fail("CONFLICT", "Only an open report can be closed.");
+      write({ ...s, reports: reportsWith(s, [id], "closed") });
+    },
     createPass: async (reportId) => {
       const s = read(); myReport(s, reportId);
       const c = newest(s, reportId).find((x) => x.status === "approved") ?? fail("CONFLICT", "This item isn’t ready for pickup. Ask at the campus desk.");
@@ -234,6 +254,8 @@ export function demoClient(): RecoveryClient {
       return { code: pass.code, expiresAt: pass.expiresAt };
     },
     inventory: async () => read().items.map(safe).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    deposits: async () => read().items.filter((i) => i.status === "unverified").map(safe).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    item: async (id) => safe(read().items.find((i) => i.id === id) ?? fail("NOT_FOUND", "We couldn’t find this item.")),
     registerFound: async (input) => add({
       category: input.category, description: input.description, color: input.color ?? null, location_id: input.locationId ?? null, occurred_at: input.occurredAt,
       status: "available", deskRecord: input.privateEvidence, custodyNote: input.custodyNote ?? null, received_location_id: null, storage_location: null,
@@ -273,7 +295,7 @@ export function demoClient(): RecoveryClient {
     review: async (id, review) => {
       const s = read(), c = claimIn(s, id), item = s.items.find((i) => i.id === c.itemId)!, flags = flagsOf(s, c), risk = RecoveryRiskByCategory[item.category];
       if (c.status !== "submitted") fail("CONFLICT", "Someone already decided this claim.");
-      const reopen = (ids: string[]) => s.reports.map((r) => ids.includes(r.id) ? { ...r, status: "open" as const } : r);
+      const reopen = (ids: string[]) => reportsWith(s, ids, "open");
       if (review.action === "reject") {
         return write({
           ...s, claims: s.claims.map((o) => o.id === id ? { ...o, status: "rejected", rejectReason: review.reason } : o),
@@ -295,15 +317,35 @@ export function demoClient(): RecoveryClient {
         events: [...s.events, event(item.id, "Claim approved, item reserved"), ...rivals.map(() => event(item.id, "Claim rejected"))],
       });
     },
+    revoke: async (id) => {
+      const s = read(), c = claimIn(s, id);
+      if (c.status !== "approved") fail("CONFLICT", "This approval can’t be taken back. The item may already be with its owner.");
+      write({
+        ...s, claims: s.claims.map((o) => o.id === id ? { ...o, status: "rejected", rejectReason: "approval_revoked", firstCheck: null } : o),
+        items: s.items.map((i) => i.id === c.itemId ? { ...i, status: "available" } : i), reports: reportsWith(s, [c.reportId], "open"),
+        passes: s.passes.filter((p) => p.claimId !== id), events: [...s.events, event(c.itemId, "Approval taken back")],
+      });
+    },
+    reopen: async (id) => {
+      const s = read(), c = claimIn(s, id);
+      if (c.status !== "rejected" || s.items.find((i) => i.id === c.itemId)?.status !== "available" || s.reports.find((r) => r.id === c.reportId)?.status !== "open") {
+        fail("CONFLICT", "This claim can’t be reopened. The item may be reserved or returned, or the student closed the report or sent a newer claim.");
+      }
+      write({
+        ...s, claims: s.claims.map((o) => o.itemId !== c.itemId ? o : o.id === id ? { ...o, status: "submitted", rejectReason: null, firstCheck: null } : { ...o, firstCheck: null }),
+        reports: reportsWith(s, [c.reportId], "claim_pending"), events: [...s.events, event(c.itemId, "Claim reopened")],
+      });
+    },
+    previewHandover: async (raw) => {
+      const s = read(), pass = passFor(s, raw), item = s.items.find((i) => i.id === claimIn(s, pass.claimId).itemId)!;
+      return { item: safe(item), keptAt: item.storage_location ?? item.custodyNote, email: s.reports.find((r) => r.id === claimIn(s, pass.claimId).reportId)?.owner === "me" ? "you@campus.example" : "student@campus.example", expiresAt: pass.expiresAt };
+    },
     handover: async (raw) => {
-      const s = read(), code = cleanCode(raw);
-      const pass = s.passes.find((p) => p.code === code) ?? fail("CONFLICT", "This pass isn’t valid. Don’t hand anything over. Ask the student for a new pass.");
-      if (pass.usedAt) fail("CONFLICT", "This pass was already used. Don’t hand anything over.");
-      if (Date.parse(pass.expiresAt) <= Date.now()) fail("CONFLICT", "This pass has expired. Ask the student for a new one.");
+      const s = read(), pass = passFor(s, raw);
       const c = claimIn(s, pass.claimId), at = new Date().toISOString();
       write({
         ...s,
-        passes: s.passes.map((p) => p.code === code ? { ...p, usedAt: at } : p),
+        passes: s.passes.map((p) => p === pass ? { ...p, usedAt: at } : p),
         claims: s.claims.map((o) => o.id === c.id ? { ...o, status: "returned" } : o),
         items: s.items.map((i) => i.id === c.itemId ? { ...i, status: "returned" } : i),
         reports: s.reports.map((r) => r.id === c.reportId ? { ...r, status: "resolved" } : r),

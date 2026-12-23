@@ -12,7 +12,9 @@ export async function GET(req: Request) {
     const status = new URL(req.url).searchParams.get("status");
     let query = db.from("claims").select(fields).eq("institution_id", institutionId);
     if (status !== null) query = query.eq("status", recoveryInput(ClaimStatus, status));
-    const { data, error } = await query.order("created_at", { ascending: false }).order("id").limit(100);
+    // Work that is waiting comes oldest first, so it can never fall off the list.
+    const waiting = status === "submitted" || status === "approved";
+    const { data, error } = await query.order("created_at", { ascending: waiting }).order("id").limit(100);
     return success(recoveryResult(ClaimList, data, error));
   } catch (error) {
     return failure(error);

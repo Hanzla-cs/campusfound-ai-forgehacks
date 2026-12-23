@@ -87,9 +87,9 @@ Checked against the real Cohere and OpenAI endpoints with a deliberately invalid
 
 1. On the match screen the student may add one photo. The browser shrinks it and removes hidden data such as location.
 2. The server checks the session, campus, report owner, size (4 MB) and file type. The photo is held in memory for that search. **It is never written to storage, the database or the logs**, so there is no stored student photo to protect or delete.
-3. The server looks up desk photos only for the items `cf_ai_match_context` returned, in that campus. It uses the first photo of each item, and at most four items per search, closest descriptions first.
+3. The server looks up desk photos only for the items `cf_ai_match_context` returned, in that campus. It uses the first readable photo of each item, and at most four items per search, closest descriptions first.
 4. Those photos go to Cohere. Students never receive a desk photo, its path or a link. Desk photos stay in the private bucket, readable by staff of the same campus.
-5. If any step fails, the answer is `PHOTO_NOT_COMPARED` (HTTP 503). Nothing is saved and the rules matcher does not run, because it cannot see photos.
+5. A photo sent with a report that names nothing specific gives `REPORT_TOO_VAGUE` (HTTP 422). If nothing at the desk could be the item, the answer is an ordinary no match. If any other step fails, the answer is `PHOTO_NOT_COMPARED` (HTTP 503). Nothing is saved and the rules matcher does not run, because it cannot see photos.
 
 `npm run test:http-photos` checks all of this over HTTP after a build.
 
@@ -98,7 +98,7 @@ Checked against the real Cohere and OpenAI endpoints with a deliberately invalid
 - The student can still search again without a photo. That result says "AI compared descriptions", and staff decide as always.
 - If the found item has no photo, there is nothing to compare, and a wrong student photo goes unnoticed. The suggestion is labeled `semantic` and the screen says so.
 - A trial key allows about one new photo search a minute. More than that gives `PHOTO_NOT_COMPARED`. Repeating a search with the same photos reuses the cached result.
-- Only an item's first photo is compared. If it is blurry, the item may be withheld.
+- Only an item's first readable photo is compared. If it is blurry, the item may be withheld.
 - The hosted Supabase path has not been run. It needs `SUPABASE_SERVICE_ROLE_KEY`.
 - Each student gets 3 AI searches a minute and 10 an hour. After that a photo search gives HTTP 429, and a search without a photo uses rules. Many students together can still use up the shared budget, and on a trial key even two photo searches in a minute can.
 - Both limits are held in memory per server instance and restart with it, so they are not a spending cap. Set a limit with the provider too.

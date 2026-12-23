@@ -40,7 +40,7 @@ A location becomes an authorized desk when `campus_locations.is_dropoff` is true
 
 `POST /api/reports/:id/matches` with `{ institutionId }` returns `{ state, method, version, candidates }`. `state` is `matched` or `no_match`. `method` is `rules_only`, `semantic` or `multimodal`. Call it only when the student asks. `GET` on the same path returns stored candidates and never runs matching.
 
-To include a photo, send the raw JPEG, PNG or WebP bytes (up to 4 MB) with `?institutionId=…` in the URL. The photo is compared and never stored. `503 PHOTO_NOT_COMPARED` means nothing was suggested because the comparison did not finish. `503 NOT_CONFIGURED` means photo matching is off. `429 RATE_LIMITED` means this student has to wait.
+To include a photo, send the raw JPEG, PNG or WebP bytes (up to 4 MB) with `?institutionId=…` in the URL. The photo is compared and never stored. `503 PHOTO_NOT_COMPARED` means nothing was suggested because the comparison did not finish. `422 REPORT_TOO_VAGUE` means the report names nothing specific to compare. `503 NOT_CONFIGURED` means photo matching is off. `429 RATE_LIMITED` means this student has to wait.
 
 Rules matching is now `rules-v2`. Words that only repeat the category or colour no longer count, so a report saying "wallet" lists nothing. A match needs two shared specific words, or one plus the same colour or location. If a student gets `no_match` on a short description, suggest adding a brand, material or distinctive mark.
 

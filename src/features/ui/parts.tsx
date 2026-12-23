@@ -124,7 +124,7 @@ export function waited(iso: string): string {
 export function ItemFields({ locations, whatLabel, whereLabel, whenLabel }: { locations: Location[]; whatLabel: string; whereLabel: string; whenLabel: string }) {
   return (
     <>
-      <label className="field">{whatLabel}<input className="input" name="description" required minLength={3} maxLength={500} placeholder="Black backpack" autoComplete="off" /></label>
+      <label className="field">{whatLabel}<input className="input" name="description" required minLength={3} maxLength={500} placeholder="Black Herschel backpack with leather straps" autoComplete="off" /></label>
       <label className="field">Type<select className="input" name="category" required defaultValue=""><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>
       <label className="field">Color<input className="input" name="color" maxLength={50} placeholder="Black" autoComplete="off" /></label>
       {locations.length > 0 && <label className="field">{whereLabel}<select className="input" name="locationId" defaultValue=""><option value="">Not sure</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
@@ -132,10 +132,13 @@ export function ItemFields({ locations, whatLabel, whereLabel, whenLabel }: { lo
     </>
   );
 }
-export function readItemFields(form: FormData) {
+/** The database refuses a loss older than this. */
+export const REPORT_DAYS = 60;
+export function readItemFields(form: FormData, maxDays?: number) {
   const at = new Date(String(form.get("occurredAt")));
   if (Number.isNaN(at.getTime())) throw new Error("Choose a date and time.");
   if (at.getTime() > Date.now() + 60_000) throw new Error("The time can’t be in the future.");
+  if (maxDays && at.getTime() < Date.now() - maxDays * 86_400_000) throw new Error(`Reports cover the last ${maxDays} days. For something lost earlier, ask at the campus desk.`);
   return {
     description: String(form.get("description")).trim(),
     category: Category.parse(form.get("category")),

@@ -18,6 +18,7 @@ const item={...report,id:I,status:"available",reference:"CF-0123456789",received
 const claim={id:C,institution_id:A,report_id:R,candidate_id:C,status:"submitted",risk:"high",created_at:occurredAt,updated_at:occurredAt};
 const token="7".repeat(64);
 const receipt={claim_id:C,report_id:R,item_id:I,returned_at:occurredAt};
+const preview={claim_id:C,item_description:"Silver headphones",item_category:"electronics",item_color:"silver",item_reference:"CF-0123456789",storage_location:"Drawer 2",claimant_email:"student@example.test",expires_at:occurredAt};
 const claimInput={institutionId:A,reportId:R,candidateId:C,privateEvidence:{details:"Hidden zipper tab",context:"Campus reading room",provenance:"Verified purchase receipt"}};
 const candidate={id:C,rank:1,score:"0.83",description:"Silver headphones",category:"electronics",color:"silver",location_label:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v2",privateEvidence:"mock-only-hidden"};
 const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";
@@ -29,6 +30,9 @@ const error=(res,status,code)=>reply(res,status,{code,message:"Synthetic provide
 const mock=createServer(async(req,res)=>{
  try{
   const u=new URL(req.url,"http://127.0.0.1"), p=u.pathname, q=u.searchParams;
+  if(mode==="auth_hangs"&&p.startsWith("/auth/v1/"))return; // Never answers.
+  if(mode==="auth_down"&&p.startsWith("/auth/v1/"))return error(res,500,"unexpected_failure");
+  if(mode==="auth_busy"&&p==="/auth/v1/token")return error(res,429,"over_request_rate_limit");
   if(p==="/auth/v1/token"){
    assert.equal(q.get("grant_type"),"password");let raw="";for await(const chunk of req)raw+=chunk;const {email,password}=JSON.parse(raw);
    const id={"student@example.test":S,"staff@example.test":F}[email];
@@ -56,7 +60,7 @@ const mock=createServer(async(req,res)=>{
    assert.equal(q.get("institution_id"),"eq."+A);assert.equal(q.get("select"),p.endsWith("found_items")?safeFields+",reference,received_at,received_location_id,storage_location":safeFields);
    if(p.endsWith("lost_reports")){assert.equal(role,"student");assert.equal(q.get("owner_id"),"eq."+S);}
    else assert.equal(role,"staff");
-   let rows=[p.endsWith("lost_reports")?report:item];if(q.has("id"))rows=rows.filter(row=>"eq."+row.id===q.get("id"));
+   let rows=[p.endsWith("lost_reports")?report:item];if(q.has("id"))rows=rows.filter(row=>["eq."+row.id,"in.("+row.id+")"].includes(q.get("id")));
    return reply(res,200,req.headers.accept?.includes("vnd.pgrst.object")?rows[0]:rows);
   }
   let body="";for await(const chunk of req)body+=chunk;const args=body?JSON.parse(body):{};
@@ -97,6 +101,12 @@ const mock=createServer(async(req,res)=>{
    assert.equal(role,"staff");assert.equal(args.p_claim_id,C);
    if(mode==="verification_required")return error(res,400,"CF409");
    return reply(res,200,"approved");
+  }
+  if(p.endsWith("/cf_reopen_claim")){
+   assert.equal(role,"staff");assert.equal(args.p_claim_id,C);return mode==="replayed"?error(res,400,"CF409"):reply(res,200,"submitted");
+  }
+  if(p.endsWith("/cf_pickup_preview")){
+   assert.equal(role,"staff");assert.equal(args.p_token,token);return mode==="replayed"?error(res,400,"CF409"):reply(res,200,preview);
   }
   if(p.endsWith("/cf_issue_pickup")){
    assert.equal(role,"student");return reply(res,200,{token,expires_at:occurredAt});
@@ -173,6 +183,20 @@ try{
  await call("AI cannot inject approval in a claim",claims,S,400,{...claimInput,status:"approved",aiScore:1});
  await call("student cannot read private claim detail",detail+q,S,403);
  await call("staff scoped private claim detail",detail+q,F,200,undefined,p=>assert.equal(p.data.evidence.details,"Hidden zipper tab"));
+ await call("staff claim list carries no private proof",claims+"/queue"+q,F,200,undefined,p=>{assert.deepEqual(p.data.map(({id,item,competing})=>[id,item.id,competing]),[[C,I,0],[C,I,0]].slice(0,p.data.length));assert.ok(p.data.length);assert.ok(!/zipper|evidence|custody|verification/i.test(JSON.stringify(p)));});
+ await call("student cannot read the staff claim list",claims+"/queue"+q,S,403);
+ await call("other campus cannot read the staff claim list",claims+"/queue?institutionId="+B,F,403);
+ await call("staff opens one item","/api/inventory/"+I+q,F,200,undefined,p=>assert.equal(p.data.id,I));
+ await call("student cannot open an item","/api/inventory/"+I+q,S,403);
+ await call("missing item","/api/inventory/"+R+q,F,404,undefined,p=>assert.equal(p.error.code,"NOT_FOUND"));
+ await call("staff reopens a rejected claim",action,F,200,{institutionId:A,action:"reopen"},p=>assert.equal(p.data.status,"submitted"));
+ await call("student cannot reopen a claim",action,S,403,{institutionId:A,action:"reopen"});
+ const look="/api/recovery/pickup/preview";
+ await call("staff sees what a pass releases",look,F,200,{institutionId:A,token},p=>assert.deepEqual(p.data,preview));
+ await call("student cannot preview a pass",look,S,403,{institutionId:A,token});
+ await call("preview needs a whole code",look,F,400,{institutionId:A,token:"7"});
+ mode="replayed";await call("dead pass shows nothing",look,F,409,{institutionId:A,token});
+ await call("a claim that moved on can't be reopened",action,F,409,{institutionId:A,action:"reopen"});mode="normal";
  await call("other institution cannot fetch private claim",detail+"?institutionId="+B,F,403);
  await call("student cannot approve",action,S,403,{institutionId:A,action:"approve",checks:["details_match"]});
  await call("AI output cannot supply privileged action fields",action,F,400,{institutionId:A,action:"approve",checks:["details_match"],aiConfidence:1});
@@ -226,6 +250,18 @@ try{
  await page("failed sign-out keeps its warning","/auth/session?error=signout",S,200,null,"Sign-out was not confirmed");
  mode="no_membership";await page("account without a campus","/auth/session",S,200,null,"No campus access");
  mode="membership_failure";await page("membership check fault","/auth/session",S,200,null,"We couldn’t check your access");mode="normal";
+ await page("campus-wide matches are hidden until they exist","/staff/matches",F,307,"/staff");
+ await page("campus-wide history is hidden until it exists","/staff/history",F,307,"/staff");
+ // An outage of the sign-in service is never reported as a wrong password or a lost session.
+ mode="auth_busy";await signIn("too many sign-ins","staff@example.test","mock-password","/auth/sign-in?error=busy");
+ for(mode of ["auth_down","auth_hangs"]){
+  const started=Date.now();
+  await call(mode+" is not a lost session","/api/me",S,503,undefined,p=>assert.equal(p.error.code,"UNAVAILABLE"));
+  await page(mode+" keeps the person on the page","/student",S,200,null,"temporarily unavailable");
+  await signIn(mode+" at sign-in","staff@example.test","mock-password","/auth/sign-in?error=unavailable");
+  assert.ok(Date.now()-started<60_000,mode+" took too long");console.log(mode,"answered in",Date.now()-started,"ms for three requests");
+ }
+ mode="normal";
  assert.equal(reportCreates,1);assert.equal(intakeCreates,1);assert.deepEqual(badRequests,[]);
  console.log(checks+" mock authenticated HTTP checks passed; mock accounts only, no hosted SQL.");
 }catch(e){console.error(log.slice(-4000));console.error(badRequests);throw e;}

@@ -210,7 +210,8 @@ const cases = {
     const inputs = await page.locator("input[type=file]").evaluateAll((all) => all.map((e) => e.getAttribute("capture"))); t.note("staff photo inputs " + JSON.stringify(inputs));
     t.expect(inputs.includes(null) , "staff can't choose an existing photo on a phone");
     await page.go("/staff/handover"); t.expect(await page.getByLabel("Pickup code").isVisible(), "typed code box");
-    const a = await L.approved(T), code = await L.pass(T.ana, a.claim); await page.getByLabel("Pickup code").fill(code.match(/.{4}/g).join(" ")); await page.getByLabel("I checked this").check(); await page.getByRole("button", { name: "Confirm handover" }).tap();
+    const a = await L.approved(T), code = await L.pass(T.ana, a.claim); await page.getByLabel("Pickup code").fill(code.match(/.{4}/g).join(" ")); await page.getByRole("button", { name: "Check the code" }).tap();
+    t.expect(await page.getByText("Collecting:").waitFor().then(() => true, () => false), "the item and the account show before anything changes"); await page.getByLabel("I checked this").check(); await page.getByRole("button", { name: "Confirm handover" }).tap();
     t.expect(await page.getByText("was returned").waitFor().then(() => true, () => false), "handover by typed code"); await t.shot(page, "handover");
     t.note("BarcodeDetector here: " + await page.evaluate(() => "BarcodeDetector" in globalThis)); await page.done();
   },

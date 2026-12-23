@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { signOut } from "@/app/auth/session/sign-out";
-import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check, type ClaimDetail, type ClaimRow, type ClaimState, type Handed, type RecoveryClient, type RejectReason, type Stage } from "@/features/recovery/client";
+import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check, type ClaimDetail, type ClaimRow, type ClaimState, type Handed, type HandoverPreview, type RecoveryClient, type RejectReason, type Stage } from "@/features/recovery/client";
 import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
@@ -14,6 +14,7 @@ const allClaims = (c: RecoveryClient) => c.claims();
 const pendingClaims = (c: RecoveryClient) => c.pendingClaims();
 const allPickups = (c: RecoveryClient) => c.pickups();
 const allItems = (c: RecoveryClient) => c.inventory();
+const allDeposits = (c: RecoveryClient) => c.deposits();
 const allHistory = (c: RecoveryClient) => c.history();
 const allLocations = (c: RecoveryClient) => c.locations();
 const allSuggestions = (c: RecoveryClient) => c.suggestions();
@@ -99,16 +100,16 @@ export function Dashboard() {
   const dateLabel = useSyncExternalStore(never, () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), () => "\u00a0");
   const { demo } = useRecovery();
   const when = useWhen();
-  const claims = useLoad(allClaims), items = useLoad(allItems), stats = useLoad(allAnalytics);
+  const claims = useLoad(allClaims), items = useLoad(allItems), deposits = useLoad(allDeposits), stats = useLoad(allAnalytics);
   const { data: matches } = useLoad(allSuggestions), { data: history } = useLoad(allHistory), { data: locations } = useLoad(allLocations);
   const open = claims.data?.filter((c) => c.status === "submitted") ?? [];
   const ready = claims.data?.filter((c) => c.status === "approved") ?? [];
   const inReview = new Set(open.map((c) => c.item.id));
   const count = (f: (i: InventorySummary) => boolean) => items.data?.filter(f).length;
   const today = new Date().toDateString();
-  const unchecked = items.data?.filter((i) => i.status === "unverified") ?? [];
+  const unchecked = deposits.data ?? [];
   const stops: [string, number | undefined, string][] = [
-    ["Needs checking", items.data && unchecked.length, "var(--edge)"],
+    ["Needs checking", deposits.data?.length, "var(--edge)"],
     ["At the desk", count((i) => i.status === "available" && !inReview.has(i.id)), "#fff"],
     ["In review", claims.data && count((i) => i.status === "available" && inReview.has(i.id)), "var(--lilac)"],
     ["Ready for pickup", count((i) => i.status === "reserved"), "var(--gold)"],
@@ -133,11 +134,12 @@ export function Dashboard() {
         <div><h1>Campus desk</h1><p className="mute">{dateLabel}</p></div>
         <div className="row" style={{ flexWrap: "wrap" }}><Link className="btn plain" href="/staff/handover">Hand over an item</Link><Link className="btn" href="/staff/dropoff">Quick drop-off</Link></div>
       </div>
-      {(items.error || claims.error) && <ErrorNote message={(items.error ?? claims.error)!.message} retry={() => { items.reload(); claims.reload(); }} />}
+      {(items.error || claims.error || deposits.error) && <ErrorNote message={(items.error ?? claims.error ?? deposits.error)!.message} retry={() => { items.reload(); claims.reload(); deposits.reload(); }} />}
       {unchecked.length > 0 && <div className="note" style={{ alignItems: "center" }}><Icon name="alert" /><p className="grow"><strong>{unchecked.length} {unchecked.length === 1 ? "drop-off needs" : "drop-offs need"} checking.</strong> Students can’t find {unchecked.length === 1 ? "it" : "them"} until you do.</p><Link href="/staff/dropoff" style={{ fontWeight: 700 }}>Check now</Link></div>}
       <div className="tiles">{tiles.map(([n, label, href]) => <Link key={label} href={href} className="card tile"><span className="code">{n}</span>{label}<span className="view">View details<Icon name="next" size={16} /></span></Link>)}</div>
       <section className="card">
         <h2>Where items are now</h2>
+        {!demo && <NewestOnly items={items.data} />}
         <ol className="stops">{stops.map(([label, n, dot]) => <li key={label} style={{ "--dot": dot } as CSSProperties}><span className="code">{n ?? "–"}</span>{label}</li>)}</ol>
       </section>
       <div className={demo ? "three" : "two"}>
@@ -168,6 +170,8 @@ export function Dashboard() {
 }
 
 /* ---------- Found items ---------- */
+/** The list stops at 100, so any number counted from it does too. */
+const NewestOnly = ({ items }: { items?: InventorySummary[] }) => items && items.length >= 100 ? <p className="mute small">Counted from the newest 100 items.</p> : null;
 const ITEM_STATUS: Record<InventorySummary["status"], string> = { unverified: "Needs checking", available: "At the desk", reserved: "Reserved", returned: "Returned" };
 export function Items() {
   const when = useWhen();
@@ -183,6 +187,7 @@ export function Items() {
       {error && <ErrorNote message={error.message} retry={reload} />}
       {!data && !error && <Loading />}
       {shown?.length === 0 && <p>{query ? "Nothing matches your search." : "No items yet. Add the first one when someone hands something in."}</p>}
+      <NewestOnly items={data} />
       {!!shown?.length && (
         <ul className="list">
           {shown.map((i) => (
@@ -240,12 +245,12 @@ const CategoryField = ({ value = "" }: { value?: string }) => <label className="
 export function DropOff() {
   const client = useRecovery();
   const when = useWhen();
-  const desks = useLoad(allDesks), items = useLoad(allItems);
+  const desks = useLoad(allDesks), items = useLoad(allDeposits);
   const { data: locations } = useLoad(allLocations);
   const { busy, error, run } = useAction();
   const [saved, setSaved] = useState<{ item: InventoryRecord; photoError: string | null } | null>(null);
   const [desk, setDesk] = useState("");
-  const waiting = items.data?.filter((i) => i.status === "unverified");
+  const waiting = items.data;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
@@ -303,11 +308,10 @@ export function CheckDeposit({ id }: { id: string }) {
   const client = useRecovery();
   const router = useRouter();
   const when = useWhen();
-  const { data: items, error, reload } = useLoad(allItems);
+  const { data: item, error, reload } = useLoad(useCallback((c: RecoveryClient) => c.item(id), [id]));
   const photos = useLoad(useCallback((c: RecoveryClient) => c.photos(id), [id]));
   const save = useAction(), upload = useAction();
-  const item = items?.find((i) => i.id === id);
-  if (!item) return error ? <ErrorNote message={error.message} retry={reload} /> : items ? <><h1>Item not found</h1><p>It isn’t among the newest items.</p><Link href="/staff/dropoff">Back to quick drop-off</Link></> : <Loading />;
+  if (!item) return !error ? <Loading /> : error.code === "NOT_FOUND" ? <><h1>Item not found</h1><Link href="/staff/dropoff">Back to quick drop-off</Link></> : <ErrorNote message={error.message} retry={reload} />;
   if (item.status !== "unverified") return <><h1>{item.reference}</h1><div className="note good"><Icon name="check" /><p>This item has been checked. Status: {ITEM_STATUS[item.status]}.</p></div><Link href="/staff/dropoff">Back to quick drop-off</Link></>;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -429,7 +433,7 @@ const CHECK_TEXT: Record<Check, string> = {
 const REJECT_TEXT: Record<RejectReason, string> = {
   evidence_mismatch: "The proof doesn’t match the item", insufficient_evidence: "There isn’t enough proof", invalid_claim: "The claim isn’t valid",
 };
-const rejectText = (reason: string | null) => reason === "item_reserved_elsewhere" ? "Another claim for this item was approved" : REJECT_TEXT[reason as RejectReason] ?? "No reason recorded";
+const rejectText = (reason: string | null) => reason === "item_reserved_elsewhere" ? "Another claim for this item was approved" : reason === "approval_revoked" ? "Staff took back the approval" : REJECT_TEXT[reason as RejectReason] ?? "No reason recorded";
 
 function Decide({ c }: { c: ClaimDetail }) {
   const client = useRecovery();
@@ -467,12 +471,17 @@ function Decide({ c }: { c: ClaimDetail }) {
         <button className="btn danger" disabled={busy}>Reject claim</button>
       </form>
       {error && <ErrorNote message={error.message} />}
+      {/* A newer claim can cancel the first check without changing anything on this page. */}
+      {error?.code === "CONFLICT" && two && step === "approve" && <button type="button" className="btn plain" disabled={busy} style={{ alignSelf: "flex-start" }} onClick={() => void run(() => client.review(c.id, { action: "verify", checks }))}>Save this as a new first check</button>}
     </>
   );
 }
 export function ClaimReview({ id }: { id: string }) {
+  const client = useRecovery();
   const when = useWhen();
   const { data: c, error, reload } = useLoad(useCallback((x: RecoveryClient) => x.claimById(id), [id]));
+  const { busy, error: failed, run } = useAction();
+  const revoke = () => { if (!busy && window.confirm("Take back this approval? The student’s pickup pass stops working and the item can be claimed again.")) void run(() => client.revoke(id)); };
   if (!c) return error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />;
   const proof: [string, string | null | undefined][] = [["Only they know", c.evidence?.details], ["Where and when they had it", c.evidence?.context], ["How they can show it’s theirs", c.evidence?.provenance]];
   return (
@@ -496,10 +505,16 @@ export function ClaimReview({ id }: { id: string }) {
       {c.status === "approved" && (
         <section className="card stack" style={{ alignItems: "flex-start" }}>
           <div><h2>Approved and reserved</h2><p>The student makes a pickup pass on their own phone at the desk. It works for 10 minutes.</p></div>
-          <Link className="btn" href="/staff/handover">Hand it over</Link>
+          <div className="row" style={{ flexWrap: "wrap" }}><Link className="btn" href="/staff/handover">Hand it over</Link><button type="button" className="btn quiet" disabled={busy} onClick={revoke}>Take back approval</button></div>
         </section>
       )}
-      {c.status === "rejected" && <section className="card"><h2>Rejected</h2><p>Reason: {rejectText(c.rejectReason)}</p><p className="mute small">The student only sees that the claim wasn’t approved.</p></section>}
+      {c.status === "rejected" && (
+        <section className="card stack" style={{ alignItems: "flex-start" }}>
+          <div><h2>Rejected</h2><p>Reason: {rejectText(c.rejectReason)}</p><p className="mute small">The student only sees that the claim wasn’t approved. Reopening it starts every check again.</p></div>
+          <button type="button" className="btn plain" disabled={busy} onClick={() => void run(() => client.reopen(id))}>Reopen this claim</button>
+        </section>
+      )}
+      {failed && <ErrorNote message={failed.message} />}
       {c.status === "withdrawn" && <section className="card"><h2>Withdrawn</h2><p>The student took this claim back.</p></section>}
       {c.status === "returned" && <div className="note good"><Icon name="check" /><p><strong>Returned to the owner.</strong> This case is closed.</p></div>}
       {c.timeline.length > 0 && <details className="card"><summary>History of this case</summary><ul className="minis">{c.timeline.map((e, n) => <li key={n} className="mini"><span className="grow">{e.text}</span><span className="mute small">{when(e.at)}</span></li>)}</ul></details>}
@@ -546,16 +561,23 @@ export function Handover() {
   const { busy, error, run } = useAction();
   const [done, setDone] = useState<Handed | null>(null);
   const [code, setCode] = useState("");
+  const [preview, setPreview] = useState<HandoverPreview | null>(null);
   const [checked, setChecked] = useState(false);
   const [scanning, setScanning] = useState(false);
   const canScan = useSyncExternalStore(never, () => !!detectorClass() && !!navigator.mediaDevices, () => false);
   const ready = useLoad(allPickups).data;
-  const scanned = useCallback((value: string) => { setCode(value); setScanning(false); }, []);
+  // Another code is another person, so nothing confirmed for the last one may carry over.
+  const enter = useCallback((value: string) => { setCode(value); setPreview(null); setChecked(false); }, []);
+  const check = useCallback((value: string) => run(async () => { setDone(null); setPreview(await client.previewHandover(value)); }), [client, run]);
+  const scanned = useCallback((value: string) => { enter(value); setScanning(false); void check(value); }, [enter, check]);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy || !checked) return;
-    setDone(null);
-    void run(async () => { setDone(await client.handover(code)); setCode(""); setChecked(false); });
+    if (busy) return;
+    if (!preview) { void check(code); return; }
+    if (!checked) return;
+    void run(async () => {
+      try { setDone(await client.handover(code)); enter(""); } catch (err) { setPreview(null); setChecked(false); throw err; }
+    });
   };
   return (
     <>
@@ -564,9 +586,16 @@ export function Handover() {
       {done && <div className="note good form" role="status"><Icon name="check" /><p><strong>{done.itemName}</strong> was returned {when(done.at)}. The pass can’t be used again.</p></div>}
       <form className="card stack form" onSubmit={submit}>
         {scanning ? <Scanner onCode={scanned} onClose={() => setScanning(false)} /> : canScan && <button type="button" className="btn plain" onClick={() => setScanning(true)}><Icon name="camera" />Scan the student’s pass</button>}
-        <label className="field">Pickup code<small>{isCode(cleanCode(code)) ? "The code is complete." : "Scan it, or type the 64 characters shown under “Staff can’t scan it?”"}</small><textarea className="input" rows={3} value={code} onChange={(e) => setCode(e.target.value)} required autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
-        <label className="check"><input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked this person’s identity in person.</label>
-        <button className="btn" disabled={busy} style={{ alignSelf: "flex-start" }}>{busy ? "Checking…" : "Confirm handover"}</button>
+        <label className="field">Pickup code<small>{isCode(cleanCode(code)) ? "The code is complete." : "Scan it, or type the 64 characters shown under “Staff can’t scan it?”"}</small><textarea className="input" rows={3} value={code} disabled={busy} onChange={(e) => enter(e.target.value)} required autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
+        {preview && (
+          <section className="stack" role="status" aria-label="What this pass releases">
+            <div className="row"><ItemPicture category={preview.item.category} size={56} /><div><h2>{preview.item.description}</h2><p className="mute small">{[preview.item.reference, preview.item.color].filter(Boolean).join(", ")}</p></div></div>
+            <p>Kept at: <strong>{preview.keptAt ?? "not recorded"}</strong></p>
+            <p style={{ overflowWrap: "anywhere" }}>Collecting: <strong>{preview.email ?? "no email on this account"}</strong></p>
+          </section>
+        )}
+        {preview && <label className="check"><input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} /><span style={{ overflowWrap: "anywhere" }}>I checked this person’s ID, and it belongs to {preview.email ?? "the student who made the claim"}.</span></label>}
+        <button className="btn" disabled={busy} style={{ alignSelf: "flex-start" }}>{busy ? (preview ? "Saving…" : "Checking…") : preview ? "Confirm handover" : "Check the code"}</button>
       </form>
       {error && <div className="form"><ErrorNote message={error.message} /></div>}
       {!!ready?.length && <section className="queue form"><h2>Waiting for pickup</h2>{ready.map((c) => <QueueRow key={c.id} c={c} />)}</section>}

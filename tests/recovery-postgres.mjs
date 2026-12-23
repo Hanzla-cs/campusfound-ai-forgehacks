@@ -144,7 +144,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
   assert.equal(await sql("select current_setting('server_version_num')::int / 10000 || ':' || (to_regclass('public.claims') is null)::text"), "17:true");
 
   await sql("create role anon; create role authenticated; create role service_role; create schema auth; create schema storage;"
-    + "create table auth.users(id uuid primary key);"
+    + "create table auth.users(id uuid primary key, email varchar(255));"
     + "create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;"
     + "grant usage on schema auth, public to authenticated, anon;"
     + "create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);"
@@ -154,12 +154,12 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "grant usage on schema public to service_role;"
     + "alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;"
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
-  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff"]) {
+  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261224000000_recovery_corrections"]) {
     const result = await capture(connection(), await readFile("supabase/migrations/" + name + ".sql", "utf8"));
     assert.equal(result.code, 0, result.errors);
   }
   await sql(
-    "insert into auth.users values " + [student, otherStudent, thirdStudent, staff, secondStaff, outsideStaff].map((id) => "(" + literal(id) + ")").join(",")
+    "insert into auth.users(id) values " + [student, otherStudent, thirdStudent, staff, secondStaff, outsideStaff].map((id) => "(" + literal(id) + ")").join(",")
     + "; insert into public.institutions(id,name) values (" + campus + ",'A'),(" + literal(otherInstitution) + ",'B'); "
     + "insert into public.memberships(institution_id,user_id,role) values "
     + [[institution,student,"student"],[institution,otherStudent,"student"],[institution,thirdStudent,"student"],[institution,staff,"staff"],
@@ -195,6 +195,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     await fails(detail, student, "42501");
     await fails(detail, outsideStaff, "42501");
     await fails("select evidence from public.claim_evidence", student, "42501");
+    for (const user of [student, staff, outsideStaff]) await fails("select identifying_detail from public.found_evidence", user, "42501");
     await fails("select token_digest from public.handover_authorizations", staff, "42501");
     await fails("select found_item_id from public.claims", student, "42501");
     await fails("update public.claims set status='approved'", staff, "42501");
@@ -314,6 +315,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.equal(await sql(call("cf_cancel_claim", campus, literal(claim), "'withdraw'"), student), "withdrawn");
     await fails(approve(claim), staff, "CF409");
     assert.equal(await sql("select status from public.lost_reports where id=" + literal(bag.report)), "open");
+    assert.match(await sql(submit(bag.report, bag.candidate), student), /^[a-f0-9-]{36}$/, "a claim taken back can be sent again");
     await fails(submit(bag.report, bag.candidate), student, "CF409");
   });
 
@@ -321,6 +323,9 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
   const match = (report, user) => sql(call("cf_run_rules_match", campus, literal(report)), user);
   const report = (user, category, description, color = "null") =>
     sql(call("cf_create_lost_report", campus, literal(category), literal(description), color, "null", "now()"), user);
+
+  // The daily limits are tested elsewhere.
+  const newDay = () => sql("update public.claims set created_at=created_at-interval '2 days'; update public.lost_reports set created_at=created_at-interval '2 days'");
 
   await t.test("vague reports cannot list other people's items, specific ones still match", async () => {
     await makeItem("wallets", "Bifold leather wallet with coin sleeve");
@@ -356,12 +361,88 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.equal(await sql(approve(claim), secondStaff), "approved");
     assert.equal(await sql("select status from public.claims where id=" + literal(newcomer)), "rejected");
     assert.equal(await sql(call("cf_cancel_claim", campus, literal(claim), "'revoke'"), staff), "rejected");
-    // Judged claims stay closed. The one nobody judged may be submitted again.
-    await fails(submit(first.report, first.candidate), student, "CF409");
+    // A claim whose proof was judged stays closed. The ones whose proof wasn't refused may be sent again.
     await fails(submit(second.report, second.candidate), otherStudent, "CF409");
+    const seen = (target, user) => sql("select count(*) from public.cf_report_candidates(" + campus + "," + literal(target) + ")", user);
+    assert.deepEqual([await seen(second.report, otherStudent), await seen(second.report, staff), await seen(first.report, student)], ["0", "1", "1"]);
+    await newDay();
+    assert.match(await sql(submit(first.report, first.candidate), student), /^[a-f0-9-]{36}$/);
     assert.match(await sql(submit(third.report, third.candidate, "Third account of the item"), thirdStudent), /^[a-f0-9-]{36}$/);
     await fails(submit(third.report, third.candidate), thirdStudent, "CF409");
     assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "available");
+  });
+
+  const reopen = (claim, site = institution) => call("cf_reopen_claim", literal(site), literal(claim));
+  const reject = (claim, reason = "evidence_mismatch") => call("cf_review_claim", campus, literal(claim), "'reject'", "'{}'", literal(reason));
+
+  await t.test("reopening a rejected claim starts every check again and never goes around a newer state", async () => {
+    await newDay();
+    const label = "Aluminium camera with cracked viewfinder";
+    const itemId = await makeItem("electronics", label);
+    const mine = await makeReport(student, "electronics", label);
+    const other = await makeReport(otherStudent, "electronics", label);
+    const claim = await sql(submit(mine.report, mine.candidate, "Engraved initials under the strap"), student);
+    await fails(reopen(claim), staff, "CF409");
+    await sql(allChecks(claim, "verify"), staff);
+    await sql(reject(claim), staff);
+    for (const user of [student, outsideStaff]) await fails(reopen(claim), user, "42501");
+    await fails(reopen(claim, otherInstitution), outsideStaff, "42501");
+    assert.equal(oneWinner(await race([reopen(claim), staff], [reopen(claim), secondStaff])), "submitted");
+    assert.equal(await sql("select status || ':' || coalesce(decision_by::text,'none') from public.claims where id=" + literal(claim)), "submitted:none");
+    assert.equal(await sql("select status from public.lost_reports where id=" + literal(mine.report)), "claim_pending");
+    await fails(approve(claim), secondStaff, "CF409");
+    await sql(allChecks(claim, "verify"), staff);
+
+    // Reopening a rival makes the first check of this claim out of date too.
+    const rival = await sql(submit(other.report, other.candidate, "A dent on the lens ring"), otherStudent);
+    await sql(allChecks(claim, "verify"), staff);
+    await sql(reject(rival), secondStaff);
+    await sql(reopen(rival), secondStaff);
+    await fails(approve(claim), secondStaff, "CF409");
+    await sql(allChecks(claim, "verify"), staff);
+    assert.equal(await sql(approve(claim), secondStaff), "approved");
+    await fails(reopen(rival), staff, "CF409");
+    await sql(call("cf_cancel_claim", campus, literal(claim), "'revoke'"), staff);
+    // One of two staff reopening while the student sends a new claim: never both.
+    const outcomes = await race([reopen(claim), staff], [submit(mine.report, mine.candidate, "Engraved initials under the strap"), student]);
+    oneWinner(outcomes);
+    assert.equal(await sql("select count(*) from public.claims where status='submitted' and found_item_id=" + literal(itemId) + " and claimant_id=" + literal(student)), "1");
+    const active = await sql("select id from public.claims where status='submitted' and found_item_id=" + literal(itemId) + " and claimant_id=" + literal(student));
+    await sql(reject(active), staff);
+    await sql(call("cf_close_report", campus, literal(mine.report)), student);
+    await fails(reopen(active), staff, "CF409");
+  });
+
+  await t.test("a handover preview names the item and the account, uses nothing up and dies with the pass", async () => {
+    const label = "Ceramic flask with cork lid";
+    const itemId = await makeItem("bottles", label);
+    const target = await makeReport(student, "bottles", label);
+    await sql("update auth.users set email='ana@example.test' where id=" + literal(student));
+    const claim = await sql(submit(target.report, target.candidate, "Chipped base near the seam"), student);
+    await sql(approve(claim), staff);
+    const pass = await issue(claim);
+    const preview = (token, site = institution) => "select row_to_json(p) from public.cf_pickup_preview(" + literal(site) + "," + literal(token) + ") p";
+    for (const user of [staff, secondStaff, staff]) {
+      const shown = JSON.parse(await sql(preview(pass), user));
+      assert.deepEqual([shown.claim_id, shown.item_description, shown.item_category, shown.claimant_email], [claim, label, "bottles", "ana@example.test"]);
+    }
+    await fails(preview(pass), student, "42501");
+    await fails(preview(pass), outsideStaff, "42501");
+    await fails(preview(pass, otherInstitution), outsideStaff, "CF409");
+    await fails(preview("a".repeat(64)), staff, "CF409");
+    await fails(preview("nonsense"), staff, "22023");
+    assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "reserved");
+    const next = await issue(claim);
+    await fails(preview(pass), staff, "CF409");
+    assert.ok((await sql(redeem(next), staff)).includes(claim));
+    await fails(preview(next), staff, "CF409");
+  });
+
+  await t.test("nobody but a signed-in account can call the new functions", async () => {
+    for (const [role, statement] of ["anon", "service_role"].flatMap((r) => [[r, reopen(primary.id)], [r, "select * from public.cf_pickup_preview(" + campus + "," + literal("a".repeat(64)) + ")"]])) {
+      await fails("set role " + role + ";" + statement, undefined, "42501");
+    }
+    await fails("select cf_recovery.may_claim_again(c) from public.claims c", student, "42501");
   });
 
   await t.test("an audit write failure rolls back approval and deposit verification", async () => {

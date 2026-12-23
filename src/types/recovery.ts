@@ -40,6 +40,7 @@ export const ClaimAction = z.discriminatedUnion("action", [
   }),
   z.strictObject({ ...scope, action: z.literal("withdraw") }),
   z.strictObject({ ...scope, action: z.literal("revoke") }),
+  z.strictObject({ ...scope, action: z.literal("reopen") }),
   z.strictObject({ ...scope, action: z.literal("issue_pickup") }),
 ]);
 
@@ -80,6 +81,12 @@ const pickupToken = z.string().regex(/^[0-9a-f]{64}$/);
 export const PickupAuthorization = z.strictObject({ token: pickupToken, expires_at: date });
 export const PickupRedemption = z.strictObject({
   ...scope, token: pickupToken, identityChecked: z.literal(true),
+});
+export const PickupPreviewRequest = z.strictObject({ ...scope, token: pickupToken });
+/** What a working pass releases, and to whose account. For the staff member at the desk only. */
+export const PickupPreview = z.strictObject({
+  claim_id: uuid, item_description: z.string(), item_category: Category, item_color: z.string().nullable(),
+  item_reference: z.string(), storage_location: z.string().nullable(), claimant_email: z.string().nullable(), expires_at: date,
 });
 export const RecoveryReceipt = z.strictObject({
   claim_id: uuid, report_id: uuid, item_id: uuid, returned_at: date,

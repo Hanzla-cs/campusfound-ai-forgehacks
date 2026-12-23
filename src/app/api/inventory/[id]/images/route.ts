@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ApiError, boundedBody, dbError, failure, institutionParam, sameOrigin, scoped, success } from "@/lib/security/api";
 import { recoveryId, recoveryResult, recoveryStaff } from "@/lib/security/recovery";
-import { imageType, MAX_PHOTO_BYTES } from "@/lib/images";
+import { MAX_PHOTO_BYTES } from "@/lib/images";
+import { cleanPhoto } from "@/lib/photo";
 import { uuid, type ItemImage } from "@/types/contracts";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -36,11 +37,10 @@ export async function POST(req: Request, { params }: Ctx) {
     const institutionId = institutionParam(req);
     if (!req.headers.get("content-type")?.toLowerCase().startsWith("image/")) throw new ApiError(400, "INVALID_INPUT", "Image required");
     const { db } = await scoped(institutionId, recoveryStaff);
-    const bytes = await boundedBody(req, MAX_PHOTO_BYTES);
-    const type = imageType(bytes);
-    if (!type) throw new ApiError(400, "INVALID_INPUT", "Use a JPEG, PNG or WebP photo");
-    const path = `${institutionId.toLowerCase()}/${id.toLowerCase()}/${randomUUID()}.${type.ext}`;
-    const upload = await db.storage.from(bucket).upload(path, bytes, { contentType: type.mime, upsert: false });
+    const bytes = await cleanPhoto(await boundedBody(req, MAX_PHOTO_BYTES));
+    if (!bytes) throw new ApiError(400, "INVALID_INPUT", "Use a JPEG, PNG or WebP photo");
+    const path = `${institutionId.toLowerCase()}/${id.toLowerCase()}/${randomUUID()}.jpg`;
+    const upload = await db.storage.from(bucket).upload(path, bytes, { contentType: "image/jpeg", upsert: false });
     if (upload.error) {
       // Storage reports a refused upload with the code 403 inside a 400 answer. Anything else means storage itself failed.
       const { statusCode } = upload.error as { statusCode?: string };

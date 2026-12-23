@@ -10,7 +10,9 @@ const observed = [
   { version: "20261221072112", sha256: "f339527751f9bd5b774b30b4704107cdd03fc6149c14868b2ab7964211f30285" },
   { version: "20261221210000", sha256: "1752078f9986f02a39fd335dbfd849f9c135ecc2138571db1f245fbf4b996637" },
 ];
-test("the repository holds exactly the four hosted migrations, unchanged", async () => {
+// Written and tested locally. The project owner approves applying it to the hosted database separately.
+const pending = ["20261224000000"];
+test("the four hosted migrations are unchanged, and only the reviewed one is waiting", async () => {
   const dir="supabase/migrations";
   const files=(await readdir(dir)).filter(x=>x.endsWith(".sql")).sort();
   assert.deepEqual(files, [
@@ -18,6 +20,7 @@ test("the repository holds exactly the four hosted migrations, unchanged", async
     "20261220183703_rules_matching.sql",
     "20261221072112_core_recovery_engine.sql",
     "20261221210000_recovery_hardening_and_dropoff.sql",
+    "20261224000000_recovery_corrections.sql",
   ]);
   const versions=files.map(f=>{
     const m=f.match(/^(\d{14})_.+\.sql$/); assert.ok(m, "valid 14-digit filename");
@@ -29,5 +32,5 @@ test("the repository holds exactly the four hosted migrations, unchanged", async
     const content=(await readFile(dir+"/"+file, "utf8")).replaceAll("\r\n", "\n");
     assert.equal(createHash("sha256").update(content).digest("hex"),entry.sha256);
   }
-  assert.deepEqual(versions, observed.map(o=>o.version));
+  assert.deepEqual(versions, [...observed.map(o=>o.version), ...pending]);
 });

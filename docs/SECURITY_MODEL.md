@@ -10,8 +10,10 @@
 ## Recovery engine and drop-off (local, pending deployment)
 - Claims, reviews, pickup codes and handover are now exposed only through transactional RPCs. This supersedes the Phase 1 statement above.
 - `SUPABASE_SERVICE_ROLE_KEY` is optional, server-only, and used for two matching RPCs. It bypasses RLS, so it must not be used elsewhere.
-- Staff do not see the claimant's name in the claim detail. The in-person identity check relies on the pickup code and the desk's own procedure.
-- The app redraws photos in the browser, which removes EXIF metadata. The API does not check this, so a direct upload can keep it.
+- Staff see the claimant's account email only with a working pickup code, at handover. The database holds no names, so the desk still has to compare the ID with that account.
+- Hidden item details can be read only through the claim detail, one claim at a time. No API role can read `found_evidence` directly.
+- The server decodes every photo and writes it again as a JPEG of at most 1600 px. Damaged files are refused and EXIF metadata is dropped, also for direct uploads.
+- When the sign-in service does not answer within 5 seconds, requests get `503 UNAVAILABLE`. An outage is never shown as a wrong password or a lost session.
 - A student's match photo is held in memory for one search and never stored. With `CF_AI_MATCHING=on`, it and the desk's first photo of each compared item are sent to Cohere. Students never receive desk photos or their paths.
 - Use synthetic items only while a Cohere trial key is configured. See [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md).
 - There is no way yet to reject or dispose of a mistaken deposit. It stays `unverified`, which keeps it out of matching and collection.

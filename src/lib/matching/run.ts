@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { MatchingEngine } from "../../features/matching/contract";
 import { MatchInput, uuid } from "../../types/contracts";
+import { specificWords } from "./specific";
 import type { MatchPhotos } from "./photos";
 
 export type MatchRpc = (name: "cf_ai_match_context" | "cf_store_ai_matches", args: Record<string, unknown>) =>
@@ -8,6 +9,8 @@ export type MatchRpc = (name: "cf_ai_match_context" | "cf_store_ai_matches", arg
 export interface MatchScope { institutionId: string; reportId: string; studentId: string }
 /** The student sent a photo and it could not be compared, so nothing may be suggested from words alone. */
 export const PHOTO_NOT_COMPARED = "photo_not_compared";
+/** The student sent a photo, but the report says little more than the type and color, so the database compares nothing with it. */
+export const REPORT_TOO_VAGUE = "report_too_vague";
 
 const Row = z.object({
   category: z.string(), description: z.string(), color: z.string().nullable(),
@@ -36,8 +39,9 @@ export async function runAiMatch(engine: MatchingEngine, rpc: MatchRpc, scope: M
     const context = await rpc("cf_ai_match_context", target);
     if (context.error) return REFUSED.includes(context.error.code ?? "") ? null : unusable;
     const { report, items } = Context.parse(context.data);
-    // Also empty for a vague report, where rules could still suggest an item without looking at its photo.
-    if (!items.length) return unusable;
+    // Empty for a vague report, where rules could still suggest an item without looking at its photo.
+    // Otherwise empty means that nothing at the desk could be this item, so there is no photo to compare.
+    if (!items.length) return photos && specificWords(report.description).length < 2 ? REPORT_TOO_VAGUE : null;
     const refs = await photos?.itemRefs(items.map((item) => item.id));
     if (!refs?.size) unusable = null;
     const result = await engine.rank({
