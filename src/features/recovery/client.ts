@@ -143,17 +143,18 @@ const FALLBACK: Partial<Record<ErrorCode, string>> = {
   NOT_CONFIGURED: "The campus system can’t do this right now. Nothing was changed.",
   INTERNAL: "The campus system couldn’t confirm this. Reload the page to see what was saved before you try again.",
 };
-type Messages = Partial<Record<ErrorCode, string>>;
+type Messages = Partial<Record<ErrorCode | "NETWORK", string>>;
 
+/** Gives up when no answer comes, as on a weak phone signal. A photo gets longer. */
 async function call<T>(path: string, init?: RequestInit, messages?: Messages): Promise<T> {
   let body: ApiResult<T>;
   try {
-    const res = await fetch(path, { cache: "no-store", credentials: "same-origin", ...init });
+    const res = await fetch(path, { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(init?.body instanceof Blob ? 90_000 : 30_000), ...init });
     body = (await res.json()) as ApiResult<T>;
   } catch {
-    throw new RecoveryError("NETWORK", init?.method === "POST"
+    throw new RecoveryError("NETWORK", messages?.NETWORK ?? (init?.method === "POST"
       ? "We couldn’t reach CampusFound. Reload the page to see if it was saved before you try again."
-      : "We couldn’t reach CampusFound. Check your connection and try again.");
+      : "We couldn’t reach CampusFound. Check your connection and try again."));
   }
   if (body.error) throw new RecoveryError(body.error.code, messages?.[body.error.code] ?? FALLBACK[body.error.code] ?? body.error.message);
   return body.data as T;
@@ -258,7 +259,7 @@ export function liveClient(institutionId: string): RecoveryClient {
       ]);
       return view(report, own, places);
     },
-    createReport: (input) => send<ReportSummary>("/api/reports", input),
+    createReport: (input) => send<ReportSummary>("/api/reports", input, { NETWORK: "We couldn’t confirm your report was saved. Look in Your reports before you send it again." }),
     matches: async (id) => {
       const [saved, own] = await Promise.all([candidates(id), claimList()]);
       const mine = forReport(own, id), left = untried(saved, mine);
@@ -297,7 +298,7 @@ export function liveClient(institutionId: string): RecoveryClient {
     addPhoto: async (id, photo) => {
       try {
         await call(`/api/inventory/${at(id)}/images${q}`, { method: "POST", headers: { "content-type": photo.type }, body: photo }, {
-          INVALID_INPUT: "Use a JPEG, PNG or WebP photo under 4 MB.", CONFLICT: "This item can’t take another photo.",
+          INVALID_INPUT: "Use a JPEG, PNG or WebP photo under 4 MB.", CONFLICT: "This item can’t take another photo.", NOT_CONFIGURED: "Photos can’t be saved right now. Try again later.",
         });
       } finally { changed(); }
     },

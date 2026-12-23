@@ -7,7 +7,7 @@ import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check,
 import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
-import { photoIn, preparePhoto } from "@/features/ui/photo";
+import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, CATEGORY_LABEL, ErrorNote, Icon, ItemFields, ItemPicture, Loading, Progress, readItemFields, Reasons, waited, when } from "@/features/ui/parts";
 
 const allClaims = (c: RecoveryClient) => c.claims();
@@ -95,6 +95,8 @@ function Panel({ title, href, more, children }: { title: string; href: string; m
   return <section className="card panel"><div className="between"><h2>{title}</h2><Link href={href} className="small" style={{ fontWeight: 650 }}>{more}</Link></div>{children}</section>;
 }
 export function Dashboard() {
+  // Only the browser knows the local day. The server would write its own, which differs in the evening.
+  const dateLabel = useSyncExternalStore(never, () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), () => "\u00a0");
   const { demo } = useRecovery();
   const when = useWhen();
   const claims = useLoad(allClaims), items = useLoad(allItems), stats = useLoad(allAnalytics);
@@ -128,7 +130,7 @@ export function Dashboard() {
   return (
     <>
       <div className="between" style={{ flexWrap: "wrap" }}>
-        <div><h1>Campus desk</h1><p className="mute">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p></div>
+        <div><h1>Campus desk</h1><p className="mute">{dateLabel}</p></div>
         <div className="row" style={{ flexWrap: "wrap" }}><Link className="btn plain" href="/staff/handover">Hand over an item</Link><Link className="btn" href="/staff/dropoff">Quick drop-off</Link></div>
       </div>
       {(items.error || claims.error) && <ErrorNote message={(items.error ?? claims.error)!.message} retry={() => { items.reload(); claims.reload(); }} />}
@@ -233,7 +235,7 @@ export function NewItem() {
 }
 
 /* ---------- Quick drop-off ---------- */
-const PhotoField = () => <label className="field">Photo<small>Optional. An AI service may compare it with students’ photos. Never photograph ID cards, bank cards, the cut of a key, or the hidden detail.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" /></label>;
+const ItemPhoto = () => <PhotoField label="Photo">Optional. An AI service may compare it with students’ photos. Never photograph ID cards, bank cards, the cut of a key, or the hidden detail.</PhotoField>;
 const CategoryField = ({ value = "" }: { value?: string }) => <label className="field">Type<select className="input" name="category" required defaultValue={value}><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>;
 export function DropOff() {
   const client = useRecovery();
@@ -278,7 +280,7 @@ export function DropOff() {
             <label className="field">Color<input className="input" name="color" maxLength={50} autoComplete="off" /></label>
             <label className="field">Where it was found<select className="input" name="foundLocationId" defaultValue=""><option value="">Not known</option>{locations?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
             <label className="field">Short note<small>Optional</small><input className="input" name="description" minLength={3} maxLength={500} autoComplete="off" /></label>
-            <PhotoField />
+            <ItemPhoto />
             <label className="check"><input type="checkbox" required />I am holding this item.</label>
             {error && <ErrorNote message={error.message} />}
             <button className="btn" disabled={busy}>{busy ? "Saving…" : "Receive item"}</button>
@@ -330,7 +332,7 @@ export function CheckDeposit({ id }: { id: string }) {
         {photos.error && <ErrorNote message={photos.error.message} retry={photos.reload} />}
         {/* eslint-disable-next-line @next/next/no-img-element -- short-lived private links must not go through the image cache */}
         {!!photos.data?.length && <div className="photos">{photos.data.map((p, n) => <img key={p.id} src={p.url} alt={`Photo ${n + 1} of the item`} />)}</div>}
-        {(photos.data?.length ?? 0) < 3 && <form className="stack" onSubmit={addPhoto}><PhotoField />{upload.error && <ErrorNote message={upload.error.message} />}<button className="btn plain" disabled={upload.busy} style={{ alignSelf: "flex-start" }}>{upload.busy ? "Sending…" : "Add photo"}</button></form>}
+        {(photos.data?.length ?? 0) < 3 && <form className="stack" onSubmit={addPhoto}><ItemPhoto />{upload.error && <ErrorNote message={upload.error.message} />}<button className="btn plain" disabled={upload.busy} style={{ alignSelf: "flex-start" }}>{upload.busy ? "Sending…" : "Add photo"}</button></form>}
       </section>
       <form className="stack form" onSubmit={submit}>
         <section className="card stack">
