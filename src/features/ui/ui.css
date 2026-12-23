@@ -43,6 +43,13 @@
 }
 .cf textarea.input { line-height: 1.45; resize: vertical; }
 .cf .input:focus { border-color: var(--violet); outline: 2px solid var(--violet); outline-offset: 0; }
+.cf .photo-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cf .photo-field legend { padding: 0; }
+.cf .photo-field .row { flex-wrap: wrap; gap: 10px; }
+.cf .photo-field label { position: relative; padding: 0 16px; font-size: 16px; }
+.cf .photo-field label:focus-within { outline: 3px solid var(--violet); outline-offset: 3px; }
+.cf .photo-field .camera { display: none; }
+@media (any-pointer: coarse) { .cf .photo-field .camera { display: inline-flex; } }
 .cf .line .field { gap: 0; font-size: 14px; color: var(--mute); }
 .cf .line .input { min-height: 40px; padding: 4px 0 7px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; font-size: 18px; font-weight: 600; }
 .cf .line select.input { margin-left: -4px; width: calc(100% + 4px); }
@@ -118,7 +125,8 @@
 .cf .why li { display: flex; align-items: center; gap: 8px; }
 .cf .why svg { color: var(--green); }
 .cf .candidate { align-items: stretch; flex-direction: column; padding: 18px 18px 18px 54px; }
-.cf .qr { background: #fff; border-radius: 12px; padding: 10px; line-height: 0; }
+.cf .qr { scroll-margin: 8px 0 80px; background: #fff; border-radius: 12px; padding: 10px; line-height: 0; }
+.cf .pass { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .cf .pass-code { margin-top: 8px; font: 600 16px/1.6 ui-monospace, Consolas, monospace; letter-spacing: 0.02em; }
 .cf summary { cursor: pointer; min-height: 32px; font-weight: 600; }
 .cf .card { background: #fff; border-radius: 12px; padding: 20px; }
@@ -126,7 +134,7 @@
 .cf .tips li { display: flex; align-items: center; gap: 14px; }
 .cf .tips strong { font-size: 16px; display: block; }
 .cf .tips i { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--lilac); color: var(--violet); }
-.cf-popup { width: min(354px, calc(100vw - 36px)); margin: auto; padding: 0; border: 0; background: none; overflow: visible; }
+.cf-popup { width: min(354px, calc(100vw - 36px)); margin: auto; padding: 0; border: 0; background: none; max-height: 100dvh; overflow: hidden auto; }
 .cf-popup::backdrop { background: rgb(16 24 46 / 0.62); }
 .cf-popup .tag-hole { background: #5c6072; }
 .cf-popup h2 { font-size: 29px; line-height: 1.08; font-weight: 780; letter-spacing: -0.02em; padding-right: 36px; }

@@ -41,7 +41,12 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!type) throw new ApiError(400, "INVALID_INPUT", "Use a JPEG, PNG or WebP photo");
     const path = `${institutionId.toLowerCase()}/${id.toLowerCase()}/${randomUUID()}.${type.ext}`;
     const upload = await db.storage.from(bucket).upload(path, bytes, { contentType: type.mime, upsert: false });
-    if (upload.error) throw new ApiError(403, "FORBIDDEN", "Photo could not be stored for this item");
+    if (upload.error) {
+      // Storage reports a refused upload with the code 403 inside a 400 answer. Anything else means storage itself failed.
+      const { statusCode } = upload.error as { statusCode?: string };
+      if (String(statusCode) === "403") throw new ApiError(403, "FORBIDDEN", "Photo could not be stored for this item");
+      throw new ApiError(503, "NOT_CONFIGURED", "Photos are unavailable");
+    }
     const { data, error } = await db.rpc("cf_attach_item_image", { p_institution_id: institutionId, p_item_id: id, p_path: path });
     return success({ id: recoveryResult(uuid, data, error) }, 201);
   } catch (error) {

@@ -2,22 +2,29 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { signOut } from "@/app/auth/session/sign-out";
 import { tagNumber, type CaseView, type MatchView, type PickupPass, type RecoveryClient, type Stage } from "@/features/recovery/client";
 import { resetDemo } from "@/features/recovery/demo";
 import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
 import { RecoveryRiskByCategory } from "@/types/recovery";
-import { photoIn, preparePhoto } from "@/features/ui/photo";
+import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
 
 const TABS = [["Home", "/student", "home"], ["Reports", "/student/reports", "list"], ["Activity", "/student/activity", "activity"], ["Profile", "/student/profile", "person"]] as const;
 
+const onConnection = (changed: () => void) => {
+  window.addEventListener("online", changed); window.addEventListener("offline", changed);
+  return () => { window.removeEventListener("online", changed); window.removeEventListener("offline", changed); };
+};
 export function StudentShell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const online = useSyncExternalStore(onConnection, () => navigator.onLine, () => true);
+  // Without a connection a link would replace the app, and an open pickup pass, with the browser's error page.
+  const stay = (e: MouseEvent) => { if (!navigator.onLine && (e.target as Element).closest("a")) e.preventDefault(); };
   return (
-    <div className="student">
-      <main>{children}</main>
+    <div className="student" onClickCapture={stay}>
+      <main>{!online && <div className="note warn" role="status"><Icon name="alert" /><p>You’re offline. Other pages open again when you’re connected.</p></div>}{children}</main>
       <nav className="tabs" aria-label="Main">
         {TABS.map(([label, href, icon]) => {
           const on = href === "/student" ? path === href : path.startsWith(href);
@@ -251,7 +258,8 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
   return (
     <>
       <Top back={`Tag ${tagNumber(id)}`} href={`/student/reports/${id}`} />
-      {error && <><h1>Matches aren’t available</h1><ErrorNote message={error.message} retry={saved.reload} /><p>Your report is saved and stays open.</p></>}
+      {error && data && <ErrorNote message={error.message} retry={saved.reload} />}
+      {error && !data && <><h1>Matches aren’t available</h1><ErrorNote message={error.message} retry={saved.reload} /><p>Your report is saved and stays open.</p></>}
       {!data && !error && <Loading />}
       {data?.state === "not_run" && <><h1>Look for your item</h1><p>We compare your report with the items at the campus desks. This is a suggestion only: staff always decide.</p></>}
       {data && data.state !== "not_run" && (none || data.state === "no_match") && (
@@ -279,7 +287,7 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
       {failed && <ErrorNote message={failed.message} />}
       {data?.canRun && (data.state !== "matched" || none) && (
         <form className="stack" onSubmit={search}>
-          {photos && !client.demo && <label className="field">Photo of your item<small>Optional. We send it to an AI service to compare with the desk’s photos. CampusFound doesn’t keep it. Leave out faces, ID cards, bank cards and the cut of a key.</small><input className="input" type="file" name="photo" accept="image/jpeg,image/png,image/webp" /></label>}
+          {photos && !client.demo && <PhotoField label="Photo of your item">Optional. We send it to an AI service to compare with the desk’s photos. CampusFound doesn’t keep it. Leave out faces, ID cards, bank cards and the cut of a key.</PhotoField>}
           <button className="btn" disabled={busy}>{busy ? "Looking…" : data.state === "not_run" ? "Find possible matches" : "Search again"}</button>
         </form>
       )}
@@ -336,6 +344,8 @@ export function Claim({ id, item }: { id: string; item: string }) {
 }
 
 /* ---------- Pickup ---------- */
+/** On a small phone the code would start below the screen. */
+const showPass = (code: HTMLElement | null) => code?.scrollIntoView({ block: "center" });
 export function Pickup({ id }: { id: string }) {
   const client = useRecovery();
   const { data: c, error, reload } = useCase(id);
@@ -381,9 +391,9 @@ export function Pickup({ id }: { id: string }) {
       <ItemTag id={id} name={c?.report.description ?? "Your item"} category={c?.report.category ?? "other"} stage="ready" detail="Waiting at the campus desk"
         stub={
           <div className="stack" style={{ gap: 12, paddingTop: 4 }}>
-            <div className="row" style={{ gap: 16, alignItems: "center" }}>
-              <span className="qr"><QRCodeSVG value={pass.code} size={152} level="M" fgColor="#10182e" title="Pickup code" /></span>
-              <div className="small"><strong style={{ fontSize: 16 }}>Show this at the desk</strong><p>Works once.</p><p><strong>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</strong> left</p></div>
+            <div className="pass">
+              <span className="qr" ref={showPass}><QRCodeSVG value={pass.code} size={208} level="M" fgColor="#10182e" title="Pickup code" /></span>
+              <div className="small"><strong style={{ fontSize: 16 }}>Show this at the desk</strong><p>Works once. <strong>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</strong> left</p></div>
             </div>
             <details className="small"><summary>Staff can’t scan it?</summary><p className="pass-code">{pass.code.match(/.{4}/g)!.join(" ")}</p></details>
           </div>

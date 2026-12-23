@@ -27,11 +27,17 @@ export function useLoad<T>(load: (client: RecoveryClient) => Promise<T>): Loaded
   const [state, setState] = useState<{ load?: unknown; data?: T; error?: RecoveryError }>({});
   const reload = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => client.subscribe(reload), [client, reload]);
+  useEffect(() => { window.addEventListener("online", reload); return () => window.removeEventListener("online", reload); }, [reload]);
   useEffect(() => {
     let current = true;
     load(client).then(
       (data) => { if (current) setState({ load, data }); },
-      (e: unknown) => { if (current) setState({ load, error: asError(e) }); },
+      (e: unknown) => {
+        if (!current) return;
+        const error = asError(e);
+        // A lost connection says nothing about the data, so what is on screen stays, with any form in it. A refusal clears it.
+        setState((old) => ({ load, error, data: error.code === "NETWORK" && old.load === load ? old.data : undefined }));
+      },
     );
     return () => { current = false; };
   }, [client, load, tick]);
