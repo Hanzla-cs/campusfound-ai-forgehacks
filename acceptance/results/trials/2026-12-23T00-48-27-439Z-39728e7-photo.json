@@ -1,0 +1,109 @@
+{
+  "startedAt": "2026-12-23T00:48:27.439Z",
+  "finishedAt": "2026-12-23T00:48:48.772Z",
+  "testedCommit": "39728e7edf2bd654d6a19fc1b44a7fe36072dbf4",
+  "suiteCommit": "eacb9759afcebe262a464d7d66336139887c868e",
+  "tester": "Claude (automated)",
+  "environment": "Disposable local Supabase, production build, Chromium, stand-in for Cohere (no live AI)",
+  "scope": "all",
+  "secretsInAppLog": 0,
+  "results": {
+    "S01": {
+      "status": "PASS",
+      "title": "A student cannot reach another campus's photos",
+      "actual": "Campus B student, own report, other campus: 403 FORBIDDEN. Campus B student, other campus's report: 403 FORBIDDEN. Campus B student, other report and campus: 403 FORBIDDEN. Campus B student, other report and campus, no photo: 403 FORBIDDEN. Campus B student, own report, other campus, no photo: 403 FORBIDDEN. Campus B staff: 403 FORBIDDEN. Tampered photo path: 503 PHOTO_NOT_COMPARED. Campus A student, own report, other campus: 403 FORBIDDEN. Campus A student, other campus's report: 403 FORBIDDEN. Campus A student, other report and campus: 403 FORBIDDEN. Campus A student, other report and campus, no photo: 403 FORBIDDEN. Campus A student, own report, other campus, no photo: 403 FORBIDDEN. Campus A staff: 403 FORBIDDEN. Tampered photo path: 503 PHOTO_NOT_COMPARED",
+      "failures": [],
+      "screens": [
+        "S01.png"
+      ],
+      "seconds": 5.6
+    },
+    "S02": {
+      "status": "FAIL",
+      "title": "A student cannot search through someone else's report",
+      "actual": "403 FORBIDDEN. Problem: a desk photo was read",
+      "failures": [
+        "a desk photo was read"
+      ],
+      "screens": [],
+      "seconds": 0.6
+    },
+    "S03": {
+      "status": "PASS",
+      "title": "Signed-out visitors and staff cannot run a photo search",
+      "actual": "Signed out 401 UNAUTHENTICATED, staff 403 FORBIDDEN",
+      "failures": [],
+      "screens": [],
+      "seconds": 0.4
+    },
+    "S04": {
+      "status": "PASS",
+      "title": "The answer never contains a desk photo",
+      "actual": "Searched 48 answers and pages",
+      "failures": [],
+      "screens": [
+        "S04.png"
+      ],
+      "seconds": 3
+    },
+    "S05": {
+      "status": "PASS",
+      "title": "The student's photo is not kept",
+      "actual": "37 stored files before and after, 4552 KB of database text searched",
+      "failures": [],
+      "screens": [],
+      "seconds": 1.3
+    },
+    "S06": {
+      "status": "PASS",
+      "title": "Unsuitable files are refused",
+      "actual": "text: 400 INVALID_INPUT. SVG: 400 INVALID_INPUT. empty: 400 INVALID_INPUT. over 4 MB: 400 INVALID_INPUT",
+      "failures": [],
+      "screens": [],
+      "seconds": 0.5
+    },
+    "S07": {
+      "status": "PASS",
+      "title": "A photo that cannot be compared suggests nothing",
+      "actual": "student's photo is broken: 503 PHOTO_NOT_COMPARED. provider over its limit: 503 PHOTO_NOT_COMPARED. desk photo is gone: 503 PHOTO_NOT_COMPARED. The page explains it",
+      "failures": [],
+      "screens": [
+        "S07.png"
+      ],
+      "seconds": 2.1
+    },
+    "S08": {
+      "status": "PASS",
+      "title": "One student cannot use up the AI for everyone",
+      "actual": "Six quick searches: 200, 200, 200, 429, 429, 429. The other student: 200 matched multimodal",
+      "failures": [],
+      "screens": [],
+      "seconds": 0.6
+    },
+    "S09": {
+      "status": "FAIL",
+      "title": "With AI off, nothing is sent out",
+      "actual": "Photo: 503 NOT_CONFIGURED. Without: matched rules_only. Problem: a desk photo was read",
+      "failures": [
+        "a desk photo was read"
+      ],
+      "screens": [],
+      "seconds": 2.3
+    },
+    "S10-stand-in": {
+      "status": "PASS",
+      "actual": "Same: 200 matched multimodal. Different: 200 no_match multimodal",
+      "failures": [],
+      "screens": [],
+      "seconds": 0.7
+    },
+    "R14-same-instant": {
+      "status": "PASS",
+      "actual": "Items created: 1",
+      "failures": [],
+      "screens": [],
+      "seconds": 3.3
+    }
+  },
+  "note": "S02 and S09 FAIL because of the checker: it counted the staff upload of a photo as a read. Fixed in the suite, and both PASS in the next run."
+}

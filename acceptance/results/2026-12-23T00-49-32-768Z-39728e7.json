@@ -1,0 +1,36 @@
+{
+ "startedAt": "2026-12-23T00:49:32.768Z",
+ "finishedAt": "2026-12-23T00:49:35.442Z",
+ "testedCommit": "39728e7edf2bd654d6a19fc1b44a7fe36072dbf4",
+ "suiteCommit": "cc850fdd9434d5be1a34f715bc3c924a9d8096b9",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "R10",
+  "M18"
+ ],
+ "totals": {
+  "PASS": 1,
+  "FAIL": 0,
+  "BLOCKED": 1
+ },
+ "results": {
+  "R10": {
+   "status": "PASS",
+   "actual": "Item is at the desk and left the list",
+   "failures": [],
+   "screens": [
+    "R10-form.png",
+    "R10.png"
+   ],
+   "seconds": 1.8
+  },
+  "M18": {
+   "status": "BLOCKED",
+   "actual": "Needs a live AI key. The same steps with a stand-in for the AI are in run-photo.mjs (S10-stand-in).",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  }
+ }
+}
