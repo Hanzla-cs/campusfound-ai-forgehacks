@@ -1,6 +1,7 @@
 -- PROPOSED, NOT APPROVED. When the answer to a save is lost, sending it again must not save it twice. The app sends one key per form, and the
 -- database remembers what that key saved. The functions without a key stay for the release before this one.
 begin;
+set local lock_timeout = '5s';
 
 create table cf_recovery.saved_requests(
   actor_id uuid not null references auth.users(id) on delete cascade,

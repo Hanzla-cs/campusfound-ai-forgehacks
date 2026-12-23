@@ -441,7 +441,7 @@ function Decide({ c }: { c: ClaimDetail }) {
   const when = useWhen();
   const prefs = usePrefs();
   const { busy, error, run } = useAction();
-  const checks = neededChecks(c.risk, c.flags), two = needsTwoPeople(c.risk, c.flags);
+  const checks = neededChecks(c.risk, c.flags), two = needsTwoPeople(c.risk, c.flags, c.recordedByMe);
   const step = !two || (c.firstCheck && !c.firstCheck.mine) ? "approve" : c.firstCheck ? "wait" : "verify";
   const confirm = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -458,7 +458,7 @@ function Decide({ c }: { c: ClaimDetail }) {
     <>
       <section className="card stack">
         <div><h2>{step === "wait" ? "Waiting for a second staff member" : two ? (step === "verify" ? "First check" : "Second check") : "Your check"}</h2>
-          {two && step !== "wait" && <p className="mute small">{c.risk === "high" ? "Valuable items need" : "Matching proof from two people needs"} two different staff members.{c.firstCheck && ` The first check was done ${when(c.firstCheck.at)}.`}</p>}</div>
+          {two && step !== "wait" && <p className="mute small">{c.risk === "high" ? "Valuable items need two different staff members." : c.flags.includes("duplicate_evidence") ? "Matching proof from two people needs two different staff members." : "You recorded this item, so another staff member has to check this claim too."}{c.firstCheck && ` The first check was done ${when(c.firstCheck.at)}.`}</p>}</div>
         {step === "wait" ? <p>You did the first check {when(c.firstCheck!.at)}. Someone else has to sign in and approve it. You can still reject the claim.</p> : (
           <form className="stack" key={step} onSubmit={confirm}>
             {checks.map((check) => <label key={check} className="check"><input type="checkbox" required />{CHECK_TEXT[check]}</label>)}

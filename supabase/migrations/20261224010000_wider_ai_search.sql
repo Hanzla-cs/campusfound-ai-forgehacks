@@ -2,6 +2,7 @@
 -- could be left out without a word. The app now names how many it can compare, and items that share specific words
 -- with the report come first. An app that names no number still gets 50, so the release before this one keeps working.
 begin;
+set local lock_timeout = '5s';
 
 drop function public.cf_ai_match_context(uuid, uuid, uuid);
 create function public.cf_ai_match_context(p_institution_id uuid, p_report_id uuid, p_student_id uuid,

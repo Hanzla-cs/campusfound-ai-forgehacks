@@ -198,6 +198,10 @@ test("mistakes can be undone: withdraw, reject and reopen, take back an approval
   assert.equal((await view()).stage, "review");
   assert.equal((await as("staff1", (x) => x.claimById(second.id))).evidence?.details, bag.details, "the proof is still there");
 
+  // staff1 wrote down the hidden detail, so staff1 can't also decide alone that the proof matches it.
+  assert.deepEqual([(await as("staff1", (x) => x.claimById(second.id))).recordedByMe, (await as("staff2", (x) => x.claimById(second.id))).recordedByMe], [true, false]);
+  await assert.rejects(as("staff1", (x) => x.review(second.id, { action: "approve", checks: [...checks] })), refused("CONFLICT"));
+  await as("staff2", (x) => x.review(second.id, { action: "verify", checks: [...checks] }));
   await as("staff1", (x) => x.review(second.id, { action: "approve", checks: [...checks] }));
   const pass = await as("ana", (x) => x.createPass(id));
   await as("staff2", (x) => x.revoke(second.id));

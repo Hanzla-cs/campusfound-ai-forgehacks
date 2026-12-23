@@ -52,6 +52,8 @@ export interface ClaimDetail extends ClaimListItem {
   otherClaimIds: string[];
   /** The first of two checks, if it still counts for the current flags. */
   firstCheck: { at: string; mine: boolean } | null;
+  /** This staff member wrote down the hidden detail the proof is compared with. */
+  recordedByMe: boolean;
   rejectReason: string | null;
   timeline: { at: string; text: string }[];
 }
@@ -137,7 +139,8 @@ export function neededChecks(risk: Risk, flags: Flag[]): Check[] {
   if (flags.length) checks.push("conflict_resolved");
   return checks;
 }
-export const needsTwoPeople = (risk: Risk, flags: Flag[]) => risk === "high" || flags.includes("duplicate_evidence");
+export const needsTwoPeople = (risk: Risk, flags: Flag[], recordedByMe: boolean) =>
+  risk === "high" || flags.includes("duplicate_evidence") || (risk === "medium" && recordedByMe);
 
 /** Pickup codes are 64 characters, so people may type or paste them with spaces. */
 export const cleanCode = (raw: string) => raw.replace(/[\s-]/g, "").toLowerCase();
@@ -340,6 +343,7 @@ export function liveClient(institutionId: string): RecoveryClient {
         flags: d.flags, evidence: d.evidence, deskRecord: d.itemEvidence?.identifyingDetail ?? null,
         custodyNote: found.storage_location ?? d.itemEvidence?.custodyNote ?? null, locationName: nameOf(places, found.location_id),
         otherClaimIds: others.map((c) => c.id),
+        recordedByMe: d.custody.some((e) => e.entity === "item" && e.actorId === user.id && (e.kind === "found_registered" || e.kind === "deposit_verified")),
         firstCheck: first ? { at: first.at, mine: first.actorId === user.id } : null,
         rejectReason: d.status === "rejected" ? d.verification.at(-1)?.reason ?? null : null,
         timeline: d.custody.map((e) => ({ at: e.at, text: eventText(e.kind) })),

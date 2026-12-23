@@ -225,7 +225,7 @@ const cases = {
   },
   async MB11(t) { // connection lost: nothing false, typed text kept, recovers
     const T = await L.team("Mobile"), page = await phone(T.ana), ctx = page.context(), text = L.unique("Offline gadget"); await fillReport(page, text);
-    await ctx.setOffline(true); await page.getByRole("button", { name: "Create my tag" }).tap(); await page.getByRole("alert").filter({ hasText: "Look in Your reports" }).waitFor(); await t.shot(page, "offline-report");
+    await ctx.setOffline(true); await page.getByRole("button", { name: "Create my tag" }).tap(); await page.getByRole("alert").filter({ hasText: "It won’t be saved twice" }).waitFor(); await t.shot(page, "offline-report");
     t.expect((await page.getByLabel("What is it?").inputValue()) === text, "the typed text is kept"); t.expect((await L.countOf("lost_reports", "owner_id", T.ana.id)) === 0, "nothing saved");
     await ctx.setOffline(false); await page.getByRole("button", { name: "Create my tag" }).tap(); await page.waitForURL(/reports\/[0-9a-f-]{36}$/); t.expect((await L.countOf("lost_reports", "owner_id", T.ana.id)) === 1, "sent once back online");
     // moving between pages without a connection
@@ -240,9 +240,9 @@ const cases = {
   async MB12(t) { // the answer is lost after the server saved it, and a server that never answers
     const T = await L.team("Mobile"), page = await phone(T.ana); await fillReport(page, L.unique("Lost answer"));
     await page.route("**/api/reports", async (r) => { if (r.request().method() !== "POST") return r.continue(); await r.fetch(); await r.abort("connectionreset"); }); await page.getByRole("button", { name: "Create my tag" }).tap();
-    await page.getByText("Look in Your reports before").waitFor(); t.expect(!page.url().match(/[0-9a-f-]{36}$/), "no false success"); await page.done();
+    await page.getByText("It won’t be saved twice").waitFor(); t.expect(!page.url().match(/[0-9a-f-]{36}$/), "no false success"); await page.done();
     const p2 = await phone(T.ben); await fillReport(p2, L.unique("Hanging")); await p2.route("**/api/reports", (r) => (r.request().method() === "POST" ? undefined : r.continue())); await p2.getByRole("button", { name: "Create my tag" }).tap();
-    const gaveUp = await p2.getByRole("alert").filter({ hasText: "Look in Your reports" }).waitFor({ timeout: 40_000 }).then(() => true, () => false); t.expect(gaveUp, "a server that never answers leaves \"Creating your tag…\" for over 40 s with no message"); await p2.done();
+    const gaveUp = await p2.getByRole("alert").filter({ hasText: "It won’t be saved twice" }).waitFor({ timeout: 40_000 }).then(() => true, () => false); t.expect(gaveUp, "a server that never answers leaves \"Creating your tag…\" for over 40 s with no message"); await p2.done();
   },
   async MB13(t) { // the pass survives losing the connection and locking the phone
     const T = await L.team("Mobile"), a = await L.approved(T), page = await phone(T.ana); await page.go(`/student/reports/${a.report}/pickup`); await page.getByRole("button", { name: /Make/ }).tap(); await page.locator(".qr svg").waitFor();
