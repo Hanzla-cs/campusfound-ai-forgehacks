@@ -87,7 +87,7 @@ const cases = {
       const again = await L.search(a.ana, r.id); t.expect(again.candidates.length === 1, `${name}: searching without a photo did not work`);
     }
     const a = await L.team(); await withPhoto(a.s1, text); const r = await L.report(a.ana, "electronics", text), p = await L.view(a.ana, { phone: true });
-    await p.go(`/student/reports/${r.id}/matches`); await p.getByLabel(/Photo of your item/).setInputFiles({ name: "mine.jpg", mimeType: "image/jpeg", buffer: GREEN }); await p.getByRole("button", { name: "Find possible matches" }).click();
+    await p.go(`/student/reports/${r.id}/matches`); await p.getByLabel("Choose a photo").setInputFiles({ name: "mine.jpg", mimeType: "image/jpeg", buffer: GREEN }); await p.getByRole("button", { name: "Find possible matches" }).click();
     await p.getByText("We couldn’t compare your photo").waitFor(); await t.shot(p); t.note("The page explains it"); await p.done();
   },
   S08: async (t) => {
@@ -97,7 +97,7 @@ const cases = {
   },
   S09: async (t) => {
     const a = await L.team(), text = L.unique("Folding gadget"), item = await withPhoto(a.s1, text), r = await L.report(a.ana, "electronics", text); reset(); await L.stopApp(); await L.startApp({ ...on, CF_AI_MATCHING: "" });
-    const x = await send(a.ana, r.id, RED2), p = await L.view(a.ana); await p.go(`/student/reports/${r.id}/matches`); await p.getByRole("button", { name: "Find possible matches" }).waitFor(); t.expect(await p.getByLabel(/Photo of your item/).count() === 0, "the page offers a photo"); await p.done();
+    const x = await send(a.ana, r.id, RED2), p = await L.view(a.ana); await p.go(`/student/reports/${r.id}/matches`); await p.getByRole("button", { name: "Find possible matches" }).waitFor(); t.expect(await p.getByLabel("Choose a photo").count() === 0, "the page offers a photo"); await p.done();
     const plain = await L.search(a.ana, r.id); t.note(`Photo: ${sum(x)}. Without: ${plain.state} ${plain.method}`); t.expect(x.status >= 400 && !read().length, "a photo was sent out"); t.expect(storageReads(item.path) === 0, "a desk photo was read"); t.expect(plain.method === "rules_only" && plain.candidates.length === 1, "rules matching did not work");
     await L.stopApp(); await L.startApp(on);
   },
