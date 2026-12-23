@@ -152,6 +152,11 @@ try{
  await call("staff locations","/api/locations"+q,F,200);
  await call("other campus denied","/api/locations?institutionId="+B,S,403);
  await call("report create","/api/reports",S,201,input,p=>assert.equal(p.data.id,R));
+ for(const [name,at] of [["tomorrow",Date.now()+864e5],["in an hour",Date.now()+36e5]]){
+  await call("lost item "+name+" refused","/api/reports",S,400,{...input,occurredAt:new Date(at).toISOString()},p=>assert.equal(p.error.code,"INVALID_INPUT"));
+  await call("found item "+name+" refused","/api/inventory",F,400,{...input,occurredAt:new Date(at).toISOString(),privateEvidence:"mock-only-hidden"},p=>assert.equal(p.error.code,"INVALID_INPUT"));
+ }
+ await call("six-digit year refused","/api/reports",S,400,{...input,occurredAt:"+202622-12-20T10:00:00Z"});
  await call("reports list","/api/reports"+q,S,200,undefined,p=>assert.deepEqual(p.data,[report]));
  await call("report detail","/api/reports/"+R+q,S,200,undefined,p=>assert.deepEqual(p.data,report));
  await call("missing report","/api/reports/"+I+q,S,404);

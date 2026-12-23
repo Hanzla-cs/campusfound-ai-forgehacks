@@ -7,10 +7,13 @@ export const ClaimStatus = z.enum(["submitted","approved","rejected","returned",
 export const uuid = z.string().uuid();
 export const SafeDescription = z.string().trim().min(3).max(500);
 const DateTime = z.string().datetime({offset:true});
+/** When an item was lost or found: never in the future, apart from a phone clock that runs a little fast, and never an impossible year. */
+export const CLOCK_SLACK_MS = 5*60_000, EARLIEST_ITEM_YEAR = 2000;
+const PastDateTime = DateTime.refine(v=>{const t=Date.parse(v);return t<=Date.now()+CLOCK_SLACK_MS&&t>=Date.UTC(EARLIEST_ITEM_YEAR,0,1);},"Must be a real time that isn't in the future");
 const common = {
   institutionId: uuid, category: Category, description: SafeDescription,
   color: z.string().trim().max(50).nullable().optional(),
-  locationId: uuid.nullable().optional(), occurredAt: DateTime
+  locationId: uuid.nullable().optional(), occurredAt: PastDateTime
 };
 export const LostReportInput = z.object(common).strict();
 export const FoundItemInput = z.object({...common, privateEvidence:z.string().trim().min(3).max(1000),
@@ -42,7 +45,7 @@ export const MatchRunResult = z.union([RulesMatchResult,
 // Quick Drop-off. An unverified deposit is in custody but cannot be matched, claimed or released.
 export const QuickIntakeInput = z.object({institutionId:uuid,category:Category,receivedLocationId:uuid,custodyConfirmed:z.literal(true),
   color:common.color,description:SafeDescription.nullable().optional(),foundLocationId:uuid.nullable().optional(),
-  foundAt:DateTime.nullable().optional(),storageLocation:z.string().trim().min(1).max(120).nullable().optional()}).strict();
+  foundAt:PastDateTime.nullable().optional(),storageLocation:z.string().trim().min(1).max(120).nullable().optional()}).strict();
 export const VerifyDepositInput = z.object({institutionId:uuid,description:SafeDescription,privateEvidence:z.string().trim().min(3).max(1000),
   storageLocation:z.string().trim().min(1).max(120),category:Category.optional(),color:common.color,
   foundLocationId:uuid.nullable().optional(),custodyNote:z.string().trim().max(500).nullable().optional()}).strict();

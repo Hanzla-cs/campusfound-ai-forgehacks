@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { STAGES, tagNumber, type Location, type Stage } from "@/features/recovery/client";
-import { Category } from "@/types/contracts";
+import { Category, CLOCK_SLACK_MS, EARLIEST_ITEM_YEAR } from "@/types/contracts";
 
 type CategoryName = (typeof Category.options)[number];
 export const CATEGORY_LABEL: Record<CategoryName, string> = {
@@ -128,16 +128,18 @@ export function ItemFields({ locations, whatLabel, whereLabel, whenLabel }: { lo
       <label className="field">Type<select className="input" name="category" required defaultValue=""><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>
       <label className="field">Color<input className="input" name="color" maxLength={50} placeholder="Black" autoComplete="off" /></label>
       {locations.length > 0 && <label className="field">{whereLabel}<select className="input" name="locationId" defaultValue=""><option value="">Not sure</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
-      <label className="field">{whenLabel}<input className="input" name="occurredAt" type="datetime-local" required /></label>
+      {/* A four-digit limit makes the browser stop at four year digits and move on to the time by itself. */}
+      <label className="field">{whenLabel}<input className="input" name="occurredAt" type="datetime-local" required max="9999-12-31T23:59" /></label>
     </>
   );
 }
 /** The database refuses a loss older than this. */
 export const REPORT_DAYS = 60;
 export function readItemFields(form: FormData, maxDays?: number) {
-  const at = new Date(String(form.get("occurredAt")));
-  if (Number.isNaN(at.getTime())) throw new Error("Choose a date and time.");
-  if (at.getTime() > Date.now() + 60_000) throw new Error("The time can’t be in the future.");
+  const typed = String(form.get("occurredAt"));
+  const at = new Date(/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(typed) ? typed : NaN);
+  if (Number.isNaN(at.getTime()) || at.getFullYear() < EARLIEST_ITEM_YEAR) throw new Error("Enter the date with a four-digit year, like 2026, and the time.");
+  if (at.getTime() > Date.now() + CLOCK_SLACK_MS) throw new Error("The time can’t be in the future.");
   if (maxDays && at.getTime() < Date.now() - maxDays * 86_400_000) throw new Error(`Reports cover the last ${maxDays} days. For something lost earlier, ask at the campus desk.`);
   return {
     description: String(form.get("description")).trim(),
