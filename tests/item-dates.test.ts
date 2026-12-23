@@ -20,6 +20,16 @@ test("CF-001: the form refuses years that aren't four digits, with a clear messa
   for (const bad of ["", "202622-12-20T10:00", "+202622-12-20T10:00", "26-12-20T10:00", "2026-13-20T10:00", "2026-12-20", "yesterday"])
     assert.throws(() => readItemFields(form(bad), REPORT_DAYS), /four-digit year/, bad);
 });
+test("CF-001: the form never turns an impossible date into a different one", () => {
+  const before = process.env.TZ;
+  try {
+    // 2:30 on March 8, 2026 is skipped when Denver changes to summer time.
+    process.env.TZ = "America/Denver";
+    for (const bad of ["2026-02-30T10:00", "2026-02-31T10:00", "2025-02-29T10:00", "2026-04-31T10:00", "2026-12-20T24:00", "2026-03-08T02:30"])
+      assert.throws(() => readItemFields(form(bad)), /doesn’t exist/, bad);
+    assert.equal(readItemFields(form("2024-02-29T10:00")).occurredAt, "2024-02-29T17:00:00.000Z");
+  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});
 test("CF-001: the form refuses future and impossible past times", () => {
   for (const days of [REPORT_DAYS, undefined]) {
     assert.throws(() => readItemFields(form(local(-DAY)), days), /future/);

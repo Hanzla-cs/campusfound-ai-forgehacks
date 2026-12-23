@@ -140,6 +140,9 @@ export function readItemFields(form: FormData, maxDays?: number) {
   const typed = String(form.get("occurredAt"));
   const at = new Date(/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(typed) ? typed : NaN);
   if (Number.isNaN(at.getTime()) || at.getFullYear() < EARLIEST_ITEM_YEAR) throw new Error("Enter the date with a four-digit year, like 2026, and the time.");
+  // JavaScript reads February 30 as March 2. Written out again, the date must still be the one that was typed.
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (`${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}` !== typed.slice(0, 16)) throw new Error("That date or time doesn’t exist. Check it and try again.");
   if (at.getTime() > Date.now() + CLOCK_SLACK_MS) throw new Error("The time can’t be in the future.");
   if (maxDays && at.getTime() < Date.now() - maxDays * 86_400_000) throw new Error(`Reports cover the last ${maxDays} days. For something lost earlier, ask at the campus desk.`);
   return {

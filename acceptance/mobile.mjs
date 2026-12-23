@@ -95,7 +95,7 @@ const cases = {
     t.expect(page.url().endsWith("/auth/sign-in"), "opening the app signed out leads to sign-in");
     await t.shot(page, "sign-in"); const a = await audit(page); t.expect(a.overflow <= 0 && !a.zoom.length, "sign-in layout " + JSON.stringify(a));
     await page.getByLabel("Email").fill(who.email); await page.getByLabel("Password").fill(who.password);
-    await page.getByRole("button", { name: "Sign in" }).tap(); await page.waitForURL("**/student");
+    await page.getByRole("button", { name: "Sign in securely" }).tap(); await page.waitForURL("**/student");
     const cookies = await page.context().cookies(), auth = cookies.filter((c) => c.name.includes("auth-token"));
     const days = Math.min(...auth.map((c) => (c.expires - Date.now() / 1000) / 86400));
     t.note(`session cookie lasts ${Math.round(days)} days`); t.expect(auth.length && days > 30, "session cookie does not survive closing the app");
