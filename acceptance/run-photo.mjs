@@ -21,7 +21,8 @@ async function withPhoto(staff, text, photo = RED, category = "electronics") {
   return { ...item, path: data.object_path };
 }
 const sum = (r) => `${r.status} ${r.data?.state ?? r.error?.code} ${r.data?.method ?? ""}`.trim();
-const storageReads = (path) => execFileSync("docker", ["logs", "--since", "120s", `supabase_kong_${process.env.CF_STACK ?? "sbproj"}`], { stdio: "pipe", maxBuffer: 1e8 }).toString().split(path).length - 1;
+// Counts downloads only. The staff upload uses the same path with POST.
+const storageReads = (path) => execFileSync("docker", ["logs", "--since", "120s", `supabase_kong_${process.env.CF_STACK ?? "sbproj"}`], { stdio: "pipe", maxBuffer: 1e8 }).toString().split("\n").filter((line) => line.includes(path) && line.includes('"GET ')).length;
 
 const cases = {
   // Both directions, because the service credential bypasses the database's own access rules.
