@@ -19,7 +19,9 @@ export const staffCalls = (site, ids = {}) => {
     [`/api/inventory/${item}/verify`, { ...i, description: "Changed text", privateEvidence: "hidden thing", storageLocation: "Shelf 1" }],
     ...["verify", "approve"].map((action) => [`/api/recovery/claims/${claim}/actions`, { ...i, action, checks: L.ALL }]),
     [`/api/recovery/claims/${claim}/actions`, { ...i, action: "reject", reason: "invalid_claim" }], [`/api/recovery/claims/${claim}/actions`, { ...i, action: "revoke" }],
-    ["/api/recovery/pickup/redeem", { ...i, token: "a".repeat(64), identityChecked: true }]];
+    ["/api/recovery/pickup/redeem", { ...i, token: "a".repeat(64), identityChecked: true }],
+    // Added in 4a93273.
+    ["/api/recovery/pickup/preview", { ...i, token: "a".repeat(64) }], [`/api/recovery/claims/${claim}/actions`, { ...i, action: "reopen" }], [`/api/recovery/claims/queue${site.q}`], [`/api/inventory/${item}${site.q}`]];
 };
 export const studentCalls = (site, ids = {}) => {
   const i = { institutionId: site.id }, r = ids.report ?? x, claim = ids.claim ?? x;

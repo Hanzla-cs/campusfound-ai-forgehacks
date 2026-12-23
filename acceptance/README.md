@@ -13,4 +13,14 @@ Claude wrote and ran these tests, so they are not independent testing. Scenarios
 
 The results that count were made on `93146f5`. The final release is `ce138ced77ef0ffc42e7fe4bde29a1969b13e5c1`. The release work compared the two with `git diff` and found identical files, so the results carry over.
 
+## Candidate `4a93273`
+
+The candidate changed the handover page, so `cases-b.mjs` now checks the code before it confirms, and it runs only against `4a93273` or later. `corrections.mjs` adds seven scenarios (N01 to N07) for what the candidate introduced.
+
+- First full run: 99 PASS, 6 FAIL, 2 BLOCKED. M02, M03 and M05 fail as before, because simple rules need shared words.
+- C14 and C15 failed because the test looked for old wording and for a suggestion that is now hidden. The expected results are unchanged, and both passed after the test was corrected.
+- F03 still fails. Its expected result says that the page tells staff to reload. The page now tells them to look under Needs checking instead. It doesn't claim success, and the item is listed once. The result stays FAIL.
+
+`hosted-direct-calls.js` is for the technical testers on the hosted site.
+
 `count-records.mjs` walks through Part 2 of the manual tests once in a disposable copy and counts the records it leaves. It needs the same settings as `run-photo.mjs`.

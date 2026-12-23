@@ -1,0 +1,117 @@
+{
+ "startedAt": "2026-12-23T18:07:32.447Z",
+ "finishedAt": "2026-12-23T18:07:41.450Z",
+ "testedCommit": "4a93273e9ed81553f3499dd21981dc9f441c905f",
+ "suiteCommit": "4a93273e9ed81553f3499dd21981dc9f441c905f",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "N01",
+  "N02",
+  "N03",
+  "N04",
+  "N05",
+  "N06",
+  "N07",
+  "P05",
+  "P06",
+  "P07",
+  "P08",
+  "P09"
+ ],
+ "totals": {
+  "PASS": 12,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "results": {
+  "P05": {
+   "status": "PASS",
+   "actual": "Then with the box: 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.4
+  },
+  "P06": {
+   "status": "PASS",
+   "actual": "Item/claim/report: returned/returned/resolved",
+   "failures": [],
+   "screens": [
+    "P06.png"
+   ],
+   "seconds": 3.1
+  },
+  "P07": {
+   "status": "PASS",
+   "actual": "Both refused, page says not to hand anything over",
+   "failures": [],
+   "screens": [
+    "P07.png"
+   ],
+   "seconds": 2.8
+  },
+  "P08": {
+   "status": "PASS",
+   "actual": "First 409, second 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.1
+  },
+  "P09": {
+   "status": "PASS",
+   "actual": "Expired 409, state stayed reserved/approved/claim_pending, new one 200. The pass was aged in the database instead of waiting",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.9
+  },
+  "N01": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.9
+  },
+  "N02": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.7
+  },
+  "N03": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.5
+  },
+  "N04": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.5
+  },
+  "N05": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.7
+  },
+  "N06": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.4
+  },
+  "N07": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  }
+ }
+}
