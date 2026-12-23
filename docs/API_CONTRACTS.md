@@ -36,6 +36,8 @@ Scoring runs in PostgreSQL (`cf_run_rules_match`), so clients cannot submit scor
 
 
 ## Live adapter readiness
+POST /api/reports, /api/inventory, /api/inventory/quick-intake and /api/recovery/claims need an `Idempotency-Key` header (a UUID). Send the same key with every retry of the same form: the first answer is given again and nothing is saved twice. The same key with other details returns 409 / ALREADY_SAVED. A missing key returns 400. The same photo sent twice to one item is stored once.
+
 The location, student report and staff intake routes are based on the foundation. The rules routes require the reviewed 0002 migration; until it is deployed a missing RPC returns HTTP 503 / NOT_CONFIGURED in the integration proposal, never a successful no-match response. GET matches returns persisted rows only and MUST NOT run matching; an empty array alone does not establish that matching was ever run. POST matches is an explicit owner action; a successful no-match uses state "no_match". A repeat POST may replace candidate IDs until a claim exists. Never run POST automatically on load, focus or background refresh. No automatic retry of POST. For status/change errors display the saved report and a clear retry action. Never use match scores as proof of ownership.
 
 The date and report-rate limits are enforced by the rules migration, which is applied on test-database. Report and inventory lists return up to 100 recent rows. Use the direct report GET for detail views. Staff-wide suggestions, student found-item intake, and photo upload remain outside the foundation contract.

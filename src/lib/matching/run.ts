@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { MatchingEngine } from "../../features/matching/contract";
 import { MatchInput, uuid } from "../../types/contracts";
+import { TEXTS_PER_REQUEST } from "../../features/matching/config";
 import { specificWords } from "./specific";
 import type { MatchPhotos } from "./photos";
 
@@ -12,11 +13,14 @@ export const PHOTO_NOT_COMPARED = "photo_not_compared";
 /** The student sent a photo, but the report says little more than the type and color, so the database compares nothing with it. */
 export const REPORT_TOO_VAGUE = "report_too_vague";
 
+/** Items compared per search: two provider requests for the items and one for the report. The database refuses more. */
+export const MAX_COMPARED = 2 * TEXTS_PER_REQUEST;
+
 const Row = z.object({
   category: z.string(), description: z.string(), color: z.string().nullable(),
   location_id: z.string().nullable(), occurred_at: z.string(),
 });
-const Context = z.object({ report: Row, items: z.array(Row.extend({ id: uuid })).max(50) });
+const Context = z.object({ report: Row, items: z.array(Row.extend({ id: uuid })).max(MAX_COMPARED) });
 const features = (row: z.infer<typeof Row>, imageRef: string | null) => MatchInput.parse({
   category: row.category, description: row.description, color: row.color,
   locationId: row.location_id, occurredAt: row.occurred_at, imageRef,
@@ -36,7 +40,7 @@ export async function runAiMatch(engine: MatchingEngine, rpc: MatchRpc, scope: M
   // Until the items are known, assume one of them has a photo.
   let unusable: null | typeof PHOTO_NOT_COMPARED = photos ? PHOTO_NOT_COMPARED : null;
   try {
-    const context = await rpc("cf_ai_match_context", target);
+    const context = await rpc("cf_ai_match_context", { ...target, p_limit: MAX_COMPARED });
     if (context.error) return REFUSED.includes(context.error.code ?? "") ? null : unusable;
     const { report, items } = Context.parse(context.data);
     // Empty for a vague report, where rules could still suggest an item without looking at its photo.

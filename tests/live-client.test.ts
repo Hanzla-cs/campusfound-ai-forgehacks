@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { liveClient, RecoveryError, type RecoveryClient } from "../src/features/recovery/client";
@@ -22,7 +23,7 @@ let actor: keyof typeof USERS = "ana", queue: Promise<unknown> = Promise.resolve
 const sent: string[] = [];
 
 async function sql<T>(text: string, args: unknown[] = []) { return (await db.query<T>(text, args)).rows; }
-async function route(url: URL, method: string, raw: string | undefined): Promise<unknown> {
+async function route(url: URL, method: string, raw: string | undefined, key?: string | null): Promise<unknown> {
   const p = url.pathname, id = p.split("/").find((x) => /^[0-9a-f-]{36}$/.test(x)), body = raw ? JSON.parse(raw) as unknown : undefined;
   const one = async (text: string, args: unknown[]) => (await sql<{ r: unknown }>(`select ${text} as r`, args))[0].r;
   if (method === "GET") {
@@ -43,9 +44,9 @@ async function route(url: URL, method: string, raw: string | undefined): Promise
     if (p.startsWith("/api/recovery/claims/")) return one("public.cf_claim_staff_detail($1,$2)", [A, id]);
     if (p === "/api/recovery/analytics") return one("public.cf_recovery_analytics($1)", [A]);
   }
-  if (p === "/api/reports") { const x = LostReportInput.parse(body); const r = await one("public.cf_create_lost_report($1,$2,$3,$4,$5,$6)", [A, x.category, x.description, x.color ?? null, x.locationId ?? null, x.occurredAt]); return (await sql(`select ${ITEM} from public.lost_reports where id=$1`, [r]))[0]; }
+  if (p === "/api/reports") { const x = LostReportInput.parse(body); const r = await one("public.cf_create_lost_report($1,$2,$3,$4,$5,$6,$7)", [A, x.category, x.description, x.color ?? null, x.locationId ?? null, x.occurredAt, key]); return (await sql(`select ${ITEM} from public.lost_reports where id=$1`, [r]))[0]; }
   if (p.endsWith("/matches")) { RulesMatchRequest.parse(body); await one("public.cf_run_rules_match($1,$2)", [A, id]); const candidates = await route(new URL(`${p}?institutionId=${A}`, url), "GET", undefined) as unknown[]; return { state: candidates.length ? "matched" : "no_match", method: "rules_only", version: "rules-v2", candidates }; }
-  if (p === "/api/recovery/claims") { const x = ClaimSubmission.parse(body); return { id: await one("public.cf_submit_claim($1,$2,$3,$4,$5,$6)", [A, x.reportId, x.candidateId, x.privateEvidence.details, x.privateEvidence.context ?? null, x.privateEvidence.provenance ?? null]), status: "submitted" }; }
+  if (p === "/api/recovery/claims") { const x = ClaimSubmission.parse(body); return { id: await one("public.cf_submit_claim($1,$2,$3,$4,$5,$6,$7)", [A, x.reportId, x.candidateId, x.privateEvidence.details, x.privateEvidence.context ?? null, x.privateEvidence.provenance ?? null, key]), status: "submitted" }; }
   if (p.endsWith("/actions")) {
     const x = ClaimAction.parse(body);
     if (x.action === "issue_pickup") return (await sql("select * from public.cf_issue_pickup($1,$2)", [A, id]))[0];
@@ -56,18 +57,18 @@ async function route(url: URL, method: string, raw: string | undefined): Promise
   if (p.endsWith("/close")) return { status: await one("public.cf_close_report($1,$2)", [A, id]) };
   if (p === "/api/recovery/pickup/preview") { const x = PickupPreviewRequest.parse(body); return (await sql("select * from public.cf_pickup_preview($1,$2)", [A, x.token]))[0]; }
   if (p === "/api/recovery/pickup/redeem") { const x = PickupRedemption.parse(body); return (await sql("select * from public.cf_redeem_pickup($1,$2,$3)", [A, x.token, x.identityChecked]))[0]; }
-  if (p === "/api/inventory") { const x = FoundItemInput.parse(body); const r = await one("public.cf_register_found_item($1,$2,$3,$4,$5,$6,$7,$8)", [A, x.category, x.description, x.color ?? null, x.locationId ?? null, x.occurredAt, x.privateEvidence, x.custodyNote ?? null]); return (await sql(`select ${RECORD} from public.found_items where id=$1`, [r]))[0]; }
-  if (p === "/api/inventory/quick-intake") { const x = QuickIntakeInput.parse(body); const r = await one("public.cf_quick_intake($1,$2,$3,$4,$5,$6,$7)", [A, x.category, x.receivedLocationId, x.custodyConfirmed, x.color ?? null, x.description ?? null, x.foundLocationId ?? null]); return (await sql(`select ${RECORD} from public.found_items where id=$1`, [r]))[0]; }
+  if (p === "/api/inventory") { const x = FoundItemInput.parse(body); const r = await one("public.cf_register_found_item($1,$2,$3,$4,$5,$6,$7,$8,$9)", [A, x.category, x.description, x.color ?? null, x.locationId ?? null, x.occurredAt, x.privateEvidence, x.custodyNote ?? null, key]); return (await sql(`select ${RECORD} from public.found_items where id=$1`, [r]))[0]; }
+  if (p === "/api/inventory/quick-intake") { const x = QuickIntakeInput.parse(body); const r = await one("public.cf_quick_intake($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [A, x.category, x.receivedLocationId, x.custodyConfirmed, x.color ?? null, x.description ?? null, x.foundLocationId ?? null, x.foundAt ?? null, x.storageLocation ?? null, key]); return (await sql(`select ${RECORD} from public.found_items where id=$1`, [r]))[0]; }
   if (p.endsWith("/verify")) { const x = VerifyDepositInput.parse(body); return { status: await one("public.cf_verify_deposit($1,$2,$3,$4,$5,$6,$7)", [A, id, x.description, x.privateEvidence, x.storageLocation, x.category ?? null, x.color ?? null]) }; }
   throw new Error(`no such route: ${method} ${p}`);
 }
-const CODES: Record<string, string> = { CF409: "CONFLICT", CF429: "RATE_LIMITED", "42501": "FORBIDDEN", "22023": "INVALID_INPUT", "23505": "CONFLICT", "404": "NOT_FOUND" };
+const CODES: Record<string, string> = { CF409: "CONFLICT", CF422: "ALREADY_SAVED", CF429: "RATE_LIMITED", "42501": "FORBIDDEN", "22023": "INVALID_INPUT", "23505": "CONFLICT", "404": "NOT_FOUND" };
 const stand = (input: unknown, init?: RequestInit) => {
   const work = queue.then(async () => {
     const url = new URL(String(input), "http://local"), method = init?.method ?? "GET";
     sent.push(`${method} ${url.pathname}${url.search}`);
     await db.exec("reset role"); await db.query("select set_config('request.jwt.claim.sub',$1,false)", [USERS[actor]]); await db.exec("set role authenticated");
-    try { return Response.json({ data: await route(url, method, init?.body as string | undefined), error: null }); }
+    try { return Response.json({ data: await route(url, method, init?.body as string | undefined, new Headers(init?.headers).get("idempotency-key")), error: null }); }
     catch (e) { const code = CODES[(e as { code?: string }).code ?? ""]; if (!code) { console.error(e); throw e; } return Response.json({ data: null, error: { code, message: "refused" } }); }
   });
   queue = work.catch(() => {});
@@ -97,11 +98,11 @@ before(async () => {
 after(async () => { globalThis.fetch = realFetch; await db.close(); });
 
 const proof = { details: "Letter M scratched inside the left cushion", context: "Left on a table in the library", provenance: "Shop receipt with the model name" };
-const lost = (who: "ana" | "ben") => as(who, (c) => c.createReport({ category: "electronics", description: "Folding headphones with braided cable", color: "Silver", occurredAt: now() }));
+const lost = (who: "ana" | "ben") => as(who, (c) => c.createReport({ category: "electronics", description: "Folding headphones with braided cable", color: "Silver", occurredAt: now() }, randomUUID()));
 
 test("the whole journey: drop-off, match, two claims, two reviewers, one handover", async () => {
   assert.deepEqual(await as("ana", (c) => c.desks()), [{ id: DESK, name: "Library desk" }]);
-  const item = await as("staff1", (c) => c.quickIntake({ category: "electronics", receivedLocationId: DESK, color: "Silver" }));
+  const item = await as("staff1", (c) => c.quickIntake({ category: "electronics", receivedLocationId: DESK, color: "Silver" }, randomUUID()));
   assert.equal(item.status, "unverified");
   const ana = await lost("ana"), ben = await lost("ben");
   assert.equal((await as("ana", (c) => c.matches(ana.id))).state, "not_run");
@@ -114,8 +115,8 @@ test("the whole journey: drop-off, match, two claims, two reviewers, one handove
     const found = await as(who, (c) => c.runMatches(report.id));
     assert.equal(found.state, "matched");
     assert.equal((await as(who, (c) => c.caseById(report.id))).stage, "match");
-    await assert.rejects(as(who, (c) => c.submitClaim(report.id, found.candidates[0].id, { details })), refused("INVALID_INPUT"));
-    await as(who, (c) => c.submitClaim(report.id, found.candidates[0].id, { ...proof, details }));
+    await assert.rejects(as(who, (c) => c.submitClaim(report.id, found.candidates[0].id, { details }, randomUUID())), refused("INVALID_INPUT"));
+    await as(who, (c) => c.submitClaim(report.id, found.candidates[0].id, { ...proof, details }, randomUUID()));
     assert.equal((await as(who, (c) => c.caseById(report.id))).stage, "review");
   }
   await assert.rejects(as("ana", (c) => c.createPass(ana.id)), refused("CONFLICT"));
@@ -171,11 +172,11 @@ test("the whole journey: drop-off, match, two claims, two reviewers, one handove
 });
 
 test("mistakes can be undone: withdraw, reject and reopen, take back an approval, close", async () => {
-  await as("staff1", (c) => c.registerFound({ category: "bags", description: "Canvas satchel with whale charm", color: "Green", occurredAt: now(), privateEvidence: "Initials inside the flap" }));
-  const report = await as("ana", (c) => c.createReport({ category: "bags", description: "Canvas satchel, whale charm", color: "Green", occurredAt: now() })), id = report.id;
+  await as("staff1", (c) => c.registerFound({ category: "bags", description: "Canvas satchel with whale charm", color: "Green", occurredAt: now(), privateEvidence: "Initials inside the flap" }, randomUUID()));
+  const report = await as("ana", (c) => c.createReport({ category: "bags", description: "Canvas satchel, whale charm", color: "Green", occurredAt: now() }, randomUUID())), id = report.id;
   const bag = { details: "Initials inside the flap", context: "Left near the lockers" }, checks = ["details_match", "context_match"] as const;
   const view = () => as("ana", (c) => c.caseById(id)), claimOf = async () => (await as("staff1", (c) => c.claims())).find((x) => x.reportId === id)!;
-  const claim = async () => { const m = await as("ana", (c) => c.matches(id)); await as("ana", (c) => c.submitClaim(id, m.candidates[0].id, bag)); };
+  const claim = async () => { const m = await as("ana", (c) => c.matches(id)); await as("ana", (c) => c.submitClaim(id, m.candidates[0].id, bag, randomUUID())); };
   assert.equal((await as("ana", (c) => c.runMatches(id))).state, "matched");
   assert.equal((await view()).canSearch, true);
 
@@ -214,7 +215,7 @@ test("mistakes can be undone: withdraw, reject and reopen, take back an approval
 });
 
 test("unchecked drop-offs come longest wait first, and one item opens however old it is", async () => {
-  const first = await as("staff1", (c) => c.quickIntake({ category: "keys", receivedLocationId: DESK })), later = await as("staff1", (c) => c.quickIntake({ category: "keys", receivedLocationId: DESK }));
+  const first = await as("staff1", (c) => c.quickIntake({ category: "keys", receivedLocationId: DESK }, randomUUID())), later = await as("staff1", (c) => c.quickIntake({ category: "keys", receivedLocationId: DESK }, randomUUID()));
   assert.deepEqual((await as("staff1", (c) => c.deposits())).map((i) => i.id), [first.id, later.id]);
   assert.equal((await as("staff1", (c) => c.item(first.id))).reference, first.reference);
   await assert.rejects(as("staff1", (c) => c.item(A)), refused("NOT_FOUND"));
@@ -226,6 +227,38 @@ test("the server and the database agree on which words are specific", async () =
     const [{ r }] = await sql<{ r: string[] }>("select cf_recovery.specific_tokens($1) as r", [text]);
     assert.deepEqual(specificWords(text).sort(), [...r].sort(), text);
   }
+});
+
+test("a save whose answer is lost is saved once, however often it is sent", async () => {
+  // The server finishes the work, and the phone never hears about it.
+  const lose = async (send: () => Promise<unknown>) => {
+    globalThis.fetch = (async (...args: Parameters<typeof stand>) => { await stand(...args); throw new TypeError("connection lost"); }) as typeof fetch;
+    try { await assert.rejects(send(), refused("NETWORK")); await assert.rejects(send(), refused("NETWORK")); } finally { globalThis.fetch = stand as typeof fetch; }
+  };
+  const rows = async (table: string) => { await db.exec("reset role"); return (await sql<{ n: number }>(`select count(*)::int as n from public.${table}`))[0].n; };
+  const keys = Array.from({ length: 5 }, () => randomUUID());
+  const tables = ["lost_reports", "found_items", "found_evidence", "claims", "claim_evidence"], start = await Promise.all(tables.map(rows));
+  const thing = { category: "bottles" as const, description: "Hammered copper flask", color: "Copper", occurredAt: now() };
+
+  const drop = () => as("staff1", (c) => c.quickIntake({ category: "bottles", receivedLocationId: DESK }, keys[0]));
+  await lose(drop); assert.match((await drop()).reference, /^CF-/);
+  const found = () => as("staff1", (c) => c.registerFound({ ...thing, privateEvidence: "Dent under the cap" }, keys[1]));
+  await lose(found); await found();
+  const report = () => as("ben", (c) => c.createReport(thing, keys[2]));
+  await lose(report); const mine = await report();
+  assert.equal((await report()).id, mine.id);
+  const { candidates } = await as("ben", (c) => c.runMatches(mine.id));
+  const claim = () => as("ben", (c) => c.submitClaim(mine.id, candidates[0].id, { details: "Dent under the cap" }, keys[3]));
+  await lose(claim); await claim();
+  assert.deepEqual(await Promise.all(tables.map(rows)), [start[0] + 1, start[1] + 2, start[2] + 1, start[3] + 1, start[4] + 1]);
+
+  // Changed after a lost answer: neither a second record nor a silent loss of the change.
+  await assert.rejects(as("ben", (c) => c.createReport({ ...thing, color: "Brown" }, keys[2])), (e) => refused("ALREADY_SAVED")(e) && /without your latest changes/.test((e as Error).message));
+  await assert.rejects(as("staff1", (c) => c.registerFound({ ...thing, privateEvidence: "Something else" }, keys[0])), refused("ALREADY_SAVED"));
+  // Two identical drop-offs are two items, and one person's key says nothing about another's.
+  const next = await as("staff1", (c) => c.quickIntake({ category: "bottles", receivedLocationId: DESK }, keys[4]));
+  const other = await as("staff2", (c) => c.quickIntake({ category: "bottles", receivedLocationId: DESK }, keys[4]));
+  assert.equal(new Set([next.id, other.id, (await drop()).id]).size, 3);
 });
 
 test("reading and refreshing never starts a match search", async () => {

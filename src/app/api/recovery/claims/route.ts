@@ -1,4 +1,4 @@
-import { ApiError, failure, institutionParam, jsonBody, scoped, success } from "@/lib/security/api";
+import { ApiError, failure, institutionParam, jsonBody, requestKey, scoped, success } from "@/lib/security/api";
 import { recoveryInput, recoveryMembers, recoveryResult } from "@/lib/security/recovery";
 import { ClaimStatus, uuid } from "@/types/contracts";
 import { ClaimList, ClaimSubmission } from "@/types/recovery";
@@ -24,6 +24,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const input = recoveryInput(ClaimSubmission, await jsonBody(req));
+    const key = requestKey(req);
     const { db } = await scoped(input.institutionId, ["student"]);
     const { data, error } = await db.rpc("cf_submit_claim", {
       p_institution_id: input.institutionId,
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
       p_details: input.privateEvidence.details,
       p_context: input.privateEvidence.context ?? null,
       p_provenance: input.privateEvidence.provenance ?? null,
+      p_request_key: key,
     });
     if (!error && data === null) throw new ApiError(503, "NOT_CONFIGURED", "Claim submission could not be confirmed");
     return success({ id: recoveryResult(uuid, data, error), status: "submitted" as const }, 201);

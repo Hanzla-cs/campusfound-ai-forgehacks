@@ -1,4 +1,4 @@
-import { ApiError, dbError, failure, inventoryFields, jsonBody, scoped, success } from "@/lib/security/api";
+import { ApiError, dbError, failure, inventoryFields, jsonBody, requestKey, scoped, success } from "@/lib/security/api";
 import { recoveryInput, recoveryResult, recoveryStaff } from "@/lib/security/recovery";
 import { QuickIntakeInput, uuid } from "@/types/contracts";
 
@@ -6,6 +6,7 @@ import { QuickIntakeInput, uuid } from "@/types/contracts";
 export async function POST(req: Request) {
   try {
     const input = recoveryInput(QuickIntakeInput, await jsonBody(req));
+    const key = requestKey(req);
     const { db } = await scoped(input.institutionId, recoveryStaff);
     const { data, error } = await db.rpc("cf_quick_intake", {
       p_institution_id: input.institutionId,
@@ -17,6 +18,7 @@ export async function POST(req: Request) {
       p_found_location_id: input.foundLocationId ?? null,
       p_found_at: input.foundAt ?? null,
       p_storage_location: input.storageLocation ?? null,
+      p_request_key: key,
     });
     if (!error && data === null) throw new ApiError(503, "NOT_CONFIGURED", "Deposit could not be confirmed");
     const id = recoveryResult(uuid, data, error);

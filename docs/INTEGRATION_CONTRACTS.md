@@ -54,7 +54,7 @@ The server connection is built and off by default. Results are in [LIVE_AI_VALID
 
 What the server does around the engine:
 
-- It sends category, description, colour, location ID and time for up to 50 available items in the same institution and category. It sends no private evidence and no user IDs. A vague report is never sent.
+- It sends category, description, colour, location ID and time for up to 192 available items in the same institution and category. Items sharing specific words with the report come first, then the closest in time. It sends no private evidence and no user IDs. A vague report is never sent.
 - It checks every returned item again. One ineligible item discards the whole result.
 - It uses rules matching when the engine throws, is unavailable, or returns `rules_only`. With a student photo it returns `PHOTO_NOT_COMPARED` instead.
 - It stores suggestions only. The engine has no way to create or approve a claim, change an item, or issue a pickup code.

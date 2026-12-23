@@ -20,7 +20,7 @@ test("demo ranking follows the candidate contract and stays rules_only", () => {
   for (const m of found) { assert.equal(Candidate.safeParse(m).success, true); assert.equal(m.method, "rules_only"); }
 });
 test("nothing similar gives an honest no-match", async () => {
-  const r = await c.createReport({ category: "wallets", description: "Brown wallet", occurredAt: now() });
+  const r = await c.createReport({ category: "wallets", description: "Brown wallet", occurredAt: now() }, crypto.randomUUID());
   assert.equal((await c.matches(r.id)).state, "not_run");
   assert.equal((await c.runMatches(r.id)).state, "no_match");
   assert.equal((await c.caseById(r.id)).stage, "reported");
@@ -74,8 +74,8 @@ test("a rejected claim reopens the report without telling why", async () => {
   assert.equal(JSON.stringify(view).includes("evidence_mismatch"), false);
 });
 test("a drop-off can't be matched until staff check it", async () => {
-  const item = await c.quickIntake({ category: "wallets", receivedLocationId: (await c.desks())[0].id, color: "Brown" });
-  const r = await c.createReport({ category: "wallets", description: "Brown leather wallet", color: "Brown", occurredAt: now() });
+  const item = await c.quickIntake({ category: "wallets", receivedLocationId: (await c.desks())[0].id, color: "Brown" }, crypto.randomUUID());
+  const r = await c.createReport({ category: "wallets", description: "Brown leather wallet", color: "Brown", occurredAt: now() }, crypto.randomUUID());
   assert.equal((await c.runMatches(r.id)).state, "no_match");
   await c.verifyDeposit(item.id, { description: "Leather wallet", privateEvidence: "Coffee stain", storageLocation: "Safe" });
   assert.equal((await c.runMatches(r.id)).state, "matched");

@@ -14,6 +14,7 @@ const jwt=id=>[b64({alg:"HS256",typ:"JWT"}),b64({sub:id,exp:now+3600,role:"authe
 const tokens=new Map(Object.keys(users).map(id=>[jwt(id),id]));
 const cookie=id=>"sb-127-auth-token=base64-"+b64({access_token:jwt(id),refresh_token:"mock-refresh",expires_at:now+3600,expires_in:3600,token_type:"bearer",user:users[id]});
 const report={id:R,institution_id:A,category:"electronics",description:"Silver headphones",color:"silver",location_id:L,occurred_at:occurredAt,status:"open",created_at:occurredAt};
+const KEY="abababab-abab-4bab-8bab-abababababab";
 const item={...report,id:I,status:"available",reference:"CF-0123456789",received_at:occurredAt,received_location_id:L,storage_location:null};
 const claim={id:C,institution_id:A,report_id:R,candidate_id:C,status:"submitted",risk:"high",created_at:occurredAt,updated_at:occurredAt};
 const token="7".repeat(64);
@@ -65,8 +66,9 @@ const mock=createServer(async(req,res)=>{
   }
   let body="";for await(const chunk of req)body+=chunk;const args=body?JSON.parse(body):{};
   assert.equal(args.p_institution_id,A);
+  if(["cf_create_lost_report","cf_register_found_item","cf_quick_intake","cf_submit_claim"].some(f=>p.endsWith("/"+f)))assert.equal(args.p_request_key,KEY);
   if(p==="/rest/v1/rpc/cf_create_lost_report"){
-   assert.equal(role,"student");if(mode==="rate")return error(res,400,"CF429");
+   assert.equal(role,"student");if(mode==="other_details")return error(res,400,"CF422");if(mode==="rate")return error(res,400,"CF429");
    assert.equal(args.p_description,input.description);reportCreates++;return reply(res,200,R);
   }
   if(p==="/rest/v1/rpc/cf_register_found_item"){
@@ -135,8 +137,8 @@ let checks=0;
 try{
  let ready=false;for(let i=0;i<60;i++){try{await fetch(base+"/api/me");ready=true;break;}catch{await delay(150);}}assert.ok(ready,"local Next app not ready");
  const q="?institutionId="+A, path="/api/reports/"+R+"/matches";
- const call=async(label,route,actor,expected,body,inspect)=>{
-  const headers={...(actor?{cookie:cookie(actor)}:{}),...(body?{"content-type":"application/json"}:{})};
+ const call=async(label,route,actor,expected,body,inspect,key=KEY)=>{
+  const headers={...(actor?{cookie:cookie(actor)}:{}),...(body?{"content-type":"application/json"}:{}),...(body&&key?{"idempotency-key":key}:{})};
   const res=await fetch(base+route,{headers,...(body?{method:"POST",body:JSON.stringify(body)}:{})});
   const payload=await res.json();assert.equal(res.status,expected,label+" "+JSON.stringify(payload));
   assert.match(res.headers.get("cache-control")??"",/no-store/);
@@ -172,6 +174,9 @@ try{
  mode="db_failure";await call("database failure",path,S,500,{institutionId:A},p=>assert.equal(p.error.code,"INTERNAL"));
  mode="conflict";await call("existing claim conflict",path,S,409,{institutionId:A},p=>assert.equal(p.error.code,"CONFLICT"));
  mode="rate";await call("report-rate limit","/api/reports",S,429,input,p=>assert.equal(p.error.code,"RATE_LIMITED"));
+ mode="other_details";await call("key already used for other details","/api/reports",S,409,input,p=>assert.equal(p.error.code,"ALREADY_SAVED"));
+ mode="normal";for(const [route,actor,body] of [["/api/reports",S,input],["/api/inventory",F,{...input,privateEvidence:"mock-only-hidden"}],["/api/inventory/quick-intake",F,{institutionId:A,category:"bags",receivedLocationId:L,custodyConfirmed:true}],["/api/recovery/claims",S,claimInput]])for(const key of ["","not-a-key"])
+  await call("nothing is saved without a key: "+route,route,actor,400,body,p=>assert.equal(p.error.code,"INVALID_INPUT"),key);
  mode="membership_failure";await call("membership failure","/api/locations"+q,S,500);
  mode="read_failure";await call("inventory database fault","/api/inventory"+q,F,500);
  mode="normal";
@@ -249,6 +254,9 @@ try{
  await page("session page without a session","/auth/session",null,307,"/auth/sign-in");
  await page("failed sign-out keeps its warning","/auth/session?error=signout",S,200,null,"Sign-out was not confirmed");
  mode="no_membership";await page("account without a campus","/auth/session",S,200,null,"No campus access");
+ mode="other_details";await call("key already used for other details","/api/reports",S,409,input,p=>assert.equal(p.error.code,"ALREADY_SAVED"));
+ mode="normal";for(const [route,actor,body] of [["/api/reports",S,input],["/api/inventory",F,{...input,privateEvidence:"mock-only-hidden"}],["/api/inventory/quick-intake",F,{institutionId:A,category:"bags",receivedLocationId:L,custodyConfirmed:true}],["/api/recovery/claims",S,claimInput]])for(const key of ["","not-a-key"])
+  await call("nothing is saved without a key: "+route,route,actor,400,body,p=>assert.equal(p.error.code,"INVALID_INPUT"),key);
  mode="membership_failure";await page("membership check fault","/auth/session",S,200,null,"We couldn’t check your access");mode="normal";
  await page("campus-wide matches are hidden until they exist","/staff/matches",F,307,"/staff");
  await page("campus-wide history is hidden until it exists","/staff/history",F,307,"/staff");

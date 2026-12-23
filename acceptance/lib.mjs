@@ -73,7 +73,7 @@ export async function team(name) {
 export async function api(who, path, body, { headers = {}, cookie } = {}) {
   const raw = Buffer.isBuffer(body) || typeof body === "string";
   const res = await fetch(base + path, { method: body === undefined ? "GET" : "POST", redirect: "manual", body: raw ? body : body && JSON.stringify(body),
-    headers: { ...(who || cookie ? { cookie: cookie ?? who.cookie() } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers } });
+    headers: { "idempotency-key": randomUUID(), ...(who || cookie ? { cookie: cookie ?? who.cookie() } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers } });
   const text = await res.text();
   let json = {}; try { json = JSON.parse(text); } catch { /* A page, not data. */ }
   return { status: res.status, text, data: json.data ?? null, error: json.error ?? null, headers: res.headers };

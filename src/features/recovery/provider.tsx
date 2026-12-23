@@ -46,6 +46,11 @@ export function useLoad<T>(load: (client: RecoveryClient) => Promise<T>): Loaded
 }
 
 /** Runs one action at a time and keeps its error, so a double click can't submit twice. */
+/** One key per form. It stays the same until the form is saved, whatever happens to the answers in between. */
+export function useFormKey() {
+  const key = useRef<string | null>(null);
+  return { current: () => (key.current ??= crypto.randomUUID()), saved: () => { key.current = null; } };
+}
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<RecoveryError | null>(null);

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { signOut } from "@/app/auth/session/sign-out";
 import { tagNumber, type CaseView, type MatchView, type PickupPass, type RecoveryClient, type Stage } from "@/features/recovery/client";
 import { resetDemo } from "@/features/recovery/demo";
-import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
+import { useAction, useFormKey, useLoad, useRecovery } from "@/features/recovery/provider";
 import { RecoveryRiskByCategory } from "@/types/recovery";
 import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, REPORT_DAYS, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
@@ -147,14 +147,14 @@ export function ReportLost() {
   const client = useRecovery();
   const router = useRouter();
   const { data: locations, error: noPlaces } = useLoad(useCallback((c: RecoveryClient) => c.locations(), []));
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction(), form = useFormKey();
   const [invalid, setInvalid] = useState("");
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
     let input: ReturnType<typeof readItemFields>;
     try { input = readItemFields(new FormData(e.currentTarget), REPORT_DAYS); setInvalid(""); } catch (err) { setInvalid((err as Error).message); return; }
-    void run(async () => { const r = await client.createReport(input); router.push(`/student/reports/${r.id}`); });
+    void run(async () => { const r = await client.createReport(input, form.current()); form.saved(); router.push(`/student/reports/${r.id}`); });
   };
   return (
     <>
@@ -312,7 +312,7 @@ export function Claim({ id, item }: { id: string; item: string }) {
   const client = useRecovery();
   const router = useRouter();
   const { busy, error, run } = useAction();
-  const [short, setShort] = useState("");
+  const [short, setShort] = useState(""), formKey = useFormKey();
   const saved = useLoad(useCallback((c: RecoveryClient) => c.matches(id), [id]));
   // Kept from the first load, so a refused claim doesn't take the form and its text away.
   const [match, setMatch] = useState<MatchView["candidates"][number] | null>(null);
@@ -332,7 +332,8 @@ export function Claim({ id, item }: { id: string; item: string }) {
     if (details.length < 8 || (risk !== "low" && context.length < 10) || (risk === "high" && provenance.length < 15)) { setShort("Write a little more in each box, so staff can check it."); return; }
     setShort("");
     void run(async () => {
-      await client.submitClaim(id, item, { details, ...(risk !== "low" && { context }), ...(risk === "high" && { provenance }) });
+      await client.submitClaim(id, item, { details, ...(risk !== "low" && { context }), ...(risk === "high" && { provenance }) }, formKey.current());
+      formKey.saved();
       router.push(`/student/reports/${id}`);
     });
   };

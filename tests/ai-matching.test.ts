@@ -6,7 +6,7 @@ import type { MatchingEngine, MatchingRequest, MatchingResult } from "../src/fea
 import { matchPhotos, type PhotoRow, type PhotoStore } from "../src/lib/matching/photos";
 import { cleanPhoto } from "../src/lib/photo";
 import { StudentSearchLimit } from "../src/lib/matching/student-limit";
-import { PHOTO_NOT_COMPARED, REPORT_TOO_VAGUE, runAiMatch, type MatchRpc } from "../src/lib/matching/run";
+import { MAX_COMPARED, PHOTO_NOT_COMPARED, REPORT_TOO_VAGUE, runAiMatch, type MatchRpc } from "../src/lib/matching/run";
 
 // Stub engine and stub database: these check the wiring, not the accuracy of any AI provider.
 const scope = { institutionId: "11111111-1111-4111-8111-111111111111", reportId: "22222222-2222-4222-8222-222222222222", studentId: "33333333-3333-4333-8333-333333333333" };
@@ -38,6 +38,7 @@ test("AI candidates are stored through the server RPC and labeled", async () => 
   const { calls, seen, run } = setup(matched);
   assert.deepEqual(await run(), { state: "matched", method: "multimodal", version: "stub-1" });
   assert.deepEqual(calls.map(({ name }) => name), ["cf_ai_match_context", "cf_store_ai_matches"]);
+  assert.equal(calls[0].args.p_limit, 192);
   assert.deepEqual(calls[1].args.p_candidates, [{ found_item_id: wallet, score: 0.99, reasons: ["Similar photo"] }]);
   assert.ok(!JSON.stringify(seen).includes("leak"), "only public features reach the engine");
   assert.ok(!JSON.stringify(seen).includes(scope.studentId));
@@ -60,6 +61,14 @@ test("every unusable AI outcome falls back to the rules matcher", async () => {
     setup(matched, { contextError: "42501" }),
   ];
   for (const { run } of cases) assert.equal(await run(), null);
+});
+
+test("a full search is compared in one go, and more than was asked for is not trusted", async () => {
+  const items = (count: number) => Array.from({ length: count }, (_, n) => ({ ...row, id: wallet.slice(0, -3) + String(n).padStart(3, "0") }));
+  const full = setup(matched, { items: items(MAX_COMPARED) });
+  assert.ok(await full.run());
+  assert.equal(full.seen[0].candidates.length, 192);
+  assert.equal(await setup(matched, { items: items(MAX_COMPARED + 1) }).run(), null);
 });
 
 test("no eligible items means the provider is never called", async () => {

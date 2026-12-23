@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { signOut } from "@/app/auth/session/sign-out";
 import { cleanCode, isCode, neededChecks, needsTwoPeople, tagNumber, type Check, type ClaimDetail, type ClaimRow, type ClaimState, type Handed, type HandoverPreview, type RecoveryClient, type RejectReason, type Stage } from "@/features/recovery/client";
 import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
-import { useAction, useLoad, useRecovery } from "@/features/recovery/provider";
+import { useAction, useFormKey, useLoad, useRecovery } from "@/features/recovery/provider";
 import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
 import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
 import { Brand, CATEGORY_LABEL, ErrorNote, Icon, ItemFields, ItemPicture, Loading, Progress, readItemFields, Reasons, waited, when } from "@/features/ui/parts";
@@ -207,7 +207,7 @@ export function NewItem() {
   const client = useRecovery();
   const router = useRouter();
   const { data: locations } = useLoad(allLocations);
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction(), formKey = useFormKey();
   const [invalid, setInvalid] = useState("");
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -216,7 +216,7 @@ export function NewItem() {
     let fields: ReturnType<typeof readItemFields>;
     try { fields = readItemFields(form); setInvalid(""); } catch (err) { setInvalid((err as Error).message); return; }
     const custodyNote = String(form.get("custodyNote")).trim() || null;
-    void run(async () => { await client.registerFound({ ...fields, privateEvidence: String(form.get("privateEvidence")).trim(), custodyNote }); router.push("/staff/items"); });
+    void run(async () => { await client.registerFound({ ...fields, privateEvidence: String(form.get("privateEvidence")).trim(), custodyNote }, formKey.current()); formKey.saved(); router.push("/staff/items"); });
   };
   return (
     <>
@@ -247,7 +247,7 @@ export function DropOff() {
   const when = useWhen();
   const desks = useLoad(allDesks), items = useLoad(allDeposits);
   const { data: locations } = useLoad(allLocations);
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction(), formKey = useFormKey();
   const [saved, setSaved] = useState<{ item: InventoryRecord; photoError: string | null } | null>(null);
   const [desk, setDesk] = useState("");
   const waiting = items.data;
@@ -256,7 +256,8 @@ export function DropOff() {
     if (busy) return;
     const form = new FormData(e.currentTarget), text = (name: string) => String(form.get(name) ?? "").trim() || null;
     void run(async () => {
-      const item = await client.quickIntake({ category: Category.parse(form.get("category")), receivedLocationId: desk, color: text("color"), description: text("description"), foundLocationId: text("foundLocationId") });
+      const item = await client.quickIntake({ category: Category.parse(form.get("category")), receivedLocationId: desk, color: text("color"), description: text("description"), foundLocationId: text("foundLocationId") }, formKey.current());
+      formKey.saved();
       const photo = photoIn(form);
       let photoError: string | null = null;
       if (photo) { try { await client.addPhoto(item.id, await preparePhoto(photo)); } catch (err) { photoError = (err as Error).message; } }

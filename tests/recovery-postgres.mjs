@@ -154,7 +154,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "grant usage on schema public to service_role;"
     + "alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;"
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
-  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) {
+  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections", "20261224010000_wider_ai_search", "20261224020000_retry_safe_saves"]) {
     const result = await capture(connection(), await readFile("supabase/migrations/" + name + ".sql", "utf8"));
     assert.equal(result.code, 0, result.errors);
   }
@@ -560,5 +560,56 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     // Contradictory photo and description: the engine must answer no_match, which clears old suggestions.
     assert.equal(await service(store([])), "0");
     assert.equal(await sql("select count(*) from public.cf_report_candidates(" + campus + "," + literal(lost) + ")", otherStudent), "0");
+  });
+
+  await t.test("the AI search reaches past the 50 closest items, and words count before time", async () => {
+    const service = async (statement) => sql("set role service_role;" + statement);
+    const lost = await report(thirdStudent, "clothing", "Tartan scarf with fringed hem");
+    const add = (count, description, days) => sql("insert into public.found_items(institution_id,registered_by,category,description,occurred_at) select "
+      + campus + "," + literal(staff) + ",'clothing'," + description + ",now()+interval '" + days + " days' from generate_series(1," + count + ") n returning id");
+    await add(60, "'Plain knit jumper number '||n", 0);
+    const twin = await add(1, "'Tartan scarf, fringed hem'", 40), reworded = await add(1, "'Checked neck wrap with tassels'", 30);
+    const ids = async (...limit) => JSON.parse(await service(call("cf_ai_match_context", campus, literal(lost), literal(thirdStudent), ...limit))).items.map(({ id }) => id);
+    const old = await ids();
+    assert.equal(old.length, 50, "the release before this one gets what it can handle");
+    assert.equal(old[0], twin);
+    assert.ok(!old.includes(reworded));
+    const wide = await ids("192");
+    assert.equal(wide.length, 62); assert.equal(wide[0], twin); assert.ok(wide.includes(reworded));
+    await add(200, "'Wool mitten number '||n", 1);
+    const capped = await ids("192");
+    assert.equal(capped.length, 192); assert.equal(capped[0], twin);
+    for (const bad of ["0", "193", "null"]) await fails("set role service_role;" + call("cf_ai_match_context", campus, literal(lost), literal(thirdStudent), bad), undefined, "22023");
+    for (const user of [thirdStudent, staff]) await fails(call("cf_ai_match_context", campus, literal(lost), literal(thirdStudent), "192"), user, "42501");
+  });
+
+  await t.test("one key saves one record, also when the copies arrive together", async () => {
+    const key = (n) => literal("abcdabcd-0000-4000-8000-" + String(n).padStart(12, "0"));
+    const intake = (k, color = "'teal'", place = desk) => call("cf_quick_intake", campus, "'keys'", literal(place), "true", color, "null", "null", "null", "null", k);
+    const items = () => sql("select count(*) from public.found_items where category='keys'");
+    const before = Number(await items());
+    const copies = await race2(...Array(12).fill([intake(key(1)), staff]));
+    for (const { code, errors } of copies) assert.equal(code, 0, errors);
+    assert.equal(new Set(copies.map(({ output }) => output)).size, 1);
+    assert.equal(Number(await items()), before + 1);
+    assert.equal(await sql("select count(*) from public.case_events where entity_id=" + literal(copies[0].output)), "1");
+    await fails(intake(key(1), "'red'"), staff, "CF422");
+    assert.notEqual(await sql(intake(key(1)), secondStaff), copies[0].output);
+    // A refused save leaves nothing behind, so the corrected form can use the same key.
+    await fails(intake(key(2), "'teal'", classroom), staff, "22023");
+    await sql(intake(key(2)), staff);
+    await fails(intake("null"), staff, "22023");
+    for (const user of [student, outsideStaff]) await fails(intake(key(3)), user, "42501");
+    await fails("select * from cf_recovery.saved_requests", staff, "42501");
+    await fails("select cf_recovery.saved_before(" + campus + "," + key(1) + ",'quick_intake','[]')", staff, "42501");
+
+    // The daily limit counts reports, not the tries it took to send them.
+    const send = call("cf_create_lost_report", campus, "'bags'", "'Quilted tote'", "null", "null", "timestamptz '" + new Date().toISOString() + "'", key(4));
+    const first = await sql(send, thirdStudent);
+    for (let n = 0; n < 11; n++) assert.equal(await sql(send, thirdStudent), first);
+    // Someone whose access ended can't ask what a key saved.
+    const membership = " where institution_id=" + campus + " and user_id=" + literal(thirdStudent);
+    await sql("update public.memberships set active=false" + membership);
+    try { await fails(send, thirdStudent, "42501"); } finally { await sql("update public.memberships set active=true" + membership); }
   });
 });

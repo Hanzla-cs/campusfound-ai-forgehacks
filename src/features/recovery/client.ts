@@ -80,12 +80,12 @@ export interface RecoveryClient {
   desks(): Promise<Location[]>;
   cases(): Promise<CaseView[]>;
   caseById(reportId: string): Promise<CaseView>;
-  createReport(input: Omit<LostReportInput, "institutionId">): Promise<ReportSummary>;
+  createReport(input: Omit<LostReportInput, "institutionId">, key: string): Promise<ReportSummary>;
   /** Reads saved matches. Never starts a search. */
   matches(reportId: string): Promise<MatchView>;
   /** Starts a search. Only call this when the student asks. The photo is compared and never stored. */
   runMatches(reportId: string, photo?: Blob): Promise<MatchView>;
-  submitClaim(reportId: string, candidateId: string, evidence: Evidence): Promise<void>;
+  submitClaim(reportId: string, candidateId: string, evidence: Evidence, key: string): Promise<void>;
   /** The student takes back a claim nobody has decided yet. */
   withdraw(reportId: string): Promise<void>;
   closeReport(reportId: string): Promise<void>;
@@ -96,8 +96,8 @@ export interface RecoveryClient {
   /** Drop-offs nobody has checked yet, longest wait first. */
   deposits(): Promise<InventoryRecord[]>;
   item(id: string): Promise<InventoryRecord>;
-  registerFound(input: Omit<FoundItemInput, "institutionId">): Promise<InventoryRecord>;
-  quickIntake(input: Omit<QuickIntakeInput, "institutionId" | "custodyConfirmed">): Promise<InventoryRecord>;
+  registerFound(input: Omit<FoundItemInput, "institutionId">, key: string): Promise<InventoryRecord>;
+  quickIntake(input: Omit<QuickIntakeInput, "institutionId" | "custodyConfirmed">, key: string): Promise<InventoryRecord>;
   addPhoto(itemId: string, photo: Blob): Promise<void>;
   photos(itemId: string): Promise<{ id: string; url: string }[]>;
   verifyDeposit(itemId: string, input: Omit<VerifyDepositInput, "institutionId">): Promise<void>;
@@ -166,6 +166,11 @@ const FALLBACK: Partial<Record<ErrorCode, string>> = {
   INTERNAL: "The campus system couldn’t confirm this. Reload the page to see what was saved before you try again.",
 };
 type Messages = Partial<Record<ErrorCode | "NETWORK", string>>;
+/** The server saves a form once per key, so sending it again is safe, and safer than starting over. */
+const once = (where: string): Messages => {
+  const again = "We couldn’t confirm this was saved. Send it again from this page. It won’t be saved twice.";
+  return { NETWORK: again, INTERNAL: again, ALREADY_SAVED: `Your first try was saved, without your latest changes. Look for it under ${where}.` };
+};
 
 /** Gives up when no answer comes, as on a weak phone signal. A photo gets longer. */
 async function call<T>(path: string, init?: RequestInit, messages?: Messages): Promise<T> {
@@ -208,9 +213,9 @@ export function liveClient(institutionId: string): RecoveryClient {
   const changed = () => { open = null; listeners.forEach((l) => l()); };
 
   /** Sends one change, then reloads whatever is on screen, also after a refusal: someone else may have acted first. */
-  async function send<T>(path: string, payload: Record<string, unknown>, messages?: Messages): Promise<T> {
+  async function send<T>(path: string, payload: Record<string, unknown>, messages?: Messages, key?: string): Promise<T> {
     try {
-      return await call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, institutionId }) }, messages);
+      return await call<T>(path, { method: "POST", headers: { "content-type": "application/json", ...(key && { "idempotency-key": key }) }, body: JSON.stringify({ ...payload, institutionId }) }, messages);
     } finally { changed(); }
   }
 
@@ -263,7 +268,7 @@ export function liveClient(institutionId: string): RecoveryClient {
       ]);
       return view(report, own, places);
     },
-    createReport: (input) => send<ReportSummary>("/api/reports", input, { NETWORK: "We couldn’t confirm your report was saved. Look in Your reports before you send it again." }),
+    createReport: (input, key) => send<ReportSummary>("/api/reports", input, once("Your reports"), key),
     matches: async (id) => {
       // The server leaves out items this student can't claim anymore.
       const [saved, own] = await Promise.all([candidates(id), claimList()]);
@@ -282,12 +287,13 @@ export function liveClient(institutionId: string): RecoveryClient {
         : await send(path, {}, messages));
       return { state: run.state, candidates: [...run.candidates], canRun: true };
     },
-    submitClaim: async (reportId, candidateId, privateEvidence) => {
+    submitClaim: async (reportId, candidateId, privateEvidence, key) => {
       await send("/api/recovery/claims", { reportId, candidateId, privateEvidence }, {
+        ...once("Your reports"),
         CONFLICT: "This item can’t be claimed right now. It may be reserved, or you’ve already claimed it.",
         INVALID_INPUT: "Your proof isn’t complete. Check every box and try again.",
         RATE_LIMITED: "You’ve sent 5 claims today. Try again tomorrow, or ask at the campus desk.",
-      });
+      }, key);
     },
     withdraw: async (reportId) => {
       const claim = forReport(await claimList("submitted"), reportId)[0], decided = "The desk has already decided this claim, so it can’t be withdrawn.";
@@ -306,14 +312,12 @@ export function liveClient(institutionId: string): RecoveryClient {
     inventory,
     deposits: () => call<InventoryRecord[]>(`/api/inventory${q}&status=unverified`),
     item,
-    registerFound: (input) => send<InventoryRecord>("/api/inventory", input),
-    quickIntake: (input) => send<InventoryRecord>("/api/inventory/quick-intake", { ...input, custodyConfirmed: true }, {
-      NETWORK: "We couldn’t confirm this drop-off was saved. Look for it under Needs checking before you send it again.",
-    }),
+    registerFound: (input, key) => send<InventoryRecord>("/api/inventory", input, once("Found items"), key),
+    quickIntake: (input, key) => send<InventoryRecord>("/api/inventory/quick-intake", { ...input, custodyConfirmed: true }, once("Needs checking"), key),
     addPhoto: async (id, photo) => {
       try {
         await call(`/api/inventory/${at(id)}/images${q}`, { method: "POST", headers: { "content-type": photo.type }, body: photo }, {
-          INVALID_INPUT: "Use a JPEG, PNG or WebP photo under 4 MB.", CONFLICT: "This item can’t take another photo.", NOT_CONFIGURED: "Photos can’t be saved right now. Try again later.",
+          INVALID_INPUT: "Use a JPEG, PNG or WebP photo under 4 MB.", NETWORK: "We couldn’t confirm the photo was saved. Send the same photo again. It won’t be added twice.", CONFLICT: "This item can’t take another photo.", NOT_CONFIGURED: "Photos can’t be saved right now. Try again later.",
         });
       } finally { changed(); }
     },
