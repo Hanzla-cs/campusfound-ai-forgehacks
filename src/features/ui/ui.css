@@ -140,6 +140,33 @@
 .cf-popup h2 { font-size: 29px; line-height: 1.08; font-weight: 780; letter-spacing: -0.02em; padding-right: 36px; }
 .cf-popup .close { position: absolute; right: 8px; top: 34px; width: 44px; height: 44px; border: 0; background: none; color: inherit; cursor: pointer; }
 
+/* Sign-in and page not found */
+.cf .secret { position: relative; }
+.cf .secret .input { padding-right: 94px; }
+.cf .secret button { position: absolute; right: 3px; top: 3px; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--violet-dark); font: inherit; font-weight: 650; cursor: pointer; }
+.cf .lost-page { box-sizing: border-box; max-width: 440px; margin: 0 auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 32px; }
+.cf .signin { box-sizing: border-box; min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 20px; }
+.cf .signin h1 { font-size: 34px; }
+.cf .signin-text p { margin-top: 8px; }
+.cf .signin-text ol { display: none; }
+.cf .signin-foot { font-size: 14px; }
+@media (min-width: 960px) {
+  .cf .signin { max-width: 1240px; padding: 48px 40px 40px; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 440px; gap: 24px 80px; }
+  .cf .signin .brand { grid-column: 1 / -1; justify-self: start; font-size: 22px; }
+  .cf .signin-text, .cf .signin form { align-self: center; }
+  .cf .signin-foot { grid-column: 1 / -1; }
+  .cf .signin h1 { max-width: 9.5em; font-size: 68px; line-height: 1; letter-spacing: -0.035em; font-weight: 780; }
+  .cf .signin-text p { margin-top: 20px; font-size: 20px; }
+  .cf .signin-text ol { display: block; margin-top: 44px; font-size: 17px; }
+  .cf .signin-text li { position: relative; padding: 0 0 22px 44px; }
+  .cf .signin-text strong { display: block; font-size: 19px; }
+  .cf .signin-text li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; width: 26px; height: 26px; box-sizing: border-box; border: 7px solid var(--ink); border-radius: 50%; background: #fff; }
+  .cf .signin-text li:last-child::before { border-color: var(--mint-ring); }
+  .cf .signin-text li:not(:last-child)::after { content: ""; position: absolute; left: 10px; top: 13px; bottom: -13px; width: 6px; background: var(--ink); }
+  .cf .signin .tag-body { padding: 64px 36px 28px; }
+  .cf .signin .tag-stub { padding-inline: 36px; }
+}
+
 /* Staff */
 .cf .staff { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100dvh; }
 .cf .staff > nav { background: #fff; border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100dvh; box-sizing: border-box; }

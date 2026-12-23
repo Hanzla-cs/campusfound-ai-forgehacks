@@ -27,7 +27,7 @@ async function open(who, width = 390, height = 760) {
   };
   await call("POST", at + "/window/rect", { width, height }); await p.go("/auth/sign-in");
   await js("localStorage.setItem('cf-prepared-seen','1')");
-  await p.type("//input[@id='email']", who.email); await p.type("//input[@id='password']", who.password); await p.click("//button[text()='Sign in']");
+  await p.type("//input[@id='email']", who.email); await p.type("//input[@id='password']", who.password); await p.click("//button[text()='Sign in securely']");
   if (!(await L.waitFor(async () => (await p.url()).endsWith("/student"), 10))) throw new Error("could not sign in");
   return p;
 }
@@ -36,7 +36,7 @@ try {
   await L.api(T.s1, `/api/inventory/${m.item.id}/images${T.site.q}`, desk, { headers: { "content-type": "image/jpeg" } });
   const mine = await L.report(T.ben, "electronics", m.text); let p = await open(T.ben); check("sign in by typing", true);
   console.log(p.s.capabilities.browserName, p.s.capabilities.browserVersion, await p.js("return navigator.userAgent + ' inner ' + innerWidth"));
-  await p.go("/student"); check("session survives a reload", await p.wait("Lost something on campus?") && (await p.url()).endsWith("/student"));
+  await p.go("/student"); check("session survives a reload", await p.wait("Lost or found something on campus?") && (await p.url()).endsWith("/student"));
   for (const path of ["/student", "/student/report/lost", "/student/reports", `/student/reports/${mine.id}`, `/student/reports/${mine.id}/matches`, "/student/activity", "/student/profile"]) { await p.go(path); await L.waitFor(() => p.js("return !document.body.innerText.includes('Loading…')"), 10); const [over, w] = await p.js("return [document.documentElement.scrollWidth - document.documentElement.clientWidth, innerWidth]"); check(`layout ${path.replace(mine.id, ":id")}`, over <= 0 && (await p.url()).endsWith(path), `${w}px wide`); await p.shot(path.replace(mine.id, "id").replace(/\//g, "_")); }
   // An iPhone photo: 12 MP, stored sideways with a rotation flag. Upright it is wide.
   const file = `${L.out}/sideways.jpg`; await sharp({ create: { width: 3024, height: 4032, channels: 3, background: "#7a5230" } }).withMetadata({ orientation: 6 }).jpeg().toFile(file);

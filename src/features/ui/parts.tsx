@@ -32,7 +32,8 @@ export function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: num
 const DARK = "#2A3350", SOFT = "#8A93B2";
 const PICTURES: Record<CategoryName, ReactNode> = {
   bags: <><path d="M22 20c0-14 20-14 20 0" fill="none" stroke={DARK} strokeWidth="4" /><rect x="12" y="16" width="40" height="42" rx="13" fill={DARK} /><path d="M20 28h24" stroke={SOFT} strokeWidth="3" strokeLinecap="round" /><rect x="18" y="36" width="28" height="17" rx="5" fill={SOFT} /><path d="M18 42h28" stroke={DARK} strokeWidth="2" /><rect x="29" y="40" width="6" height="6" rx="2" fill="#fff" /></>,
-  electronics: <><rect x="12" y="13" width="40" height="28" rx="4" fill={DARK} /><rect x="16" y="17" width="32" height="20" rx="1" fill={SOFT} /><path d="M5 45h54l-4 7H9z" fill={DARK} /></>,
+  // A charging plug: phones, laptops and headphones are all electronics, so no single one of them is drawn.
+  electronics: <><path d="M23 8v13M41 8v13" stroke={DARK} strokeWidth="6" strokeLinecap="round" /><path d="M13 20h38v9c0 9-8 16-19 16s-19-7-19-16z" fill={DARK} /><path d="M32 45v5c0 5 4 7 9 7h11" fill="none" stroke={DARK} strokeWidth="5" strokeLinecap="round" /><path d="M34 23l-8 10h6l-2 8 8-10h-6z" fill={SOFT} /></>,
   wallets: <><rect x="8" y="17" width="48" height="33" rx="6" fill={DARK} /><path d="M8 26h48" stroke={SOFT} strokeWidth="3" /><rect x="38" y="31" width="18" height="11" rx="4" fill={SOFT} /><circle cx="45" cy="36.5" r="2" fill="#fff" /></>,
   keys: <><circle cx="22" cy="22" r="12" fill="none" stroke={DARK} strokeWidth="6" /><path d="M31 31l22 22M44 44l6-6M50 50l5-5" stroke={DARK} strokeWidth="6" strokeLinecap="round" /></>,
   clothing: <><path d="M22 10l10 6 10-6 15 11-7 11-6-4v27H20V28l-6 4-7-11z" fill={DARK} /><path d="M32 16v39" stroke={SOFT} strokeWidth="3" /></>,

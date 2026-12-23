@@ -1,12 +1,11 @@
-import { Archivo } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { gate } from "@/features/recovery/gate";
 import { RecoveryProvider } from "@/features/recovery/provider";
 import type { Role } from "@/types/contracts";
+import { archivo } from "./font";
 import "./ui.css";
 
-const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 const BLOCKED = {
   forbidden: ["You don’t have access to this area", "Sign in with an account that belongs here."],
   not_configured: ["CampusFound isn’t connected yet", "The campus system isn’t available right now. Try again later, or ask at the campus desk."],

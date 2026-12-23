@@ -63,7 +63,7 @@ export function Home() {
   return (
     <>
       <div className="topbar"><Brand href="/student" /><DemoLabel /></div>
-      <h1 style={{ fontSize: 36 }}>Lost something on campus?</h1>
+      <h1 style={{ fontSize: 30 }}>Lost or found something on campus?</h1>
       <div className="pair">
         <Link className="btn" href="/student/report/lost">I lost something</Link>
         <Link className="btn plain" href="/student/report/found">I found something</Link>
@@ -72,8 +72,8 @@ export function Home() {
       {!data && !error && <Loading />}
       {data && !active && <p className="mute">When you report something, its tag appears here.</p>}
       {active && (
-        <section aria-label="Your tag">
-          <h2 style={{ marginBottom: -14 }}>Your tag</h2>
+        <section aria-label="Your recovery tag">
+          <h2 style={{ marginBottom: -4 }}>Your recovery tag</h2>
           <Link href={nextHref(active)} style={{ textDecoration: "none", display: "block" }}>
             <ItemTag id={active.report.id} name={active.report.description} category={active.report.category} stage={active.stage} detail={place(active)}
               stub={<><strong style={{ fontSize: 17 }}>{statusOf(active)[0]}</strong><p className="small">{statusOf(active)[1]}</p></>} />
@@ -93,9 +93,9 @@ const unseen = () => { try { return localStorage.getItem(SEEN) !== "1"; } catch 
 function Tips() {
   return (
     <ul className="tips">
-      <li><i><Icon name="camera" size={24} /></i><span><strong>Take a photo</strong>Backpack, laptop, earbuds.</span></li>
-      <li><i><Icon name="eye" size={24} /></i><span><strong>Remember a hidden mark</strong>A scratch or sticker only you know.</span></li>
-      <li><i><Icon name="phone" size={24} /></i><span><strong>Keep it on your own phone</strong>We don’t store these photos.</span></li>
+      <li><i><Icon name="camera" size={24} /></i><span><strong>Photograph your valuables</strong>Backpack, laptop, earbuds.</span></li>
+      <li><i><Icon name="eye" size={24} /></i><span><strong>Remember a unique identifying mark</strong>A scratch or sticker only you know.</span></li>
+      <li><i><Icon name="phone" size={24} /></i><span><strong>Keep your evidence private</strong>Keep these reference photos on your own device.</span></li>
     </ul>
   );
 }
@@ -114,11 +114,11 @@ function PreparedPopup() {
           <span className="tag-hole" style={{ borderColor: "#b7a3ff" }} />
           <button type="button" className="close" aria-label="Close" onClick={() => ref.current?.close()}><Icon name="close" size={24} /></button>
           <div className="tag-body stack" style={{ gap: 18 }}>
-            <h2 id="prepared-title">Be prepared before it’s lost</h2>
+            <h2 id="prepared-title">Keep your belongings protected</h2>
             <Tips />
             <div className="stack" style={{ gap: 2 }}>
               <button type="button" className="btn" onClick={() => { remember(); router.push("/student/protect"); }}>Show me how</button>
-              <button type="button" className="btn quiet" onClick={() => ref.current?.close()}>Maybe later</button>
+              <button type="button" className="btn quiet" onClick={() => ref.current?.close()}>Continue to CampusFound</button>
             </div>
           </div>
         </div>
@@ -130,7 +130,7 @@ export function Protect() {
   return (
     <>
       <Top back="Profile" href="/student/profile" />
-      <h1>Be prepared before it’s lost</h1>
+      <h1>Keep your belongings protected</h1>
       <p className="mute">Two minutes now can help you get a lost item back later.</p>
       <div className="card"><Tips /></div>
       <div className="card stack">

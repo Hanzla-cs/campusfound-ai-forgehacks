@@ -249,6 +249,7 @@ try{
  await signIn("student sign-in opens the student dashboard","student@example.test","mock-password","/student");
  await signIn("staff sign-in opens the staff dashboard","staff@example.test","mock-password","/staff");
  await signIn("wrong password stays on sign-in","staff@example.test","wrong","/auth/sign-in?error=failed");
+ await page("wrong address offers a way back","/student/nothing-here",S,404,null,"Go to my home page");
  await page("session page sends a student on","/auth/session",S,307,"/student");
  await page("session page sends staff on","/auth/session",F,307,"/staff");
  await page("session page without a session","/auth/session",null,307,"/auth/sign-in");
