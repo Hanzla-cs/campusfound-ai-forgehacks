@@ -34,7 +34,7 @@ export async function startApp(extra = {}) {
   for (let i = 0; i < 100; i++) { if (app.exitCode !== null) throw new Error("The app stopped while starting"); try { await fetch(base + "/api/me"); return; } catch { await delay(150); } }
   throw new Error("The app did not start");
 }
-export async function stopApp() { const gone = new Promise((r) => app.once("exit", r)); app.kill(); await gone; }
+export async function stopApp() { const gone = new Promise((r) => app.once("exit", r)), late = setTimeout(() => app.kill("SIGKILL"), 8_000); app.kill(); await gone; clearTimeout(late); }
 export const container = (action, name) => execFileSync("docker", [action, `supabase_${name}_${CF_STACK}`], { stdio: "pipe" });
 export async function waitFor(check, seconds = 40) { for (let i = 0; i < seconds * 4; i++) { if (await check().catch(() => false)) return true; await delay(250); } return false; }
 /** Runs SQL as the database owner. Only for setup a user cannot do, such as making a pass old. */

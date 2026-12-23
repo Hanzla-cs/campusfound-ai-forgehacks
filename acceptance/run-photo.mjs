@@ -24,20 +24,35 @@ const sum = (r) => `${r.status} ${r.data?.state ?? r.error?.code} ${r.data?.meth
 const storageReads = (path) => execFileSync("docker", ["logs", "--since", "120s", `supabase_kong_${process.env.CF_STACK ?? "sbproj"}`], { stdio: "pipe", maxBuffer: 1e8 }).toString().split(path).length - 1;
 
 const cases = {
+  // Both directions, because the service credential bypasses the database's own access rules.
   S01: async (t) => {
-    const a = await L.team("A"), b = await L.team("B"), text = L.unique("Folding gadget");
-    const own = await withPhoto(a.s1, text), other = await withPhoto(b.s1, text), mine = await L.report(a.ana, "electronics", text), theirs = await L.report(b.ana, "electronics", text);
-    const res = await send(a.ana, mine.id, RED2); t.note(`Own campus: ${sum(res)}`);
-    t.expect(res.data?.method === "multimodal" && res.data.candidates.length === 1, "control: own campus item not matched by photo");
-    t.expect(storageReads(own.path) > 0, "control: reading a photo does not show in the storage log");
-    for (const [name, r] of [["other campus in the address", await send(a.ana, mine.id, RED2, { site: b.site.id })], ["other campus's report", await send(a.ana, theirs.id, RED2)], ["both", await send(a.ana, theirs.id, RED2, { site: b.site.id })]]) {
-      t.note(`${name}: ${sum(r)}`); t.expect(!r.data?.candidates?.length, name + " gave a suggestion"); t.expect(r.status >= 400, name + " was not refused");
+    const a = await L.team("A"), b = await L.team("B"), text = L.unique("Folding gadget"), at = { A: { ...a, photo: RED2, color: "red", text: text + " alphamark" }, B: { ...b, photo: BLUE, color: "blue", text: text + " betamark" } };
+    for (const k of ["A", "B"]) { at[k].item = await withPhoto(at[k].s1, at[k].text, k === "A" ? RED : BLUE); at[k].report = await L.report(at[k].ana, "electronics", at[k].text); }
+    for (const [me, them] of [["B", "A"], ["A", "B"]]) {
+      const m = at[me], o = at[them], before = storageReads(o.item.path), sees = (r) => r.text.includes(o.item.id) || r.text.toLowerCase().includes(them === "A" ? "alphamark" : "betamark"); reset();
+      const own = await send(m.ana, m.report.id, m.photo), sent = read().map((x) => JSON.parse(x));
+      t.expect(own.data?.method === "multimodal" && own.data.candidates.length === 1 && !sees(own), `control: Campus ${me} did not match only its own item, ${sum(own)}`); t.expect(storageReads(m.item.path) > 0, "control: reading a photo does not show in the storage log");
+      t.expect(sent.length > 1 && !JSON.stringify(sent).toLowerCase().includes(them === "A" ? "alphamark" : "betamark"), `Campus ${them}'s description was sent to the AI`); t.expect(sent.flatMap((x) => x.images ?? []).every((c) => c === m.color), `Campus ${them}'s photo was sent to the AI`);
+      reset();
+      for (const [name, id, site, photo] of [["own report, other campus", m.report.id, o.site.id, true], ["other campus's report", o.report.id, m.site.id, true], ["other report and campus", o.report.id, o.site.id, true], ["other report and campus, no photo", o.report.id, o.site.id, false], ["own report, other campus, no photo", m.report.id, o.site.id, false]]) {
+        const r = photo ? await send(m.ana, id, m.photo, { site }) : await L.api(m.ana, `/api/reports/${id}/matches`, { institutionId: site });
+        t.note(`Campus ${me} student, ${name}: ${sum(r)}`); t.expect(r.status >= 400 && !r.data && !sees(r), `${name} was not refused`);
+      }
+      const staff = await send(m.s1, o.report.id, m.photo, { site: o.site.id }); t.note(`Campus ${me} staff: ${sum(staff)}`); t.expect(staff.status === 403, "staff not refused");
+      t.expect(!read().length, "a refused request reached the AI"); t.expect(storageReads(o.item.path) === before, `a Campus ${them} photo was read`);
+      const p = await L.view(m.ana); await p.go(`/student/reports/${o.report.id}/matches`); await p.waitForLoadState("networkidle"); const html = (await p.content()).toLowerCase(); t.expect(!html.includes(them === "A" ? "alphamark" : "betamark"), "the browser page shows the other campus's report or item"); if (me === "B") await t.shot(p); await p.done();
+      // As if the AI engine had answered with the other campus's item.
+      const args = { p_institution_id: m.site.id, p_report_id: m.report.id, p_student_id: m.ana.id, p_method: "multimodal", p_version: "stand-in" }, stored = async () => JSON.stringify((await L.admin.from("match_candidates").select("found_item_id").eq("report_id", m.report.id)).data);
+      const was = await stored(), put = (ids) => L.admin.rpc("cf_store_ai_matches", { ...args, p_candidates: ids.map((id) => ({ found_item_id: id, score: 0.9, reasons: ["Similar description"] })) });
+      const good = await put([m.item.id]); t.expect(!good.error, "control: storing the own item failed: " + good.error?.message);
+      const foreign = await put([m.item.id, o.item.id]); t.expect(!!foreign.error, "a foreign item was accepted"); t.expect(was !== "null" && await stored() === was, "a foreign item changed what is stored");
+      // A photo row of the own item that points at the other campus's file, as if the table had been tampered with.
+      // A path is unique, so the other campus's row goes away first and comes back afterwards. The files stay.
+      const swap = (del, own, back = "") => L.sql(`begin; delete from public.item_images where found_item_id='${del}'; update public.item_images set object_path='${own}' where found_item_id='${m.item.id}'; ${back} commit;`), tampered = swap(o.item.id, o.item.path);
+      if (!tampered.ok) throw new Error("setup: " + tampered.text.trim());
+      const r = await send(m.ben, (await L.report(m.ben, "electronics", m.text)).id, m.photo); t.note(`Tampered photo path: ${sum(r)}`); t.expect(storageReads(o.item.path) === before && !r.data?.candidates?.length, "a tampered path let the server use the other campus's photo");
+      const undone = swap(o.item.id, m.item.path, `insert into public.item_images(institution_id,found_item_id,object_path) values('${o.site.id}','${o.item.id}','${o.item.path}');`); if (!undone.ok) throw new Error("setup: " + undone.text.trim());
     }
-    t.expect(storageReads(other.path) === 0, "a Campus B photo was read"); t.expect(!res.text.includes(other.id), "Campus B's item id was named");
-    // A row of this campus's own item that points at the other campus's file, as if the table had been tampered with.
-    const bad = await L.admin.from("item_images").update({ object_path: other.path }).eq("found_item_id", own.id);
-    if (bad.error) t.note("The database itself refuses a photo path of another campus");
-    else { const r = await send(a.ben, (await L.report(a.ben, "electronics", text)).id, RED2); t.note(`Tampered path: ${sum(r)}`); t.expect(storageReads(other.path) === 0, "a tampered path let the server read Campus B's photo"); t.expect(!r.data?.candidates?.length, "a tampered path still gave a suggestion"); }
   },
   S02: async (t) => { const a = await L.team(), text = L.unique("Folding gadget"), item = await withPhoto(a.s1, text), r = await L.report(a.ana, "electronics", text); reset(); const res = await send(a.ben, r.id, RED2); t.note(sum(res)); t.expect(res.status >= 400 && !res.data, "not refused"); t.expect(!read().length, "the AI was called"); t.expect(storageReads(item.path) === 0, "a desk photo was read"); },
   S03: async (t) => { const a = await L.team(), text = L.unique("Folding gadget"); await withPhoto(a.s1, text); const r = await L.report(a.ana, "electronics", text); reset(); const x = await send(null, r.id, RED2, { site: a.site.id }), y = await send(a.s1, r.id, RED2); t.note(`Signed out ${sum(x)}, staff ${sum(y)}`); t.expect(x.status === 401 && y.status === 403, "not refused"); t.expect(!read().length, "the AI was called"); },
