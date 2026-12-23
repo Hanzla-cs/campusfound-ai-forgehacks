@@ -3,16 +3,15 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-// Captured read-only hosted ledger, 2026-12-21, after both reviewed migrations were applied. Refresh it before deploying.
+// Captured read-only hosted ledger, 2026-12-23, after the reviewed corrections were applied. Refresh it before deploying.
 const observed = [
   { version: "20261220183702", sha256: "7fb83aab626387c40643d692aafbdef729bfb48974559aedb008419740ac8c61" },
   { version: "20261220183703", sha256: "175280bc84736288d4c05cd5abd6e633da250b05ee8b52379dc9c1df651f1e0d" },
   { version: "20261221072112", sha256: "f339527751f9bd5b774b30b4704107cdd03fc6149c14868b2ab7964211f30285" },
   { version: "20261221210000", sha256: "1752078f9986f02a39fd335dbfd849f9c135ecc2138571db1f245fbf4b996637" },
+  { version: "20261223180027", sha256: "ca6e3e3787e0b92a9a6e8c3c09e4cd14b22626c13ba46f53e0513a03db40bf39" },
 ];
-// Written and tested locally. The project owner approves applying it to the hosted database separately.
-const pending = ["20261224000000"];
-test("the four hosted migrations are unchanged, and only the reviewed one is waiting", async () => {
+test("the five hosted migrations are unchanged, and none is waiting", async () => {
   const dir="supabase/migrations";
   const files=(await readdir(dir)).filter(x=>x.endsWith(".sql")).sort();
   assert.deepEqual(files, [
@@ -20,7 +19,7 @@ test("the four hosted migrations are unchanged, and only the reviewed one is wai
     "20261220183703_rules_matching.sql",
     "20261221072112_core_recovery_engine.sql",
     "20261221210000_recovery_hardening_and_dropoff.sql",
-    "20261224000000_recovery_corrections.sql",
+    "20261223180027_recovery_corrections.sql",
   ]);
   const versions=files.map(f=>{
     const m=f.match(/^(\d{14})_.+\.sql$/); assert.ok(m, "valid 14-digit filename");
@@ -32,5 +31,5 @@ test("the four hosted migrations are unchanged, and only the reviewed one is wai
     const content=(await readFile(dir+"/"+file, "utf8")).replaceAll("\r\n", "\n");
     assert.equal(createHash("sha256").update(content).digest("hex"),entry.sha256);
   }
-  assert.deepEqual(versions, [...observed.map(o=>o.version), ...pending]);
+  assert.deepEqual(versions, observed.map(o=>o.version));
 });

@@ -154,7 +154,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "grant usage on schema public to service_role;"
     + "alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;"
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
-  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261224000000_recovery_corrections"]) {
+  for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) {
     const result = await capture(connection(), await readFile("supabase/migrations/" + name + ".sql", "utf8"));
     assert.equal(result.code, 0, result.errors);
   }
