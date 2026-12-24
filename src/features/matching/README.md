@@ -43,7 +43,9 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
   - `rules_only` strips stopwords, standalone color adjectives, and bare category-echo words (`"wallet"`, `"bag"`, etc.), then requires `>= 20%` description keyword overlap, `>= 2` shared specific words (or `>= 1` plus matching color or location), and `score >= 0.45`.
 
 - **Contradicting attributes:** place, time and color used to carry a pair with weak text (0.40 to 0.43) over the total. A red Nike hoodie was suggested for a navy Adidas one that way. The thresholds and weights are unchanged. Instead:
-  - Two descriptions that each name a maker, with none in common, never match. "Maybe Nike", "not Nike" and "Nike sticker" name no maker, and neither does what is inside a bag.
+  - Two descriptions that each name a listed maker for the item itself, with none in common, don't match. A maker counts in the description of the item ("black Nike backpack") and, after "with" or "has", next to a mark ("with a Nike logo", "has Adidas stripes", "with Nike on the front").
+  - "Maybe Nike", "not Nike" and "Nike sticker" name no maker. Neither do things inside or with the item ("with a MacBook inside", "with a hoodie with a Nike logo") or places ("in the Dell computer lab", "near the Nike store").
+  - These are word rules, not understanding. A wording they don't know names no maker, and the pair is then judged by similarity and color as before.
   - The color of the item and the color of a part (zipper, strap, handle, lid, lace, lining, sole, trim, stripe, logo, button) are read apart. "Red backpack with a white zipper" is a red item with a white zipper.
   - Two contradicting colors always refuse a pair. One refuses it unless the text (0.72 or more) or the photo (0.70 or more) is strong, and then it is listed after every item without a contradiction. Near colors such as navy and black, blue and green, or silver and gray, don't contradict.
   - A color or part that one side doesn't name, or names with doubt ("maybe red"), changes nothing.
@@ -130,5 +132,14 @@ Run with the same inputs on `355c2ee` and on this code. The text and photo simil
 | Right: Sony headphones | 0.808 | shown 0.90 | shown 0.90 | shown 0.85 | shown 0.85 |
 
 The 100 synthetic cases give the same result before and after, by rules: 62 of 65 right items found, 0 of 35 wrong suggestions, 10 of 10 fishing attempts blocked. They hold no contradiction of this kind, so they show that nothing got worse, not that the correction works.
+
+The search without AI, on a local PostgreSQL 17 with near-identical bags, in seconds per search:
+
+| Report | Items | Before `20261224075000` | With it |
+| --- | --- | --- | --- |
+| Names a maker and a part color | 300 | 0.28 | 0.65 |
+| | 900 | 0.73 | 1.9 |
+| Names neither | 300 | 0.22 | 0.24 |
+| | 900 | 0.64 | 0.70 |
 
 One contradiction alone can still be shown, on purpose: people do get one color wrong. Staff decide on the evidence.

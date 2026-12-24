@@ -835,6 +835,24 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.equal(await match(await report(student, "bags", "Backpack with orange zipper", "null"), student), "1", "nothing named, nothing contradicted");
   });
 
+  await t.test("the rules matcher reads a maker's logo, and not a maker's store, and stays quick with many items", async () => {
+    await newDay();
+    const add = (category, description) => sql(call("cf_register_found_item", campus, literal(category), literal(description), "'Red'", "null", "now()", "'Test inventory evidence'", "null"), staff);
+    const found = async (category, description) => match(await report(student, category, description, "'Red'"), student);
+    await add("bags", "Quilted rucksack, mesh pocket, with an Adidas logo");
+    assert.equal(await found("bags", "Quilted rucksack, mesh pocket, with Nike logo"), "0", "two logos, two bags");
+    assert.equal(await found("bags", "Quilted rucksack, mesh pocket, has Nike swoosh"), "0");
+    assert.equal(await found("bags", "Quilted rucksack, mesh pocket, with a towel with Nike logo"), "1", "the logo is the towel's");
+    assert.equal(await found("bags", "Quilted rucksack, mesh pocket, left near the Nike store"), "1", "a store is a place");
+    await add("electronics", "Foldable headphones over ear, Sony");
+    assert.equal(await found("electronics", "Foldable headphones over ear, left in the Dell computer lab"), "1");
+    // Before each step ran for all items at once, 300 items took over 3 seconds.
+    await sql("insert into public.found_items(institution_id,category,description,color,occurred_at,status,registered_by) select institution_id,category,'Quilted rucksack, mesh pocket, orange zipper, Adidas '||n,color,occurred_at,status,registered_by from public.found_items, generate_series(1,300) n where description='Quilted rucksack, mesh pocket, with an Adidas logo'");
+    const target = await report(student, "bags", "Quilted rucksack, mesh pocket, white zipper, Adidas", "'Red'"), started = Date.now();
+    assert.equal(await match(target, student), "3");
+    assert.ok(Date.now() - started < 3000, "took " + (Date.now() - started) + " ms");
+  });
+
   const history = (user, { statuses = "null", search = "null", before = "null,null", limit = 25, site = institution } = {}) =>
     sql("select coalesce(json_agg(h), '[]') from public.cf_claim_history(" + [literal(site), statuses, search, before, limit].join(",") + ") h", user).then(JSON.parse);
   const historyCall = (...args) => "select * from public.cf_claim_history(" + args.join(",") + ")";

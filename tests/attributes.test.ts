@@ -89,6 +89,19 @@ test("the color of the item and the colors of its parts are read apart", () => {
   for (const [category, text, main, parts] of WORDED) { assert.deepEqual(mainColors(null, text, category), main, text); assert.deepEqual(partColors(text), parts, text); }
   assert.deepEqual(mainColors("Green", "Red bag", "bags"), ["green"], "the color field decides");
 });
+const MARKED: [MatchInput["category"], string, string[]][] = [
+  ["bags", "Black backpack with Nike logo", ["nike"]], ["bags", "Backpack with a Nike logo", ["nike"]], ["bags", "Backpack has Nike swoosh", ["nike"]], ["bags", "Backpack has Adidas stripes", ["adidas"]],
+  ["bags", "Backpack with Under Armour branding, laptop inside", ["under armour"]], ["bags", "Backpack with orange zipper and white Puma logo", ["puma"]], ["bags", "Backpack with a logo of Nike", ["nike"]],
+  ["bags", "Backpack with the word Adidas", ["adidas"]], ["bags", "Backpack with Nike on the front", ["nike"]], ["electronics", "Laptop with a Dell logo", ["dell"]], ["bottles", "Bottle with Yeti logo", ["yeti"]], ["keys", "Key with a Toyota logo", ["toyota"]],
+  ["bags", "Backpack with a hoodie with a Nike logo", []], ["bags", "Backpack with a towel with Nike logo", []], ["bags", "Backpack with a jersey, Nike logo on it", []], ["bags", "Backpack with a Nike logo hoodie inside", []], ["bags", "Backpack with a Nike logo keychain", []], ["bags", "Backpack, Nike logo sticker on it", []],
+  ["bags", "Backpack with a MacBook inside", []], ["bags", "Backpack with Nike shoes", []], ["bags", "Backpack containing a shirt with Nike logo", []], ["bags", "Backpack with no Nike logo", []], ["bags", "Backpack without Nike logo", []],
+  ["electronics", "Laptop with Nike logo sticker", []], ["bags", "Maybe with a Nike logo", []], ["bags", "Nike backpack with Adidas stripes", ["adidas", "nike"]],
+];
+const PLACED: [MatchInput["category"], string, string[]][] = [
+  ["electronics", "Headphones left in the Dell computer lab", []], ["bags", "Backpack left near the Nike store", []], ["bags", "Backpack left near Nike", []], ["electronics", "Sony headphones left in the Dell computer lab", ["sony"]],
+  ["bags", "Nike backpack left near the Adidas store", ["nike"]], ["bags", "In the Adidas store I left my Nike backpack", ["nike"]], ["bags", "Backpack from the Nike store", ["nike"]], ["bags", "Dark blue backpack from Adidas", ["adidas"]],
+  ["bags", "Backpack by Nike left in the computer lab", ["nike"]], ["bags", "Lost my Nike backpack in the library near the lab", ["nike"]], ["bags", "Black Nike gym bag at the center", ["nike"]], ["electronics", "Laptop, found at the Microsoft office", []],
+];
 test("a maker counts only when the description names it for the item itself", () => {
   const cases: [MatchInput["category"], string, string[]][] = [
     ["bags", "Black backpack with a MacBook and Nike shoes inside", []], ["bags", "Backpack, Nike keychain on it", []],
@@ -98,7 +111,7 @@ test("a maker counts only when the description names it for the item itself", ()
     ["electronics", "TI-84 calculator", ["texas instruments"]], ["bottles", "Apple green bottle", []], ["bottles", "HydroFlask, 32 oz", ["hydro flask"]],
     ["clothing", "Levi's denim jacket", ["levis"]], ["clothing", "The North Face jacket", ["north face"]], ["keys", "Keys with an Apple AirTag", []], ["wallets", "Champion of nothing", []],
   ];
-  for (const [category, text, makers] of cases) assert.deepEqual(brandsIn(text, category), makers, text);
+  for (const [category, text, makers] of [...cases, ...MARKED, ...PLACED]) assert.deepEqual(brandsIn(text, category), makers, text);
   assert.equal(brandsConflict("Apple Beats headphones", "Beats headphones", "electronics"), false);
   assert.equal(brandsConflict("Hoodie", "Nike hoodie", "clothing"), false);
 });
@@ -146,6 +159,12 @@ test("the right backpack is suggested alone when a look-alike lies beside it", a
   const result = await engine.rank({ lost: RED_NIKE, candidates: [{ id: id(1), features: ADIDAS }, { id: id(2), features: right }] });
   assert.deepEqual(result.state === "matched" && result.candidates.map((c) => c.id), [id(2)]);
 });
+test("a maker named by its logo contradicts another maker, and a place contradicts nothing", () => {
+  for (const [a, b] of [["Black backpack with Nike logo", "Black Adidas backpack"], ["Backpack with a Nike logo", "Backpack with an Adidas logo"], ["Backpack has Nike swoosh", "Backpack has Adidas stripes"]])
+    for (const similarity of [0.4, 0.432, 0.6, 0.95]) { assert.equal(score(said("bags", a, "Black"), said("bags", b, "Black"), similarity).shown, false, a); assert.equal(rankByRules(said("bags", a, "Black"), [{ id: id(1), features: said("bags", b, "Black") }]).state, "no_match"); }
+  assert.equal(score(said("electronics", "Headphones left in the Dell computer lab", null), said("electronics", "Sony headphones over ear", null), 0.6).shown, true);
+  assert.equal(score(said("bags", "Backpack left near the Nike store", null), said("bags", "Adidas backpack", null), 0.6).shown, true);
+});
 test("rules alone refuse the same contradictions", () => {
   const twice = rankByRules(said("bags", "Red backpack, white zipper", "Red"), [{ id: id(1), features: said("bags", "Navy backpack, orange zipper", "Navy") }]);
   assert.equal(twice.state, "no_match", "every word but the colors fits, and there are two of those");
@@ -167,7 +186,8 @@ before(async () => {
 after(() => db.close());
 test("the database reads makers and colors the same way", async () => {
   const texts = [...BRANDS.flatMap(({ alias }) => [`Black ${alias} thing`, `${alias.toUpperCase()}!`, `thing with a ${alias} sticker`]), ...WORD_LISTS.extras.split("|").map((x) => `Nike ${x} on it, Sony ${x}`),
-    "Not a Nike bag", "like an Adidas", "like Puma", "maybe Sony", "Nike or Puma", "Levi's jacket", "Apple green Nalgene bottle", "Nike backpack holding a Puma ball", "", "Nike, Puma & Sony", "I think Nike", "Nike has Puma"]
+    "Not a Nike bag", "like an Adidas", "like Puma", "maybe Sony", "Nike or Puma", "Levi's jacket", "Apple green Nalgene bottle", "Nike backpack holding a Puma ball", "", "Nike, Puma & Sony", "I think Nike", "Nike has Puma", ...[...MARKED, ...PLACED].map(([, text]) => text),
+    ...WORD_LISTS.marks.flatMap((x) => [`Bag with Nike ${x}`, `Bag with ${x} of Sony`, `Nike ${x} patch`]), ...WORD_LISTS.carried.flatMap((x) => [`Bag with ${x} Nike logo`, `Bag with Nike logo ${x}`]), ...WORD_LISTS.stores.flatMap((x) => [`Bag in the Nike ${x}`, `Bag near a Sony repair ${x}`])]
     .flatMap((text) => Category.options.map((category) => ({ text, category })));
   const { rows } = await db.query<{ n: number; r: string[] }>("select n, cf_recovery.brands(t->>'text', (t->>'category')::public.cf_category) r from jsonb_array_elements($1::jsonb) with ordinality x(t,n)", [JSON.stringify(texts)]);
   assert.equal(rows.length, texts.length);
@@ -186,9 +206,9 @@ test("the database reads makers and colors the same way", async () => {
     ...loose.flatMap((w) => [`${w} bag`, `${w} zipper`, `blue ${w} bag with ${w} strap`]), ...extras.split("|").map((x) => `Blue bag, red ${x}, red nice ${x}`), ...Object.keys(COLOR_BASE).map((c) => `Bag, ${c} logo, ${c}`),
     ...["maybe", "possibly", "perhaps", "probably", "might", "unsure", "not", "no", "without", "like", "think", "or", "with", "in", "on", "has", "holding"].map((w) => `Red bag ${w} blue strap`),
     ...[DEV_INVENTORY, HELD_OUT_INVENTORY].flat().map((i) => i.features.description), "White Sox cap, Red Bull logo", "Black Diamond red helmet", "Hot pink, off white & royal blue stripes!", "Zipper is matte black and red strap"].map((t) => typeof t === "string" ? { category: "bags" as const, text: t } : t);
-  const told = await db.query<{ n: number; main: string[]; parts: Record<string, string[]> }>("select n, cf_recovery.main_colors(null, t->>'text', (t->>'category')::public.cf_category) main, (select coalesce(jsonb_object_agg(part, colors), '{}') from cf_recovery.part_colors(t->>'text')) parts from jsonb_array_elements($1::jsonb) with ordinality x(t,n)", [JSON.stringify(says)]);
+  const told = await db.query<{ n: number; main: string[]; parts: Record<string, string[]> }>("select n, cf_recovery.main_colors(null, t->>'text', (t->>'category')::public.cf_category) main, cf_recovery.part_colors(t->>'text') parts from jsonb_array_elements($1::jsonb) with ordinality x(t,n)", [JSON.stringify(says)]);
   assert.equal(told.rows.length, says.length);
   for (const { n, main, parts: read } of told.rows) { assert.deepEqual(main, mainColors(null, says[n - 1].text, says[n - 1].category), says[n - 1].text); assert.deepEqual(read, partColors(says[n - 1].text), says[n - 1].text); }
-  const counted = await db.query<{ a: string; b: string; r: number }>("select x.t a, y.t b, cf_recovery.color_contradictions(null, x.t, null, y.t, 'bags') r from unnest($1::text[]) x(t), unnest($1::text[]) y(t)", [WORDED.map(([, text]) => text)]);
+  const counted = await db.query<{ a: string; b: string; r: number }>("select x.t a, y.t b, cf_recovery.color_contradictions(cf_recovery.main_colors(null, x.t, 'bags'), cf_recovery.part_colors(x.t), null, y.t, 'bags') r from unnest($1::text[]) x(t), unnest($1::text[]) y(t)", [WORDED.map(([, text]) => text)]);
   for (const { a, b, r } of counted.rows) assert.equal(r, colorContradictions(said("bags", a, null), said("bags", b, null)), `${a} / ${b}`);
 });

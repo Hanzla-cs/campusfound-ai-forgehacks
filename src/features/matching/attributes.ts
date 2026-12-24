@@ -33,14 +33,28 @@ const EXTRAS = "keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stic
 const UNSURE = / (?:maybe|possibly|perhaps|probably|might|unsure|not sure|i think|or) /;
 /** What follows is usually what was in it or on it. */
 const CONTENTS = / (?:with|containing|inside|holding|has|had) .*$/;
+/** "With a Nike logo" does name the item's maker. "With a hoodie with a Nike logo" names the hoodie's. */
+const MARKS = "logo|logos|swoosh|stripe|stripes|branding|brand|emblem|symbol|lettering|print|text|label";
+const WORN = "shoe|shoes|sneakers|trainers|cleats|boots|sandals|slippers|jersey|uniform|tracksuit|trousers|coat|sweater|towel|ball|racket|umbrella|tablet|charger|hoodie|jacket|shirt|shirts|sweatshirt|pants|shorts|socks|hat|cap|gloves|clothes|keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge";
+const CARRIED = `${WORN}|laptop|phone|bottle|wallet|pouch|bag|notebook|inside|containing|holding`;
+/** "In the Dell computer lab" and "near the Nike store" are places. "From the Nike store" is where it was made or sold. */
+const STORES = "store|stores|shop|outlet|lab|labs|laboratory|building|center|centre|showroom|dealership|dealer|booth|stand|kiosk|counter|lounge|office|arena|stadium|section|aisle";
+const PLACES = new RegExp(` (?:in|at|to|on|into|inside|near|outside|behind|beside|under|opposite|by the) (?:the )?(?:(?!(?:in|at|by|to|on|into|inside|near|from|outside|behind|beside|under|opposite|left|lost|found|with|has|had|and|the|a|an) )[a-z0-9]+ ){1,3}(?:${STORES})(?= )`, "g");
+const NOT_ITS = "(?<! (?:not|not a|not an|like|like a|like an|no|without|without a|without the|near|near the|at|at the|outside|outside the|behind|behind the|beside|beside the|opposite|opposite the|next to|next to the))";
+
+/** After "with": the maker before or after a mark, or "on it", with nothing carried in between. */
+const LEAD = `^ (?:with|has|had) (?:(?!(?:${CARRIED}) )[a-z0-9]+ )*`;
+const BEFORE_MARK = `(?:[a-z0-9]+ )?(?:(?:${MARKS})|on (?:it|the (?:front|back|side|pocket))) (?!(?:${WORN}|${EXTRAS}) )`;
+const AFTER_MARK = `(?:${MARKS}|word|name) (?:(?:of|by|from|is|says|saying|reads|reading) )?`;
 
 /** The makers a description names for the item itself. Empty when it names none or isn't sure. */
 export function brandsIn(description: string, category: CategoryName): string[] {
   const all = ` ${description.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
   if (UNSURE.test(all)) return [];
-  const text = all.replace(CONTENTS, " ");
-  const found = BRANDS.filter(({ kind, alias }) => KINDS[category].includes(kind) && text.includes(` ${alias} `)
-    && new RegExp(`(?<! (?:not|not a|not an|like|like a|like an)) ${alias} (?!(?:${EXTRAS}) )`).test(text));
+  const said = all.replace(PLACES, " "), text = said.replace(CONTENTS, " "), rest = said.match(CONTENTS)?.[0] ?? "";
+  const found = BRANDS.filter(({ kind, alias }) => KINDS[category].includes(kind) && said.includes(` ${alias} `)
+    && (new RegExp(`${NOT_ITS} ${alias} (?!(?:(?:${MARKS}) )?(?:${EXTRAS}) )`).test(text)
+      || rest.includes(` ${alias} `) && (new RegExp(`${LEAD}(?<! (?:no|not|not a|like|like a) )${alias} ${BEFORE_MARK}`).test(rest) || new RegExp(`${LEAD}${AFTER_MARK}${alias} (?!(?:${WORN}|${EXTRAS}) )`).test(rest))));
   return [...new Set(found.map(({ brand }) => brand))].sort();
 }
 /** Both sides name a maker and they have none in common. */
@@ -131,4 +145,4 @@ export function colorContradictions(a: Described, b: Described): number {
 /** Another maker, or two contradictions in color. One wrong color can be a slip. These can't, whatever else agrees. */
 export const surelyAnother = (a: Described, b: Described) => brandsConflict(a.description, b.description, a.category) || colorContradictions(a, b) > 1;
 /** For the test that compares the database's copy. */
-export const WORD_LISTS = { kinds: KINDS, extras: EXTRAS, shades: [...SHADES], parts: [...PART_NAMES.keys()], materials: MADE_OF.split("|"), loose: LOOSE.split("|") };
+export const WORD_LISTS = { kinds: KINDS, extras: EXTRAS, marks: MARKS.split("|"), carried: CARRIED.split("|"), stores: STORES.split("|"), shades: [...SHADES], parts: [...PART_NAMES.keys()], materials: MADE_OF.split("|"), loose: LOOSE.split("|") };

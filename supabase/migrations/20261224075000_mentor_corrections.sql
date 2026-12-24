@@ -115,18 +115,41 @@ language sql immutable set search_path = '' as $$
     where kind = any (case p_category when 'bags' then array['wear'] when 'clothing' then array['wear'] when 'wallets' then array['wear']
       when 'other' then array['wear'] when 'electronics' then array['tech'] when 'stationery' then array['tech']
       when 'bottles' then array['bottle','wear'] when 'keys' then array['car'] end)
-  ), item as (
-    select regexp_replace(everything, ' (?:with|containing|inside|holding|has|had) .*$', ' ') as words from said
-    where everything !~ ' (?:maybe|possibly|perhaps|probably|might|unsure|not sure|i think|or) '
+  ), whole as (
+    -- "In the Dell computer lab" and "near the Nike store" are places.
+    select regexp_replace(everything, ' (?:in|at|to|on|into|inside|near|outside|behind|beside|under|opposite|by the) (?:the )?'
+      || '(?:(?!(?:in|at|by|to|on|into|inside|near|from|outside|behind|beside|under|opposite|left|lost|found|with|has|had|and|the|a|an) )[a-z0-9]+ ){1,3}'
+      || '(?:store|stores|shop|outlet|lab|labs|laboratory|building|center|centre|showroom|dealership|dealer|booth|stand|kiosk|counter|lounge|office|arena|stadium|section|aisle)(?= )', ' ', 'g') as said
+    from said where everything !~ ' (?:maybe|possibly|perhaps|probably|might|unsure|not sure|i think|or) '
+  ), item as materialized ( -- Once per description, not once per maker.
+    select said, regexp_replace(said, ' (?:with|containing|inside|holding|has|had) .*$', ' ') as words,
+      coalesce(substring(said from ' (?:with|containing|inside|holding|has|had) .*$'), '') as rest from whole
+  ), lists as (
+    select 'logo|logos|swoosh|stripe|stripes|branding|brand|emblem|symbol|lettering|print|text|label'::text as marks,
+      'keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge|tag|case|cover|sleeve|strap|band|cable|charger'::text as extras,
+      'shoe|shoes|sneakers|trainers|cleats|boots|sandals|slippers|jersey|uniform|tracksuit|trousers|coat|sweater|towel|ball|racket|umbrella|tablet|charger|hoodie|jacket|shirt|shirts|sweatshirt|pants|shorts|socks|hat|cap|gloves|clothes|keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge'::text as worn,
+      'laptop|phone|bottle|wallet|pouch|bag|notebook|inside|containing|holding'::text as other
+  ), patterns as materialized (
+    select '(?<! (?:not|not a|not an|like|like a|like an|no|without|without a|without the|near|near the|at|at the|outside|outside the|'
+        || 'behind|behind the|beside|beside the|opposite|opposite the|next to|next to the)) ' as its_own,
+      ' (?!(?:(?:' || marks || ') )?(?:' || extras || ') )' as no_extra,
+      -- "With a Nike logo" does name the item's maker. "With a hoodie with a Nike logo" names the hoodie's.
+      '^ (?:with|has|had) (?:(?!(?:' || worn || '|' || other || ') )[a-z0-9]+ )*' as lead,
+      '(?:[a-z0-9]+ )?(?:(?:' || marks || ')|on (?:it|the (?:front|back|side|pocket)))' as before_mark,
+      '(?:' || marks || '|word|name) (?:(?:of|by|from|is|says|saying|reads|reading) )?' as after_mark,
+      ' (?!(?:' || worn || '|' || extras || ') )' as not_worn
+    from lists
   )
-  select coalesce(array_agg(distinct brand order by brand), '{}') from item, names
-  -- The plain search comes first because it is far cheaper than the pattern.
-  where case when position(' ' || alias || ' ' in words) = 0 then false else words ~ ('(?<! (?:not|not a|not an|like|like a|like an)) ' || alias
-    || ' (?!(?:keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge|tag|case|cover|sleeve|strap|band|cable|charger) )') end
+  select coalesce(array_agg(distinct brand order by brand), '{}') from item, names, patterns
+  -- The plain search comes first because it is far cheaper than the patterns.
+  where case when position(' ' || alias || ' ' in words) = 0 then false else words ~ (its_own || alias || no_extra) end
+    or case when position(' ' || alias || ' ' in rest) = 0 then false
+      else rest ~ (lead || '(?<! (?:no|not|not a|like|like a) )' || alias || ' ' || before_mark || not_worn) or rest ~ (lead || after_mark || alias || not_worn) end
 $$;
-create function cf_recovery.brands_conflict(a text, b text, category public.cf_category) returns boolean
+-- Takes what the report says already read, so that a search reads it once. A report without a maker costs nothing here.
+create function cf_recovery.brands_conflict(mine text[], b text, category public.cf_category) returns boolean
 language sql immutable set search_path = '' as $$
-  select x <> '{}' and y <> '{}' and not x && y from (select cf_recovery.brands(a, category) as x, cf_recovery.brands(b, category) as y) s
+  select case when mine = '{}' then false else (select y <> '{}' and not mine && y from (select cf_recovery.brands(b, category) as y) s) end
 $$;
 
 create function cf_recovery.color_words() returns table(word text, base text)
@@ -181,7 +204,7 @@ language sql immutable set search_path = '' as $$
     ' (' || part || ') (?:is|are) (' || r || ')(?= )'
   from (select h, '(?:(?:dark|light|bright|pale|deep|hot|neon|matte|matt|shiny|glossy|off|royal|and|' || h || ') )*(?:' || h || ')' as r,
       'zipper|zippers|zip|zips|strap|straps|handle|handles|lid|lids|lace|laces|shoelaces|lining|sole|soles|trim|stripe|stripes|logo|button|buttons' as part
-    from (select string_agg(word, '|') as h from cf_recovery.color_words()) c) x
+    from (select string_agg(word, '|') as h from cf_recovery.color_words() offset 0) c offset 0) x
 $$;
 create function cf_recovery.color_doubt(p_said text) returns boolean
 language sql immutable set search_path = '' as $$
@@ -190,29 +213,32 @@ $$;
 create function cf_recovery.main_colors(p_color text, p_text text, p_category public.cf_category) returns text[]
 language sql immutable set search_path = '' as $$
   select case when btrim(coalesce(p_color, '')) <> '' then cf_recovery.colors(p_color)
-    when p_category = 'keys' or cf_recovery.color_doubt(said) then '{}'
-    when words ~ ' (?:rose|sky|mint|sage|camel|slate|chrome|copper|amber|coral|lime|peach|lavender|mustard|cream|stainless|metallic) ' then '{}'
-    else cf_recovery.hues(words) end
-  from (select said, regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(said,
-        ' (?:red (?:sox|bull|wings|cross)|white sox|black diamond|blue jays|green bay)(?= )', '', 'g'), p.before, '', 'g'), p.after, '', 'g'),
-      ' ' || p.run || ' (?:[a-z0-9]+ )?(?:keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge|tag'
-        || '|case|cover|sleeve|strap|band|cable|charger)(?= )', '', 'g'),
-      ' (?:with|containing|inside|holding|has|had|in|on) .*$', ' ') as words
-    from (select cf_recovery.phrases(p_text) as said) t, cf_recovery.part_patterns() p) s
+    when p_category = 'keys' then '{}' else (
+      with t as materialized (select cf_recovery.phrases(p_text) as said), p as materialized (select * from cf_recovery.part_patterns()), s as materialized (
+        select said, regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(said,
+          ' (?:red (?:sox|bull|wings|cross)|white sox|black diamond|blue jays|green bay)(?= )', '', 'g'), p.before, '', 'g'), p.after, '', 'g'),
+          ' ' || p.run || ' (?:[a-z0-9]+ )?(?:keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge|tag'
+            || '|case|cover|sleeve|strap|band|cable|charger)(?= )', '', 'g'),
+          ' (?:with|containing|inside|holding|has|had|in|on) .*$', ' ') as words from t, p)
+      select case when cf_recovery.color_doubt(said) then '{}'
+        when words ~ ' (?:rose|sky|mint|sage|camel|slate|chrome|copper|amber|coral|lime|peach|lavender|mustard|cream|stainless|metallic) ' then '{}'
+        else cf_recovery.hues(words) end from s) end
 $$;
-create function cf_recovery.part_colors(p_text text) returns table(part text, colors text[])
+create function cf_recovery.part_colors(p_text text) returns jsonb
 language sql immutable set search_path = '' as $$
-  select case when name like 'zip%' then 'zipper' when name like '%laces' then 'lace' else regexp_replace(name, 's$', '') end as part,
-    cf_recovery.hues(string_agg(shades, ' '))
-  from (select cf_recovery.phrases(p_text) as said) t, cf_recovery.part_patterns() p,
-    lateral (select m[1], m[2] from regexp_matches(said, p.before, 'g') m union all select m[2], m[1] from regexp_matches(said, p.after, 'g') m) f(shades, name)
-  where not cf_recovery.color_doubt(said) group by 1
+  select coalesce(jsonb_object_agg(part, colors), '{}') from (
+    select case when name like 'zip%' then 'zipper' when name like '%laces' then 'lace' else regexp_replace(name, 's$', '') end as part,
+      cf_recovery.hues(string_agg(shades, ' ')) as colors
+    from (select cf_recovery.phrases(p_text) as said) t, cf_recovery.part_patterns() p,
+      lateral (select m[1], m[2] from regexp_matches(said, p.before, 'g') m union all select m[2], m[1] from regexp_matches(said, p.after, 'g') m) f(shades, name)
+    where not cf_recovery.color_doubt(said) group by 1) s
 $$;
--- How many times two items contradict each other: once for the item as a whole, and once for each part both sides name.
-create function cf_recovery.color_contradictions(a_color text, a_text text, b_color text, b_text text, category public.cf_category) returns integer
+-- How many times an item contradicts the report: once for the item as a whole, and once for each part both sides name. What the report says comes already read.
+create function cf_recovery.color_contradictions(mine text[], my_parts jsonb, b_color text, b_text text, category public.cf_category) returns integer
 language sql immutable set search_path = '' as $$
-  select cf_recovery.colors_apart(cf_recovery.main_colors(a_color, a_text, category), cf_recovery.main_colors(b_color, b_text, category))::integer
-    + (select count(*)::integer from cf_recovery.part_colors(a_text) a join cf_recovery.part_colors(b_text) b using (part) where cf_recovery.colors_apart(a.colors, b.colors))
+  select case when mine = '{}' then 0 else cf_recovery.colors_apart(mine, cf_recovery.main_colors(b_color, b_text, category))::integer end
+    + case when my_parts = '{}' then 0 else (select count(*)::integer from jsonb_each(my_parts) a join jsonb_each(cf_recovery.part_colors(b_text)) b using (key)
+      where cf_recovery.colors_apart(array(select jsonb_array_elements_text(a.value)), array(select jsonb_array_elements_text(b.value)))) end
 $$;
 
 -- 3. The three matching functions, as before except for what 1 and 2 leave out ----------------------
@@ -222,6 +248,9 @@ declare
   actor_id uuid := cf_recovery.actor(p_institution_id, array['student']::public.cf_role[]);
   report public.lost_reports%rowtype;
   words text[];
+  makers text[];
+  main text[];
+  parts jsonb;
   stored integer;
 begin
   select * into report from public.lost_reports
@@ -234,8 +263,11 @@ begin
   end if;
   delete from public.match_candidates where report_id = p_report_id;
   words := cf_recovery.specific_tokens(report.description);
+  makers := cf_recovery.brands(report.description, report.category);
+  main := cf_recovery.main_colors(report.color, report.description, report.category);
+  parts := cf_recovery.part_colors(report.description);
 
-  with signals as (
+  with signals as materialized (
     select f.id as item_id, f.description as says, f.color as shade,
       (select count(*) from unnest(words) w where w = any (cf_recovery.specific_tokens(f.description))) as shared,
       coalesce(lower(btrim(report.color)) = lower(btrim(f.color)), false) as color_match,
@@ -246,21 +278,22 @@ begin
       and f.occurred_at between report.occurred_at - interval '1 day' and report.occurred_at + interval '60 days'
       and not cf_recovery.dismissed(p_report_id, f.id)
   ), scored as (
-    select *, shared::numeric / nullif(cardinality(words), 0) as overlap from signals
-    -- Two specific words in common, or one backed by the right color or place.
-    where shared >= 2 or (shared = 1 and (color_match or location_match))
-  ), checked as (
-    -- The makers are only read where enough words agree, and the colors only where the makers do.
-    select *, case when overlap < 0.2 or cf_recovery.brands_conflict(report.description, says, report.category) then null
-      else cf_recovery.color_contradictions(report.color, report.description, shade, says, report.category) end as other_colors
-    from scored
-  ), ranked as (
     select *, round(least(1, 0.30 + 0.30 * overlap + case when color_match then 0.15 else 0 end
       + case when location_match then 0.10 else 0 end + 0.15 * time_score), 4) as score
-    -- Two makers named outright are two items, and so are two contradictions in color. Most of the report's words must match to outweigh one.
-    from checked where other_colors = 0 or (other_colors = 1 and overlap >= 0.5)
+    from (select *, shared::numeric / nullif(cardinality(words), 0) as overlap from signals) s
+    -- Two specific words in common, or one backed by the right color or place.
+    where (shared >= 2 or (shared = 1 and (color_match or location_match))) and overlap >= 0.2
+  ), named as materialized (
+    -- "Materialized": one step for all items at a time. PostgreSQL remembers only 32 patterns, and mixing the steps makes it prepare them again for every item.
+    select * from scored where score >= 0.45
+  ), made as materialized (
+    select * from named where not cf_recovery.brands_conflict(makers, says, report.category)
+  ), checked as materialized (
+    select *, cf_recovery.color_contradictions(main, parts, shade, says, report.category) as other_colors from made
   ), top as (
-    select *, row_number() over (order by other_colors, score desc, item_id) as position from ranked where score >= 0.45
+    -- Two makers named outright are two items, and so are two contradictions in color. Most of the report's words must match to outweigh one.
+    select *, row_number() over (order by other_colors, score desc, item_id) as position from checked
+    where other_colors = 0 or (other_colors = 1 and overlap >= 0.5)
   )
   insert into public.match_candidates(institution_id, report_id, found_item_id, rank, score, method, version, reasons)
   select p_institution_id, p_report_id, item_id, position, score, 'rules_only', 'rules-v2',
