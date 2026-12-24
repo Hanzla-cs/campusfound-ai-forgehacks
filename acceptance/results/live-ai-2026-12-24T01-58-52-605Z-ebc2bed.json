@@ -1,0 +1,318 @@
+{
+ "startedAt": "2026-12-24T01:58:52.605Z",
+ "finishedAt": "2026-12-24T01:59:59.660Z",
+ "testedCommit": "ebc2bed50ac9195da99e2cec61720a064b6505e3",
+ "uncommittedChanges": 0,
+ "environment": "Real Cohere API. The app's matching code without its database, web server or browser. Invented items and drawings",
+ "thresholds": {
+  "aiMinScore": 0.48,
+  "minSemanticSimilarity": 0.38,
+  "minVisualSimilarity": 0.45,
+  "rulesMinScore": 0.45
+ },
+ "weights": {
+  "visual": 0.4,
+  "semantic": 0.3,
+  "location": 0.15,
+  "time": 0.1,
+  "color": 0.05
+ },
+ "requests": [
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 416
+  },
+  {
+   "texts": 4,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 364
+  },
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 215
+  },
+  {
+   "texts": 3,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 211
+  },
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 166
+  },
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 162
+  },
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 161
+  },
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 156
+  },
+  {
+   "texts": 1,
+   "images": 0,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 163
+  },
+  {
+   "texts": 0,
+   "images": 2,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 343
+  },
+  {
+   "texts": 0,
+   "images": 1,
+   "model": "embed-v4.0",
+   "status": 200,
+   "ms": 418
+  }
+ ],
+ "totals": {
+  "PASS": 6,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "results": {
+  "M02": {
+   "status": "PASS",
+   "what": "\"TI-84 calculator for my maths class\"",
+   "expected": "ti84 is among the suggestions",
+   "answered": true,
+   "state": "matched",
+   "method": "semantic",
+   "version": "cohere-embed-v4.0-d512",
+   "problem": null,
+   "suggested": [
+    {
+     "rank": 1,
+     "item": "ti84",
+     "score": 0.6593
+    }
+   ],
+   "compared": [
+    {
+     "item": "ti84",
+     "text": 0.5457,
+     "photo": null,
+     "combined": 0.6593,
+     "passedContentGate": true,
+     "passedThreshold": true
+    },
+    {
+     "item": "kindle",
+     "text": 0.1465,
+     "photo": null,
+     "combined": 0.3598,
+     "passedContentGate": false,
+     "passedThreshold": false
+    },
+    {
+     "item": "macbook",
+     "text": 0.107,
+     "photo": null,
+     "combined": 0.3124,
+     "passedContentGate": false,
+     "passedThreshold": false
+    },
+    {
+     "item": "airpods",
+     "text": 0.0739,
+     "photo": null,
+     "combined": 0.2876,
+     "passedContentGate": false,
+     "passedThreshold": false
+    }
+   ],
+   "requests": 2
+  },
+  "M03": {
+   "status": "PASS",
+   "what": "\"Dark blue rucksack, the clip on the side has snapped off\"",
+   "expected": "herschel is among the suggestions",
+   "answered": true,
+   "state": "matched",
+   "method": "semantic",
+   "version": "cohere-embed-v4.0-d512",
+   "problem": null,
+   "suggested": [
+    {
+     "rank": 1,
+     "item": "herschel",
+     "score": 0.6549
+    }
+   ],
+   "compared": [
+    {
+     "item": "herschel",
+     "text": 0.649,
+     "photo": null,
+     "combined": 0.6549,
+     "passedContentGate": true,
+     "passedThreshold": true
+    },
+    {
+     "item": "duffel",
+     "text": 0.2791,
+     "photo": null,
+     "combined": 0.3924,
+     "passedContentGate": false,
+     "passedThreshold": false
+    },
+    {
+     "item": "tote",
+     "text": 0.1392,
+     "photo": null,
+     "combined": 0.2992,
+     "passedContentGate": false,
+     "passedThreshold": false
+    }
+   ],
+   "requests": 2
+  },
+  "M05": {
+   "status": "PASS",
+   "what": "\"Car fob attached to a mountaineering clip\"",
+   "expected": "toyota is among the suggestions",
+   "answered": true,
+   "state": "matched",
+   "method": "semantic",
+   "version": "cohere-embed-v4.0-d512",
+   "problem": null,
+   "suggested": [
+    {
+     "rank": 1,
+     "item": "toyota",
+     "score": 0.6547
+    }
+   ],
+   "compared": [
+    {
+     "item": "toyota",
+     "text": 0.5396,
+     "photo": null,
+     "combined": 0.6547,
+     "passedContentGate": true,
+     "passedThreshold": true
+    }
+   ],
+   "requests": 2
+  },
+  "M09-control": {
+   "status": "PASS",
+   "what": "\"Samsung tablet in a black folding case\"",
+   "expected": "nothing, because no tablet was handed in",
+   "answered": true,
+   "state": "no_match",
+   "method": "semantic",
+   "version": "cohere-embed-v4.0-d512",
+   "problem": null,
+   "suggested": [],
+   "compared": [
+    {
+     "item": "ti84",
+     "text": 0.2299,
+     "photo": null,
+     "combined": 0.4707,
+     "passedContentGate": false,
+     "passedThreshold": false
+    },
+    {
+     "item": "kindle",
+     "text": 0.2983,
+     "photo": null,
+     "combined": 0.4052,
+     "passedContentGate": false,
+     "passedThreshold": false
+    },
+    {
+     "item": "airpods",
+     "text": 0.118,
+     "photo": null,
+     "combined": 0.3009,
+     "passedContentGate": false,
+     "passedThreshold": false
+    }
+   ],
+   "requests": 1
+  },
+  "M18-control": {
+   "status": "PASS",
+   "what": "Text of the eagle wallet, with a drawing of the same wallet",
+   "expected": "eagle is suggested after its photo was compared",
+   "answered": true,
+   "state": "matched",
+   "method": "multimodal",
+   "version": "cohere-embed-v4.0-d512",
+   "problem": null,
+   "suggested": [
+    {
+     "rank": 1,
+     "item": "eagle",
+     "score": 0.9334
+    }
+   ],
+   "compared": [
+    {
+     "item": "eagle",
+     "text": 0.897,
+     "photo": 0.9357,
+     "combined": 0.9334,
+     "passedContentGate": true,
+     "passedThreshold": true
+    }
+   ],
+   "requests": 3
+  },
+  "M18": {
+   "status": "PASS",
+   "what": "Text of the eagle wallet, with a drawing of a bottle",
+   "expected": "eagle is not suggested, because the photos contradict each other",
+   "answered": true,
+   "state": "no_match",
+   "method": "multimodal",
+   "version": "cohere-embed-v4.0-d512",
+   "problem": null,
+   "suggested": [],
+   "compared": [
+    {
+     "item": "eagle",
+     "text": 0.897,
+     "photo": 0.3814,
+     "combined": 0.6726,
+     "passedContentGate": false,
+     "passedThreshold": false
+    }
+   ],
+   "requests": 1
+  }
+ }
+}

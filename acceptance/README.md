@@ -51,3 +51,5 @@ The test now loses the answer of a save that really happened, sends the form aga
 ## Results on `ebc2bed`
 
 All 116 scenarios on a local database with every waiting migration: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). Photo search 11 of 11, phone emulation 15 of 15, WebKitGTK 15 of 15.
+
+The live run of `live-ai.mjs` on the same commit passed M02, M03, M05, M18 and both controls with the real Cohere API. It runs the matching code only, so the FAIL and BLOCKED results of the full app without AI stay as they are.

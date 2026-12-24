@@ -75,7 +75,24 @@ node --import tsx acceptance/live-ai.mjs --key-file=D:/CampusFound/.env.local
 
 It needs no database and no Docker. It reads only the `COHERE_API_KEY` lines of the file, reaches only `api.cohere.com`, sends 11 requests (14 short texts, 3 drawings) and takes about 70 seconds, most of it waiting for the trial key's photo limit. Two controls run along: an item that was never handed in must find nothing, and a drawing of the right wallet must match. It prints and saves every score. An outage counts as `BLOCKED`, never as a pass.
 
-**Not run yet.** Record the first result, whatever it is, and don't change thresholds in response to it.
+Run once on 24 December 2026, on the project lead's PC, from a clean checkout of `ebc2bed`. All 11 requests were answered. This is the first and only run, and no threshold was changed before or after it. The full record is `acceptance/results/live-ai-2026-12-24T01-58-52-605Z-ebc2bed.json`.
+
+| Scenario | Outcome | Item | Words (0.38) | Photo (0.45) | Combined (0.48) |
+| --- | --- | --- | --- | --- | --- |
+| M02 | PASS, suggested first | TI-84 calculator | 0.5457 | none | 0.6593 |
+| M03 | PASS, suggested first | Herschel backpack | 0.6490 | none | 0.6549 |
+| M05 | PASS, suggested first | Toyota key | 0.5396 | none | 0.6547 |
+| M18 | PASS, not suggested | Eagle wallet, drawing of a bottle | 0.8970 | **0.3814** | 0.6726 |
+| Control for M18 | PASS, suggested | Eagle wallet, drawing of the same wallet | 0.8970 | 0.9357 | 0.9334 |
+| Control M09 | PASS, nothing suggested | TI-84, highest combined score | **0.2299** | none | 0.4707 |
+
+Bold scores are below a limit that every suggestion must pass.
+
+- This is six searches on invented items, not an accuracy figure. Don't combine it with the benchmark below.
+- M05 and M18 compared one item each, so they show that it passes or fails the limits, not that it wins against similar ones.
+- In M18 only the photo limit stopped the wallet, by 0.07. The drawings are simple. Real photographs are still unmeasured.
+- In M09 the combined score came within 0.01 of its limit, because time and missing details count too. The words limit refused it clearly.
+- The run used the app's matching code without its web server, database or browser.
 
 ## Results
 
