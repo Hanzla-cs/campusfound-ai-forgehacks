@@ -7,7 +7,7 @@ import { liveClient, RecoveryError, tagNumber, type RecoveryClient } from "../sr
 import { FoundItemInput, LostReportInput, QuickIntakeInput, RulesMatchRequest, VerifyDepositInput } from "../src/types/contracts";
 import { claimQueue } from "../src/lib/recovery-queue";
 import { specificWords } from "../src/lib/matching/specific";
-import { ClaimAction, ClaimSubmission, DismissMatches, PickupPreviewRequest, PickupRedemption, StaffClaimDetail } from "../src/types/recovery";
+import { ClaimAction, ClaimSubmission, DismissMatches, PickupPreviewRequest, PickupRedemption, StaffClaimDetail, TipsScope } from "../src/types/recovery";
 import type { InventoryRecord } from "../src/types/contracts";
 
 // The browser's live client against the real migrations in embedded PostgreSQL. A small stand-in
@@ -28,6 +28,7 @@ async function route(url: URL, method: string, raw: string | undefined, key?: st
   const one = async (text: string, args: unknown[]) => (await sql<{ r: unknown }>(`select ${text} as r`, args))[0].r;
   if (method === "GET") {
     assert.ok(p === "/api/me" || url.searchParams.get("institutionId") === A, "every read names the institution");
+    if (p === "/api/tips") return { seen: await one("public.cf_tips_seen($1)", [A]) };
     if (p === "/api/me") return { id: USERS[actor], memberships: [] };
     if (p === "/api/locations") return sql("select id,name from public.campus_locations order by name");
     if (p === "/api/dropoff-locations") return sql("select id,name from public.campus_locations where is_dropoff order by name");
@@ -63,6 +64,7 @@ async function route(url: URL, method: string, raw: string | undefined, key?: st
     if (x.action === "reopen") return { status: await one("public.cf_reopen_claim($1,$2)", [A, id]) };
     return { status: await one("public.cf_review_claim($1,$2,$3,$4,$5)", [A, id, x.action, x.action === "reject" ? [] : x.checks, x.action === "reject" ? x.reason : null]) };
   }
+  if (p === "/api/tips") return { seen: await one("public.cf_mark_tips_seen($1)", [TipsScope.parse(body).institutionId]) };
   if (p.endsWith("/close")) return { status: await one("public.cf_close_report($1,$2)", [A, id]) };
   if (p === "/api/recovery/pickup/preview") { const x = PickupPreviewRequest.parse(body); return (await sql("select * from public.cf_pickup_preview($1,$2)", [A, x.token]))[0]; }
   if (p === "/api/recovery/pickup/redeem") { const x = PickupRedemption.parse(body); return (await sql("select * from public.cf_redeem_pickup($1,$2,$3)", [A, x.token, x.identityChecked]))[0]; }
@@ -349,4 +351,12 @@ test("nothing is confirmed when the answer is wrong or missing", async () => {
   await assert.rejects(c.handover(pass), refused("NETWORK"));
   await assert.rejects(c.suggestions(), refused("NOT_IMPLEMENTED"));
   globalThis.fetch = stand as typeof fetch;
+});
+
+test("the safety tips are remembered for each student, not for each device", async () => {
+  assert.equal(await as("ana", (c) => c.tipsSeen()), false);
+  await as("ana", (c) => c.markTipsSeen());
+  assert.equal(await as("ana", (c) => c.tipsSeen()), true); // as() makes a new client each time, like another device.
+  assert.equal(await as("ben", (c) => c.tipsSeen()), false);
+  await assert.rejects(as("staff1", (c) => c.tipsSeen()), refused("FORBIDDEN"));
 });

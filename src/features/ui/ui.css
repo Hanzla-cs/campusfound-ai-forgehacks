@@ -134,6 +134,18 @@
 .cf .tips li { display: flex; align-items: center; gap: 14px; }
 .cf .tips strong { font-size: 16px; display: block; }
 .cf .tips i { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--lilac); color: var(--violet); }
+.cf .examples li { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.cf .examples li:first-child { padding-top: 0; border-top: 0; } .cf .examples li:last-child { padding-bottom: 0; }
+.cf .examples h3 { font-size: 16px; font-weight: 700; margin-bottom: 2px; }
+.cf .examples strong { font-weight: 650; }
+.cf .dots { padding-left: 18px; list-style: disc; }
+.cf .numbered { padding-left: 20px; list-style: decimal; }
+.cf .places { display: flex; flex-direction: column; gap: 8px; }
+.cf .places li { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.cf .places i { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--lilac); color: var(--violet); }
+.cf .steps { counter-reset: step; display: flex; flex-direction: column; gap: 14px; }
+.cf .steps li { counter-increment: step; display: flex; gap: 12px; padding-top: 2px; }
+.cf .steps li::before { content: counter(step); flex-shrink: 0; width: 28px; height: 28px; margin-top: -3px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; }
 .cf-popup { width: min(354px, calc(100vw - 36px)); margin: auto; padding: 0; border: 0; background: none; max-height: 100dvh; overflow: hidden auto; }
 .cf-popup::backdrop { background: rgb(16 24 46 / 0.62); }
 .cf-popup .tag-hole { background: #5c6072; }

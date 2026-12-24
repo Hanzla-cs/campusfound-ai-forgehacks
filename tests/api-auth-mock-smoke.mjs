@@ -128,6 +128,7 @@ const mock=createServer(async(req,res)=>{
   }
   if(p.endsWith("/cf_dismiss_matches")){assert.equal(role,"student");assert.deepEqual(args.p_candidate_ids,[C]);return mode==="replayed"?error(res,400,"CF409"):reply(res,200,1);}
   if(p.endsWith("/cf_restore_matches")){assert.equal(role,"student");assert.deepEqual(Object.keys(args).sort(),["p_institution_id","p_report_id"]);return reply(res,200,1);}
+  if(p.endsWith("/cf_tips_seen")||p.endsWith("/cf_mark_tips_seen")){assert.equal(role,"student");assert.deepEqual(args,{p_institution_id:A});return mode==="db_failure"?error(res,500,"XX000"):reply(res,200,p.endsWith("/cf_mark_tips_seen"));}
   if(p.endsWith("/cf_match_notes")){assert.equal(role,"student");return reply(res,200,{dismissed:1,claimed:[{reportId:R,status:"rejected"}]});}
   if(p.endsWith("/cf_claim_history")){
    assert.equal(role,"staff");assert.equal(args.p_limit,26);historyAsked=args;
@@ -247,6 +248,13 @@ try{
  await call("student sees why matches are missing",notes+q,S,200,undefined,p=>assert.deepEqual(p.data,{dismissed:1,claimed:[{reportId:R,status:"rejected"}]}));
  await call("staff cannot read a student's match notes",notes+q,F,403);
  await call("signed out cannot read match notes",notes+q,null,401);
+ const tips="/api/tips";
+ await call("student hasn't seen the tips",tips+q,S,200,undefined,p=>assert.deepEqual(p.data,{seen:false}));
+ await call("student closes the tips",tips,S,200,{institutionId:A},p=>assert.deepEqual(p.data,{seen:true}));
+ mode="db_failure";await call("a failed read says nothing about the tips",tips+q,S,500);mode="normal";
+ await call("tips take nothing else",tips,S,400,{institutionId:A,photo:"mock"});
+ await call("staff have no tips",tips+q,F,403);await call("staff cannot close the tips",tips,F,403,{institutionId:A});
+ await call("signed out has no tips",tips+q,null,401);await call("other campus has no tips",tips,S,403,{institutionId:B});
  const past=claims+"/history";
  await call("staff claim history",past+q+"&status=rejected&status=withdrawn&search=%20CF-0123456789%20",F,200,undefined,p=>{assert.equal(p.data.claims[0].tag,"018");assert.equal(p.data.more,false);assert.deepEqual([historyAsked.p_statuses,historyAsked.p_search,historyAsked.p_before_at],[["rejected","withdrawn"],"CF-0123456789",null]);});
  mode="full_page";await call("a full page says there is more",past+q+"&beforeAt="+encodeURIComponent(occurredAt)+"&beforeId="+C,F,200,undefined,p=>{assert.equal(p.data.claims.length,25);assert.equal(p.data.more,true);assert.deepEqual([historyAsked.p_before_at,historyAsked.p_before_id,historyAsked.p_statuses],[occurredAt,C,null]);});

@@ -87,10 +87,9 @@ export function Home() {
   );
 }
 
-/* ---------- Be prepared popup ---------- */
-const SEEN = "cf-prepared-seen";
-const noop = () => () => {};
-const unseen = () => { try { return localStorage.getItem(SEEN) !== "1"; } catch { return false; } };
+/* ---------- Be prepared ---------- */
+const PREPARED = "Be prepared before it’s lost";
+const KEEP_OUT = "Never photograph passwords, bank cards, ID cards or other private papers.";
 function Tips() {
   return (
     <ul className="tips">
@@ -100,26 +99,36 @@ function Tips() {
     </ul>
   );
 }
+/** Opens by itself until the student has closed it once. The server remembers that, so another device doesn't show it again and another student on this one still sees it. */
 function PreparedPopup() {
-  const show = useSyncExternalStore(noop, unseen, () => false);
+  const client = useRecovery();
+  const [show, setShow] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
+  useEffect(() => {
+    let here = true;
+    // Without an answer it stays away: better late than every time.
+    client.tipsSeen().then((seen) => { if (here && !seen) setShow(true); }, () => {});
+    return () => { here = false; };
+  }, [client]);
   useEffect(() => { if (show && !ref.current?.open) ref.current?.showModal(); }, [show]);
-  const remember = () => { try { localStorage.setItem(SEEN, "1"); } catch { /* It will simply show again next time. */ } };
   if (!show) return null;
+  const close = () => ref.current?.close();
   return (
-    <dialog ref={ref} className="cf-popup" aria-labelledby="prepared-title" onClose={remember}>
+    // Every way out ends here: the buttons, the cross and Escape. If it can't be saved, the tips come back next time.
+    <dialog ref={ref} className="cf-popup" aria-labelledby="prepared-title" onClose={() => { setShow(false); client.markTipsSeen().catch(() => {}); }}>
       <div className="tag-wrap" style={{ color: "#fff" }}>
         <TagString />
         <div className="tag" style={{ color: "var(--ink)" }} data-stage="reported">
           <span className="tag-hole" style={{ borderColor: "#b7a3ff" }} />
-          <button type="button" className="close" aria-label="Close" onClick={() => ref.current?.close()}><Icon name="close" size={24} /></button>
+          <button type="button" className="close" aria-label="Close" onClick={close}><Icon name="close" size={24} /></button>
           <div className="tag-body stack" style={{ gap: 18 }}>
-            <h2 id="prepared-title">Keep your belongings protected</h2>
+            <h2 id="prepared-title">{PREPARED}</h2>
             <Tips />
+            <p className="row small" style={{ alignItems: "flex-start" }}><Icon name="alert" /><span>{KEEP_OUT}</span></p>
             <div className="stack" style={{ gap: 2 }}>
-              <button type="button" className="btn" onClick={() => { remember(); router.push("/student/protect"); }}>Show me how</button>
-              <button type="button" className="btn quiet" onClick={() => ref.current?.close()}>Continue to CampusFound</button>
+              <button type="button" className="btn" onClick={() => { close(); router.push("/student/protect"); }}>Show me how</button>
+              <button type="button" className="btn quiet" onClick={close}>Continue to CampusFound</button>
             </div>
           </div>
         </div>
@@ -127,18 +136,41 @@ function PreparedPopup() {
     </dialog>
   );
 }
+const EXAMPLES = [
+  ["bags", "Backpack", "The front, the zippers and any patch.", "A pen stain inside the left pocket."],
+  ["electronics", "Laptop, phone or earbuds", "The closed lid or case, stickers included.", "The last four characters of the serial number."],
+  ["bottles", "Water bottle", "All sides, with the lid on.", "A dent near the base."],
+  ["clothing", "Jacket or hoodie", "The front and the label.", "A repaired seam in the right sleeve."],
+  ["wallets", "Wallet", "The outside only, closed.", "A loose stitch along the fold."],
+  ["keys", "Keys", "The keyring or tag, never the keys.", "How many keys are on it."],
+] as const;
 export function Protect() {
   return (
     <>
       <Top back="Profile" href="/student/profile" />
-      <h1>Keep your belongings protected</h1>
+      <h1>{PREPARED}</h1>
       <p className="mute">Two minutes now can help you get a lost item back later.</p>
-      <div className="card"><Tips /></div>
-      <div className="card stack">
-        <h2>What makes good proof</h2>
-        <Reasons items={["A mark, stain or sticker nobody else can see", "Something inside, like a notebook or a patch", "The last few characters of a serial number"]} />
-      </div>
-      <div className="note"><Icon name="lock" /><p>Don’t photograph ID cards, bank cards or the cut of a key.</p></div>
+      <section className="card stack" aria-labelledby="examples">
+        <h2 id="examples">What to photograph, and what to remember</h2>
+        <ul className="examples">
+          {EXAMPLES.map(([category, name, photo, mark]) => (
+            <li key={name}><ItemPicture category={category} size={44} /><div><h3>{name}</h3><p><strong>Photograph:</strong> {photo}</p><p><strong>Remember:</strong> {mark}</p></div></li>
+          ))}
+        </ul>
+      </section>
+      <section className="note warn" aria-labelledby="keep-out"><Icon name="alert" /><div className="stack" style={{ gap: 6 }}>
+        <h2 id="keep-out">Never photograph</h2>
+        <ul className="dots"><li>Passwords, PINs or recovery codes</li><li>Bank cards</li><li>Your student ID, passport or other ID</li><li>Medical, financial or other confidential papers</li><li>The cut of a key</li></ul>
+      </div></section>
+      <section className="card stack" aria-labelledby="later">
+        <h2 id="later">If you lose something</h2>
+        <ol className="stack numbered" style={{ gap: 10 }}>
+          <li>Report it with its brand, color and any part that stands out, like an orange zipper.</li>
+          <li>Leave out the mark only you know. We ask for it when you claim the item, and only desk staff see it.</li>
+          <li>Use your own photos to describe it correctly.</li>
+        </ol>
+      </section>
+      <div className="note"><Icon name="lock" /><p>Keep these photos on your own device. CampusFound doesn’t store them.</p></div>
     </>
   );
 }
@@ -174,19 +206,25 @@ export function ReportLost() {
   );
 }
 export function ReportFound() {
-  const { data: desks, error } = useLoad(useCallback((c: RecoveryClient) => c.desks(), []));
+  const { data: desks, error, reload } = useLoad(useCallback((c: RecoveryClient) => c.desks(), []));
   return (
     <>
       <Top back="Home" href="/student" />
-      <h1>Take it to the campus desk</h1>
-      <p>Staff there keep it safe and find the owner.</p>
-      <div className="card"><ol className="stack" style={{ listStyle: "decimal", paddingLeft: 20 }}>
-        <li>Keep the item as you found it.</li>
-        <li>Bring it to a campus desk.</li>
-        <li>Tell staff where and when you found it. They don’t need your name.</li>
-      </ol></div>
-      {!!desks?.length && <div className="card stack" style={{ gap: 8 }}><h2>Desks that take found items</h2><ul className="stack" style={{ gap: 6 }}>{desks.map((d) => <li key={d.id}>{d.name}</li>)}</ul></div>}
-      {error && <p className="mute small">The list of desks didn’t load. Any campus office can point you to one.</p>}
+      <div className="stack" style={{ gap: 6 }}><h1>Take it to the campus desk</h1><p className="mute">Staff there keep it safe and find the owner.</p></div>
+      <section className="card stack" aria-labelledby="where">
+        <h2 id="where">Where to take it</h2>
+        {desks?.length ? <ul className="places">{desks.map((d) => <li key={d.id}><i><Icon name="pin" /></i>{d.name}</li>)}</ul>
+          : desks ? <p>No desk is listed for your campus yet. Ask campus staff where to hand it in.</p>
+          : error ? <ErrorNote message="The list of desks didn’t load. You can also ask campus staff where to hand it in." retry={reload} /> : <Loading />}
+      </section>
+      <section className="card stack" aria-labelledby="how">
+        <h2 id="how">What to do</h2>
+        <ol className="steps">
+          <li>Keep the item as you found it.</li>
+          <li>Bring it to a campus desk.</li>
+          <li>Tell staff where and when you found it. They don’t need your name.</li>
+        </ol>
+      </section>
       <div className="note"><Icon name="lock" /><p>Please don’t post photos of it. Details only the owner knows help staff spot false claims.</p></div>
     </>
   );
@@ -453,7 +491,7 @@ export function Profile() {
   return (
     <>
       <div className="topbar"><h1>Profile</h1><DemoLabel /></div>
-      <Link href="/student/protect" className="card between" style={{ textDecoration: "none" }}><span className="row"><Icon name="lock" /><strong>Protect your things</strong></span><Icon name="next" size={18} /></Link>
+      <Link href="/student/protect" className="card between" style={{ textDecoration: "none" }}><span className="row"><Icon name="lock" /><strong>{PREPARED}</strong></span><Icon name="next" size={18} /></Link>
       {demo ? (
         <div className="card stack">
           <p>You’re using made-up data. It stays in this browser.</p>

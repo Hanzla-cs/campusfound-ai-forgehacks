@@ -25,7 +25,6 @@ const only = process.argv.slice(2);
 async function phone(who, size = "pixel-412", extra = {}) {
   const device = SIZES[size];
   const context = await browser.newContext({ ...device, timezoneId: "America/Denver", ...extra });
-  await context.addInitScript(() => { try { if (!sessionStorage.getItem("cf-popup-test")) localStorage.setItem("cf-prepared-seen", "1"); } catch { /* other page */ } });
   if (who) await context.addCookies([...who.jar].map(([name, value]) => ({ name, value, url: L.base })));
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -138,9 +137,9 @@ const cases = {
     }));
   },
   async MB05(t) { // popup fits and closes at the smallest sizes
-    const { ana } = await L.team("Mobile");
+    const site = await L.campus("Mobile");
     for (const size of ["small-320", "landscape-740", "iphone-390"]) {
-      const page = await phone(ana, size); await page.addInitScript(() => { sessionStorage.setItem("cf-popup-test", "1"); localStorage.removeItem("cf-prepared-seen"); });
+      const page = await phone(await L.person(site, "student", { tips: true }), size);
       await page.go("/student"); const box = page.locator("dialog[open]"); await box.waitFor(); await t.shot(page, size);
       const { width, height } = page.viewportSize(), b = await box.boundingBox();
       if (b.y < 0 || b.y + b.height > height) t.note(`${size}: popup is ${Math.round(b.height)}px tall in a ${height}px screen`);

@@ -100,6 +100,10 @@ export const RecoveryAnalytics = z.strictObject({
 });
 export const CloseReport = z.strictObject(scope);
 
+/** The safety tips are shown once to each student. */
+export const TipsScope = z.strictObject(scope);
+export const TipsSeen = z.strictObject({ seen: z.boolean() });
+
 /** "Not mine": for this report only. Restoring brings back everything the student ruled out on it. */
 export const DismissMatches = z.discriminatedUnion("action", [
   z.strictObject({ ...scope, action: z.literal("dismiss"), candidateIds: z.array(uuid).min(1).max(3) }),

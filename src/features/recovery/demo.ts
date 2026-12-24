@@ -11,7 +11,7 @@ import {
  * It follows the same review and pickup rules as the database.
  */
 export const DEMO_INSTITUTION = "11111111-1111-4111-8111-111111111111";
-const KEY = "cf-demo-v4";
+const KEY = "cf-demo-v5";
 const PASS_MINUTES = 10;
 
 type Owner = "me" | "other";
@@ -31,6 +31,7 @@ export interface DemoState {
   searched: string[];
   /** "Not mine", as report id and item id. */
   dismissed: [report: string, item: string][];
+  tipsSeen: boolean;
   /** Which of the two made-up staff members is using this browser. */
   staff: 1 | 2;
 }
@@ -94,7 +95,7 @@ export function seed(now = Date.now()): DemoState {
     ...claims.map((c) => ({ id: `seed-${c.id}`, at: c.createdAt, itemId: c.itemId, claimId: c.id, by: "student" as const, text: "Claim received" })),
     ...passes.map((p) => ({ id: `seed-${p.claimId}-back`, at: p.usedAt!, itemId: claims.find((c) => c.id === p.claimId)!.itemId, claimId: p.claimId, by: 2 as const, text: "Returned to the owner" })),
   ];
-  return { reports, items, claims, passes, events, searched: reports.map((r) => r.id), dismissed: [], staff: 1 };
+  return { reports, items, claims, passes, events, searched: reports.map((r) => r.id), dismissed: [], tipsSeen: false, staff: 1 };
 }
 
 const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]{3,}/g) ?? []);
@@ -217,6 +218,8 @@ export function demoClient(): RecoveryClient {
     demo: true,
     institutionId: DEMO_INSTITUTION,
     locations: async () => LOCATIONS,
+    tipsSeen: async () => read().tipsSeen,
+    markTipsSeen: async () => { write({ ...read(), tipsSeen: true }); },
     desks: async () => [LOCATIONS[0], LOCATIONS[1]],
     cases: async () => { const s = read(); return s.reports.filter((r) => r.owner === "me").map((r) => caseOf(s, r)).sort((a, b) => b.report.created_at.localeCompare(a.report.created_at)); },
     caseById: async (id) => { const s = read(); return caseOf(s, myReport(s, id)); },

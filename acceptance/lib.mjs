@@ -51,7 +51,8 @@ export async function campus(name = "Campus") {
   if (a.error || b.error) throw new Error("setup: " + (a.error ?? b.error).message);
   return { id, desk, room, q: `?institutionId=${id}` };
 }
-export async function person(site, role) {
+/** Students here have already closed the safety tips, unless a scenario is about them. */
+export async function person(site, role, { tips = false } = {}) {
   const email = `t-${randomUUID().slice(0, 13)}@example.test`, password = secret(randomUUID());
   const made = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (made.error) throw new Error("setup: " + made.error.message);
@@ -61,6 +62,7 @@ export async function person(site, role) {
   const db = createServerClient(url, anon, { cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (all) => { for (const { name, value } of all) if (value) jar.set(name, value); else jar.delete(name); } } });
   const signed = await db.auth.signInWithPassword({ email, password });
   if (signed.error) throw new Error("setup: " + signed.error.message);
+  if (role === "student" && !tips) { const closed = await db.rpc("cf_mark_tips_seen", { p_institution_id: site.id }); if (closed.error) throw new Error("setup: " + closed.error.message); }
   return { id, email, password, role, site, db, jar, cookie: () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ") };
 }
 export async function team(name) {
@@ -132,7 +134,6 @@ export const openBrowser = async () => { browser = await playwright.chromium.lau
 export const closeBrowser = () => browser?.close();
 export async function view(who, { phone = false } = {}) {
   const context = await browser.newContext({ timezoneId: "America/Denver", viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 900 }, deviceScaleFactor: 2 });
-  await context.addInitScript(() => { try { localStorage.setItem("cf-prepared-seen", "1"); } catch { /* Not on this page. */ } });
   if (who) await context.addCookies([...who.jar].map(([name, value]) => ({ name, value, url: base })));
   const page = await context.newPage();
   page.setDefaultTimeout(12_000);

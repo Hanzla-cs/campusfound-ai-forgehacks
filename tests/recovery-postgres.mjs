@@ -905,11 +905,18 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     await sql(allChecks(claim, "verify"), secondStaff);
     await fails(approve(claim), secondStaff, "CF409");
     await sql(approve(claim), staff);
-    await sql(redeem(await issue(claim)), secondStaff);
+    // The student asks for a second pass, so the first one stops working.
+    const stale = await issue(claim), pass = await issue(claim);
+    await fails(redeem(stale), secondStaff, "CF409");
+    await sql(redeem(pass), secondStaff);
     const told = (await timeline(claim, secondStaff)).filter((e) => !["found_registered", "lost_reported"].includes(e.kind));
     assert.deepEqual(told.map((e) => [e.kind, e.by_student ? "student" : e.actor_email.split("@")[0], e.stage ?? e.reason]), [
       ["claim_submitted", "student", null], ["checks_verified", "first", 1], ["claim_rejected", "second", "evidence_mismatch"], ["claim_reopened", "first", null],
-      ["checks_verified", "second", 1], ["claim_approved", "first", 2], ["pickup_issued", "student", null], ["returned", "second", null]]);
+      ["checks_verified", "second", 1], ["claim_approved", "first", 2], ["pickup_issued", "student", null],
+      ["pickup_revoked", "student", null], ["pickup_issued", "student", null], ["returned", "second", null]]);
+    const text = JSON.stringify(told);
+    for (const secret of [stale, pass, "Burn mark"]) assert.ok(!text.includes(secret), "the history holds no pass and no private detail");
+    assert.deepEqual(Object.keys(told[0]).sort(), ["actor_email", "at", "by_student", "by_you", "kind", "reason", "stage"]);
     assert.ok(told.every((e) => !e.by_student || e.actor_email === null), "a student's address isn't shown here");
     assert.ok(told.every((e, n) => !n || Date.parse(e.at) >= Date.parse(told[n - 1].at)));
     // Finished: it can't be reopened, by anyone, however often they ask.
@@ -919,6 +926,34 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     const read = "select * from public.cf_claim_timeline(" + campus + "," + literal(claim) + ")";
     for (const user of [student, otherStudent, outsideStaff]) await fails(read, user, "42501");
     await fails("select * from public.cf_claim_timeline(" + literal(otherInstitution) + "," + literal(claim) + ")", outsideStaff, "42501");
+  });
+
+  await t.test("a different part color alone only counts against an item, and a second contradiction refuses it", async () => {
+    await newDay();
+    const lost = await sql(call("cf_create_lost_report", campus, "'bags'", "'Taffeta rucksack with orange zippers, badger patch'", "'olive'", "null", "now()"), student);
+    const item = async (words, color) => {
+      const id = await sql(call("cf_register_found_item", campus, "'bags'", literal(words), literal(color), "null", "now()", "'Test inventory evidence'", "null"), staff);
+      await match(lost, student); const got = (await shown(lost, student)).includes(words);
+      await sql("update public.found_items set status='returned' where id=" + literal(id)); return got; // Only three are ever offered.
+    };
+    assert.equal(await item("Taffeta rucksack with orange zippers, badger patch", "olive"), true, "the same bag");
+    assert.equal(await item("Taffeta rucksack, badger patch", "olive"), true, "a part nobody described says nothing");
+    assert.equal(await item("Taffeta rucksack with black zippers, badger patch", "olive"), true, "one difference can be a mistake");
+    assert.equal(await item("Taffeta rucksack with black zippers, badger patch", "red"), false, "two can't");
+  });
+
+  await t.test("the safety tips are remembered for each student and each campus, and nobody else", async () => {
+    const seen = call("cf_tips_seen", campus), mark = call("cf_mark_tips_seen", campus);
+    assert.equal(await sql(seen, student), "f");
+    for (let n = 0; n < 2; n++) assert.equal(await sql(mark, student), "t"); // Closing it on two devices is fine.
+    assert.deepEqual([await sql(seen, student), await sql(seen, otherStudent)], ["t", "f"]);
+    for (const what of [seen, mark]) for (const user of [staff, outsideStaff]) await fails(what, user, "42501");
+    for (const name of ["cf_tips_seen", "cf_mark_tips_seen"]) {
+      await fails(call(name, literal(otherInstitution)), student, "42501");
+      for (const role of ["anon", "service_role"]) await fails("set role " + role + ";" + call(name, campus), undefined, "42501");
+    }
+    await fails("select * from cf_recovery.tips_seen", student, "42501");
+    assert.equal(await sql("select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema='cf_recovery' and table_name='tips_seen'"), "institution_id,user_id", "no time and nothing about the student's things");
   });
 
   await t.test("numbers for a period follow the day an item came in and the day it went back", async () => {

@@ -63,6 +63,49 @@ const lost = (name, description, category, color = "Brown") => call(name, "/api/
 const ruledOut = async (page) => { await h1(page, "No match yet"); await page.getByText("You ruled out what we found before.").waitFor(); };
 const h1 = (page, text) => page.getByRole("heading", { name: text }).first().waitFor();
 
+/** A new browser, signed in as this student, as on another device. */
+async function device(name, viewport = { width: 390, height: 844 }) {
+  const { email, password } = people[name], context = await browser.newContext({ viewport }), page = await context.newPage(); page.setDefaultTimeout(15_000);
+  await page.goto(base + "/auth/sign-in", { waitUntil: "networkidle" }); await page.getByLabel("Email").fill(email); await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.locator("form button:not([type=button])").click(); await page.waitForURL("**/student"); await page.waitForLoadState("networkidle"); return page;
+}
+const tips = (page) => page.getByRole("dialog", { name: "Be prepared before it’s lost" });
+
+test("the safety tips open on the first sign-in only, for each student, on every device", async () => {
+  // Reading the page with networkidle is what makes "it isn't there" mean something.
+  const first = await device("ana"); await tips(first).waitFor(); await shot(first, "tips");
+  assert.equal(await first.evaluate(() => document.querySelector("dialog").contains(document.activeElement)), true, "the keyboard starts inside it");
+  for (let i = 0; i < 6; i++) { await first.keyboard.press("Tab"); assert.equal(await first.evaluate(() => document.activeElement === document.body || document.querySelector("dialog").contains(document.activeElement)), true, "and stays there"); }
+  // Closing it while the campus can't save that: it comes back next time instead of being lost.
+  await first.route("**/api/tips", (r) => r.abort(), { times: 1 }); await first.keyboard.press("Escape"); await tips(first).waitFor({ state: "hidden" });
+  await first.reload({ waitUntil: "networkidle" }); await tips(first).waitFor();
+  const kept = first.waitForResponse((r) => r.url().endsWith("/api/tips") && r.request().method() === "POST");
+  await first.getByRole("button", { name: "Show me how" }).click(); await first.waitForURL("**/student/protect"); assert.equal((await kept).status(), 200);
+  await h1(first, "Be prepared before it’s lost"); await first.getByRole("heading", { name: "Never photograph" }).waitFor(); await shot(first, "protect");
+  assert.equal(await first.locator("main input, main button[type=submit]").count(), 0, "nothing here asks for a photo or a detail");
+  // Another student on the same device still gets it. Ana doesn't, there or on another one.
+  const local = await first.evaluate(() => JSON.stringify({ ...localStorage })); assert.ok(!/prepared|tips/.test(local));
+  const second = await device("ana", { width: 1440, height: 900 }); assert.equal(await tips(second).count(), 0);
+  await second.goto(base + "/student/profile", { waitUntil: "networkidle" }); await second.getByRole("link", { name: "Be prepared before it’s lost" }).click(); await second.waitForURL("**/student/protect");
+  await first.goto(base + "/student/profile", { waitUntil: "networkidle" }); await first.getByRole("button", { name: "Sign out" }).click(); await first.waitForURL("**/auth/sign-in");
+  const { email, password } = people.ben; await first.waitForLoadState("networkidle"); await first.getByLabel("Email").fill(email); await first.getByLabel("Password", { exact: true }).fill(password);
+  await first.locator("form button:not([type=button])").click(); await first.waitForURL("**/student"); await tips(first).waitFor();
+  await first.route("**/api/tips*", (r) => r.abort()); await first.reload({ waitUntil: "networkidle" }); assert.equal(await tips(first).count(), 0, "it stays away when nobody can say whether it was seen");
+  for (const page of [first, second]) await page.context().close();
+  await signIn("ana"); // Signing out ends the session on every device.
+});
+
+test("the campus desk page names only the desks this campus has listed", async () => {
+  const page = await go("ana", "/student/report/found"); await h1(page, "Take it to the campus desk");
+  assert.deepEqual((await page.locator(".places li").allInnerTexts()).map((x) => x.trim()), ["Library desk"]); await shot(page, "desk");
+  const answer = (make) => page.route("**/api/dropoff-locations*", make, { times: 1 });
+  await answer((r) => r.fulfill({ json: { data: [], error: null } })); await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("No desk is listed for your campus yet.").waitFor(); assert.equal(await page.locator(".places li").count(), 0); await shot(page, "desk-none");
+  await answer((r) => r.abort()); await page.reload({ waitUntil: "networkidle" }); await page.getByText("The list of desks didn’t load.").waitFor(); await shot(page, "desk-failed");
+  await page.getByRole("button", { name: "Try again" }).click(); await page.locator(".places li").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
 test("a dismissed match stays dismissed after a reload, a new search and a new sign-in", async () => {
   await found("Corduroy cap with whale badge", "clothing", "Blue thread"); await found("Corduroy cap with heron badge", "clothing", "Red thread");
   const words = "Corduroy cap with whale badge or heron badge", mine = await lost("ana", words, "clothing"), again = await lost("ana", words, "clothing"), theirs = await lost("ben", words, "clothing");

@@ -26,8 +26,7 @@ async function open(who, width = 390, height = 760) {
     done: () => call("DELETE", at),
   };
   await call("POST", at + "/window/rect", { width, height }); await p.go("/auth/sign-in");
-  await js("localStorage.setItem('cf-prepared-seen','1')");
-  await p.type("//input[@id='email']", who.email); await p.type("//input[@id='password']", who.password); await p.click("//button[text()='Sign in']");
+  await p.type("//input[@id='email']", who.email); await p.type("//input[@id='password']", who.password); await p.click("//button[normalize-space()='Sign in']");
   if (!(await L.waitFor(async () => (await p.url()).endsWith("/student"), 10))) throw new Error("could not sign in");
   return p;
 }

@@ -276,6 +276,14 @@ test("a dismissal lasts through new searches and sign-ins, for one report only",
   assert.ok((await people.ana.db.schema("cf_recovery").from("dismissed_matches").select("*")).error);
 });
 
+test("closing the safety tips lasts through new sign-ins, for that student only", async () => {
+  const seen = (name) => ok(200, name, "/api/tips" + q);
+  assert.deepEqual([await seen("ana"), await seen("ben")], [{ seen: false }, { seen: false }]);
+  await ok(200, "ana", "/api/tips", { institutionId: A }); await signInAgain("ana");
+  assert.deepEqual([await seen("ana"), await seen("ben")], [{ seen: true }, { seen: false }]);
+  await ok(403, "staff1", "/api/tips" + q); await ok(403, "outsider", "/api/tips" + q);
+});
+
 test("staff find a rejected claim again, and the case keeps every step", async () => {
   const found = await ok(201, "staff1", "/api/inventory", { institutionId: A, category: "bags", description: "Umbrella with otter handle", color: "teal", occurredAt: new Date().toISOString(), privateEvidence: "Tag inside the sleeve" });
   const lost = await report("ana", "bags", "Umbrella, otter handle", "teal"), candidate = (await match("ana", lost.id)).candidates[0].id;

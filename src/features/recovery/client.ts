@@ -6,7 +6,7 @@ import {
 } from "@/types/contracts";
 import {
   ClaimHistoryPage, ClaimList, ClaimTimeline, DismissedCount, MatchNotes, PeriodAnalytics, PickupAuthorization, PickupPreview, RecoveryAnalytics,
-  RecoveryReceipt, StaffClaimDetail,
+  RecoveryReceipt, StaffClaimDetail, TipsSeen,
   type ClaimAction, type ClaimHistoryRow, type ClaimSubmission, type ClaimSummary, type VerificationCheck,
 } from "@/types/recovery";
 import { submittedAt, type QueuedClaim } from "@/lib/recovery-queue";
@@ -147,6 +147,9 @@ export interface RecoveryClient {
   history(): Promise<HistoryEvent[]>;
   /** Calls back when data may have changed. Returns the unsubscribe function. */
   subscribe(onChange: () => void): () => void;
+  /** Whether this student has closed the safety tips, on any device. */
+  tipsSeen(): Promise<boolean>;
+  markTipsSeen(): Promise<void>;
 }
 
 /** Display label only. It identifies a tag on screen and never proves ownership. */
@@ -431,6 +434,9 @@ export function liveClient(institutionId: string): RecoveryClient {
       const returned = await item(receipt.item_id).catch(() => undefined);
       return { itemName: returned?.description ?? "The item", at: receipt.returned_at };
     },
+    tipsSeen: async () => confirmed(TipsSeen, await call(`/api/tips${q}`)).seen,
+    // Nothing on screen depends on this, so it doesn't reload the page's data the way send() does.
+    markTipsSeen: async () => { confirmed(TipsSeen, await call("/api/tips", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ institutionId }) })); },
     suggestions: planned,
     totals,
     period: async (from) => {
