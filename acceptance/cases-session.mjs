@@ -11,6 +11,8 @@ export const sessionScenarios = [
   s("T05", "Signing out in one tab signs out the other", "One browser with two tabs", "Press Sign out twice quickly in the first tab, then refresh the second", "Both end at sign-in and the session is gone from the server"),
   s("T06", "The way home from a missing page", "Student, staff and a visitor", "Open an address that doesn't exist and press the button", "Student home, campus desk and sign-in, each without a loop"),
   s("T07", "Sending again after a lost answer", "Staff receive an item and the answer is lost", "Press Receive item again on the same page", "The page shows the reference and exactly one item is saved"),
+  s("T08", "Sending again after a lost answer, the other forms", "A lost report, a found item and a claim, each saved with its answer lost", "Press the button again on the same page", "No page claims success the first time. The second answer is the record that was saved first, and there is exactly one of each"),
+  s("T09", "Changing a form after its answer was lost", "A lost report was saved, but its answer was lost", "Change the description, press the button again on the same page", "The change is not taken as saved. The page says that the first try was saved, and there is one report with the first description"),
 ];
 const home = { student: ["/student", "Lost or found something on campus?"], staff: ["/staff", "Campus desk"] };
 const sessions = (who) => sql(`select coalesce(string_agg(id::text, ',' order by created_at), '') from auth.sessions where user_id='${who.id}'`).text.split(",").filter(Boolean);
@@ -68,5 +70,22 @@ export const sessionCases = {
   T07: async (t) => {
     const { s1 } = await team(), p = await view(s1); let lost = 0; await p.go("/staff/dropoff"); await p.route("**/quick-intake", async (r) => { if (lost++) return r.continue(); await r.fetch(); await r.abort("connectionreset"); });
     await p.getByLabel("Type").selectOption("bags"); await p.locator("label.field", { hasText: /^Desk/ }).locator("select").selectOption({ label: "Main desk" }); await p.getByLabel("I am holding this item.").check(); const button = p.getByRole("button", { name: "Receive item" }); await button.click(); await p.locator("form [role=alert]").waitFor(); await button.click(); await p.locator(".reference").waitFor(); const n = await L.countOf("found_items", "institution_id", s1.site.id); t.note(`Sent ${lost} times, items saved: ${n}`); t.expect(lost === 2 && n === 1, `${lost} sends, ${n} items`);
+  },
+  T08: async (t) => {
+    const { s1, ana, site } = await team(), again = async (what, p, path, button, table, column, value, before, saved) => {
+      const lost = await L.loseFirstAnswer(p, path), b = p.getByRole("button", { name: button }), at = p.url(); await b.click(); const note = p.locator("form [role=alert]"); await note.waitFor(); t.expect(/It won’t be saved twice/.test(await note.innerText()) && p.url() === at, `${what}: misleading after the lost answer`);
+      t.expect(await L.countOf(table, column, value) === before + 1, `${what}: the first try was not saved`); await b.click(); await saved(p); const [x, y] = lost.answers; t.expect(lost.answers.length === 2 && lost.keys[0] === lost.keys[1], `${what}: not sent twice with one key`); t.expect(x.data?.id && x.data.id === y?.data?.id, `${what}: not the first record`); t.expect(await L.countOf(table, column, value) === before + 1, `${what}: saved twice`); t.note(`${what}: same record, saved once`); await p.done();
+    };
+    const lostForm = await view(ana, { phone: true }); await lostForm.go("/student/report/lost"); await lostForm.getByLabel("What is it?").fill(L.unique("Violin bow")); await lostForm.getByLabel("Type").selectOption("other"); await lostForm.getByLabel("When did you last have it?").fill(await L.localTime(lostForm, 3));
+    await again("Lost report", lostForm, "/api/reports", "Create my tag", "lost_reports", "owner_id", ana.id, 0, (p) => p.getByRole("heading", { name: "Your report is open" }).waitFor());
+    const found = await view(s1); await found.go("/staff/items/new"); await found.getByLabel("What is it?").fill(L.unique("Brass compass")); await found.getByLabel("Type").selectOption("other"); await found.getByLabel("When was it found?").fill(await L.localTime(found, 2)); await found.getByLabel("Hidden detail").fill(L.secret("scratched initials under the lid")); await found.getByLabel("I have this item here").check();
+    await again("Found item", found, "/api/inventory", "Add item", "found_items", "institution_id", site.id, 0, (p) => p.waitForURL("**/staff/items"));
+    const m = (await L.matched(s1, [ana])).cases[0], claim = await view(ana, { phone: true }); await claim.go(`/student/reports/${m.report}/matches`); await claim.locator(`a[href*="/claim"]`).first().click(); await claim.getByRole("heading", { name: "What would only the owner know?" }).waitFor(); const { details, context, provenance } = L.proof(); await claim.locator("[name=details]").fill(details); await claim.locator("[name=context]").fill(context); await claim.locator("[name=provenance]").fill(provenance);
+    await again("Claim", claim, "/api/recovery/claims", "Send to the campus desk", "claims", "claimant_id", ana.id, 0, (p) => p.waitForURL(`**/student/reports/${m.report}`));
+  },
+  T09: async (t) => {
+    const { ana } = await team(), p = await view(ana, { phone: true }), lost = await L.loseFirstAnswer(p, "/api/reports"), first = L.unique("Violin bow"); await p.go("/student/report/lost"); await p.getByLabel("What is it?").fill(first); await p.getByLabel("Type").selectOption("other"); await p.getByLabel("When did you last have it?").fill(await L.localTime(p, 3));
+    const b = p.getByRole("button", { name: "Create my tag" }), note = p.locator("form [role=alert]"); await b.click(); await note.waitFor(); await p.getByLabel("What is it?").fill(L.unique("Violin case")); await b.click(); await p.getByText("Your first try was saved").waitFor(); t.note(`Page says: "${(await note.innerText()).trim()}"`); t.expect(lost.answers[1]?.status === 409 && lost.answers[1].error?.code === "ALREADY_SAVED", "not refused");
+    const { data } = await L.admin.from("lost_reports").select("description").eq("owner_id", ana.id); t.expect(data.length === 1 && data[0].description === first, `${data.length} reports saved`); await t.shot(p);
   },
 };

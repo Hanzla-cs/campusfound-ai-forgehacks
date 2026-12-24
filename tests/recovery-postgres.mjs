@@ -172,13 +172,15 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
   const run = async (path) => { const result = await capture(connection(), await readFile("supabase/" + path + ".sql", "utf8")); assert.equal(result.code, 0, path + result.errors); };
   for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) await run("migrations/" + name);
   // What test-database has today, then every waiting migration forward, back and forward again.
-  const waiting = ["20261224010000_wider_ai_search", "20261224020000_retry_safe_saves", "20261224030000_recorder_cannot_approve_alone"];
+  const waiting = ["20261224010000_wider_ai_search", "20261224020000_retry_safe_saves", "20261224030000_recorder_cannot_approve_alone", "20261224040000_require_request_key"];
   const shapes = [await shape()];
   for (const name of waiting) { await run("migrations/" + name); shapes.push(await shape()); }
   assert.equal(new Set(shapes).size, waiting.length + 1, "each migration changes something the comparison can see");
   for (let n = waiting.length; n-- > 0;) { await run("rollback/" + waiting[n]); assert.equal(await shape(), shapes[n], "rollback of " + waiting[n]); }
   for (const name of waiting) await run("migrations/" + name);
   assert.equal(await shape(), shapes.at(-1));
+  // The last one waits until the new app is live. Until its own test, everything runs as during the changeover.
+  await run("rollback/" + waiting.at(-1));
   await sql(
     "insert into auth.users(id) values " + [student, otherStudent, thirdStudent, staff, secondStaff, outsideStaff].map((id) => "(" + literal(id) + ")").join(",")
     + "; insert into public.institutions(id,name) values (" + campus + ",'A'),(" + literal(otherInstitution) + ",'B'); "
@@ -684,5 +686,77 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     const membership = " where institution_id=" + campus + " and user_id=" + literal(thirdStudent);
     await sql("update public.memberships set active=false" + membership);
     try { await fails(send, thirdStudent, "42501"); } finally { await sql("update public.memberships set active=true" + membership); }
+  });
+
+  await t.test("a used key with any changed field is refused, custody confirmation included", async () => {
+    await newDay();
+    const key = (n) => literal("abcdabcd-0000-4000-8001-" + String(n).padStart(12, "0")), when = (day) => "timestamptz '2026-12-0" + day + " 10:00Z'";
+    await makeItem("other", "Bamboo parasol with crane motif");
+    const target = await makeReport(otherStudent, "other", "Bamboo parasol with crane motif");
+    // Each field: its name in the database, what is sent first, and what replaces it.
+    const forms = {
+      cf_create_lost_report: [otherStudent, { p_category: ["'bags'", "'keys'"], p_description: ["'Hessian pouch'", "'Hessian purse'"], p_color: ["'tan'", "null"],
+        p_location_id: ["null", literal(desk)], p_occurred_at: [when(1), when(2)] }],
+      cf_register_found_item: [staff, { p_category: ["'bags'", "'keys'"], p_description: ["'Hessian pouch'", "'Hessian purse'"], p_color: ["'tan'", "null"],
+        p_location_id: ["null", literal(desk)], p_occurred_at: [when(1), when(2)], p_private_evidence: ["'Knot inside'", "'Bead inside'"], p_custody_note: ["null", "'Shelf D'"] }],
+      cf_quick_intake: [staff, { p_category: ["'bags'", "'keys'"], p_received_location_id: [literal(desk), literal(classroom)], p_custody_confirmed: ["true", "false", "null"],
+        p_color: ["'tan'", "null"], p_description: ["'Hessian pouch'", "null"], p_found_location_id: ["null", literal(classroom)], p_found_at: ["null", when(1)], p_storage_location: ["null", "'Shelf D'"] }],
+      cf_submit_claim: [otherStudent, { p_report_id: [literal(target.report), literal(desk)], p_candidate_id: [literal(target.candidate), literal(desk)],
+        p_details: ["'Notch near the grip'", "'Notch near the tip'"], p_context: ["'Left at the bus stop'", "'Left at the library'"], p_provenance: ["'Bought at the spring fair'", "null"] }],
+    };
+    const records = () => sql("select (select count(*) from public.lost_reports)||':'||(select count(*) from public.found_items)||':'||(select count(*) from public.claims)");
+    let n = 0;
+    for (const [name, [user, fields]] of Object.entries(forms)) {
+      const k = key(++n), send = (changed = {}) => call(name, "p_institution_id=>" + campus, ...Object.entries(fields).map(([f, [first]]) => f + "=>" + (changed[f] ?? first)), "p_request_key=>" + k);
+      // A field added to a function later has to be added here too.
+      assert.equal(await sql("select string_agg(a, ',' order by a) from pg_proc p, unnest(p.proargnames) a where p.pronamespace='public'::regnamespace and p.proname=" + literal(name) + " and 'p_request_key'=any(p.proargnames)"),
+        [...Object.keys(fields), "p_institution_id", "p_request_key"].sort().join(","));
+      const first = await sql(send(), user), after = await records();
+      for (const [field, [, ...others]] of Object.entries(fields)) for (const other of others) await fails(send({ [field]: other }), user, "CF422");
+      assert.equal(await sql(send(), user), first);
+      assert.equal(await records(), after);
+    }
+    // Not confirmed first: nothing is saved or remembered, and the corrected form can use the same key.
+    const intake = (custody) => call("cf_quick_intake", campus, "'bags'", literal(desk), custody, "null", "null", "null", "null", "null", key(9)), before = await records();
+    for (const custody of ["false", "null"]) await fails(intake(custody), staff, "22023");
+    assert.equal(await records(), before);
+    const saved = await sql(intake("true"), staff);
+    await fails(intake("false"), staff, "CF422");
+    assert.equal(await sql(intake("true"), staff), saved);
+  });
+
+  await t.test("after the changeover nothing can be saved without a key, and the way back works", async () => {
+    await newDay();
+    const last = "20261224040000_require_request_key", key = (n) => literal("abcdabcd-0000-4000-8002-" + String(n).padStart(12, "0")), before = await shape();
+    const refused = async (why) => { const r = await capture(connection(), await readFile("supabase/migrations/" + last + ".sql", "utf8")); assert.notEqual(r.code, 0); assert.match(r.errors, why); assert.equal(await shape(), before); };
+    const report = (...k) => [call("cf_create_lost_report", campus, "'bags'", "'Jute satchel'", "null", "null", "now()", ...k), thirdStudent];
+    const found = (...k) => [call("cf_register_found_item", campus, "'bags'", "'Jute satchel'", "null", "null", "now()", "'Bead inside'", "null", ...k), staff];
+    const intake = (...k) => [call("cf_quick_intake", campus, "'bags'", literal(desk), "true", "null", "null", "null", "null", "null", ...k), staff];
+    await makeItem("other", "Rattan hoop with felt swallow");
+    const target = await makeReport(thirdStudent, "other", "Rattan hoop with felt swallow");
+    const claim = (...k) => [call("cf_submit_claim", campus, literal(target.report), literal(target.candidate), "'Notch near the grip'", "'Left at the bus stop'", "'Bought at the spring fair'", ...k), thirdStudent];
+    await refused(/\b55000\b/); // The old app saved last.
+    await sql(...intake(key(1)));
+    await sql(...intake()); // Both are in use, and the old one is newer.
+    await refused(/\b55000\b/);
+    await sql(...report(key(2)));
+    await run("migrations/" + last);
+    const saves = [report, found, intake, claim];
+    for (const [n, save] of saves.entries()) {
+      const [statement, user] = save();
+      await fails(statement, user, "42501");
+      for (const role of ["anon", "service_role"]) await fails("set role " + role + ";" + statement, undefined, "42501");
+      const id = await sql(...save(key(10 + n)));
+      assert.match(id, /^[a-f0-9-]{36}$/);
+      if (save !== report && save !== found) assert.equal(await sql(...save(key(10 + n))), id); // The other two send now(), so they differ.
+      await fails(save("null")[0], user, "22023");
+    }
+    // No role a browser can have may write the rows itself.
+    for (const table of ["lost_reports", "found_items", "claims"]) for (const role of ["anon", "authenticated"]) {
+      assert.equal(await sql("select has_table_privilege('" + role + "','public." + table + "','insert') or has_any_column_privilege('" + role + "','public." + table + "','insert')"), "f");
+    }
+    await run("rollback/" + last);
+    assert.equal(await shape(), before);
+    await sql(...report());
   });
 });

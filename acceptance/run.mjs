@@ -9,7 +9,7 @@ import { cases as b, serial } from "./cases-b.mjs";
 import * as L from "./lib.mjs";
 import { corrections, correctionCases } from "./corrections.mjs";
 import { sessionScenarios, sessionCases } from "./cases-session.mjs";
-import { scenarios as frozen } from "./scenarios.mjs";
+import { changedExpectations, scenarios as frozen } from "./scenarios.mjs";
 
 const scenarios = [...frozen, ...corrections, ...sessionScenarios];
 const only = process.argv.slice(2), wanted = scenarios.filter((s) => !only.length || only.includes(s.id)), results = {};
@@ -35,7 +35,7 @@ await Promise.all(Array.from({ length: 4 }, async () => { for (let s; (s = queue
 for (const id of ["F01", "F02", "F03", "F04", "F05", "X08"]) { const s = wanted.find((w) => w.id === id); if (s) await run(s, serial[id]); }
 await L.closeBrowser(); await L.stopApp();
 const n = (status) => Object.values(results).filter((r) => r.status === status).length;
-const record = { startedAt, finishedAt: new Date().toISOString(), testedCommit: tested, suiteCommit: process.env.CF_SUITE_COMMIT ?? git("rev-parse", "HEAD"), tester: "Claude (automated)", environment: "Disposable local Supabase, production build of the app, Chromium", scope: only.length ? only : "all", totals: { PASS: n("PASS"), FAIL: n("FAIL"), BLOCKED: n("BLOCKED") }, results: Object.fromEntries(wanted.map((s) => [s.id, results[s.id] ?? { status: "BLOCKED", actual: "Not run", failures: [], screens: [] }])) };
+const record = { startedAt, finishedAt: new Date().toISOString(), testedCommit: tested, suiteCommit: process.env.CF_SUITE_COMMIT ?? git("rev-parse", "HEAD"), tester: "Claude (automated)", environment: "Disposable local Supabase, production build of the app, Chromium", scope: only.length ? only : "all", changedExpectations, totals: { PASS: n("PASS"), FAIL: n("FAIL"), BLOCKED: n("BLOCKED") }, results: Object.fromEntries(wanted.map((s) => [s.id, results[s.id] ?? { status: "BLOCKED", actual: "Not run", failures: [], screens: [] }])) };
 mkdirSync("acceptance/results", { recursive: true });
 const file = `acceptance/results/${startedAt.replace(/[:.]/g, "-")}-${tested.slice(0, 7)}.json`; writeFileSync(file, JSON.stringify(record, null, 1) + "\n");
 console.log(JSON.stringify(record.totals), file);

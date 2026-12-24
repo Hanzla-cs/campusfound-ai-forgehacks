@@ -1,6 +1,6 @@
 # Acceptance suite
 
-100 frozen scenarios for the whole app, plus seven corrections and seven session scenarios. `scenarios.mjs` and `fixtures.mjs` hold the steps, expected results and invented items. They were committed in `15c0e6f` before the first run. Don't change an expected result to get a PASS.
+100 frozen scenarios for the whole app, plus seven corrections and nine session scenarios. `scenarios.mjs` and `fixtures.mjs` hold the steps, expected results and invented items. They were committed in `15c0e6f` before the first run. Don't change an expected result to get a PASS. One was changed with the project owner's approval: see F03 below.
 
 - `run.mjs` runs all scenarios, or only the ids you name, and writes one new file per run to `results/`. It never overwrites a file.
 - It only works against a **disposable** local Supabase stack. It creates accounts and stops containers. Never point it at the hosted project.
@@ -36,3 +36,14 @@ Run on `f0b6981`: the 107 earlier scenarios gave 101 PASS, 4 FAIL, 2 BLOCKED, th
 - F03 still fails its frozen wording. The page now says to send the form again and that it won't be saved twice. T07 proves that.
 - T01 and T05 fail on `1ab15aa`, the same code without the fix. That file is kept in `results/`.
 - Three result files from short diagnostic runs were deleted: two of A01 with the old heading, and one where T03 counted address changes as page loads.
+
+## F03 changed on 24 December 2026
+
+The project owner approved a new expected result for F03. The old words, the reason and the last failing result are in `changedExpectations` in `scenarios.mjs`, and every result file from then on repeats them. **The earlier FAIL results stay as they are.** They were right: the page didn't do what the old words asked.
+
+- Old: "The page does not claim success and says to reload before trying again. After a reload the item is listed once"
+- New: "The page does not claim success and says that the form can be sent again without saving twice. Sending it again from the same page returns the item that was saved first, and after a reload the item is listed once"
+
+The test now loses the answer of a save that really happened, sends the form again and compares both answers. T08 does the same for lost reports, found items and claims. T09 changes the form before sending it again: the change isn't taken as saved, and the page says so.
+
+`live-ai.mjs` runs M02, M03, M05 and M18 with the real Cohere API. See `docs/LIVE_AI_VALIDATION.md`.

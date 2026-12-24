@@ -256,6 +256,13 @@ test("the same form or photo sent again is saved once", async () => {
   assert.equal(new Set(sent.map(({ id }) => id)).size, 1, "twelve at once make one item");
   assert.equal((await ok(200, "staff1", "/api/inventory" + q + "&status=unverified")).filter((i) => i.category === "keys").length, 1);
   assert.equal((await api("staff1", route, { ...intake, color: "red" }, { key })).error.code, "ALREADY_SAVED");
+  // The app always confirms custody, and anyone who goes around it can't reuse the key to get the item without confirming.
+  assert.equal((await api("staff1", route, { ...intake, custodyConfirmed: false }, { key })).status, 400);
+  const straight = (p_custody_confirmed, p_request_key = key) => people.staff1.db.rpc("cf_quick_intake", { p_institution_id: A, p_category: "keys", p_received_location_id: desk, p_custody_confirmed,
+    p_color: null, p_description: null, p_found_location_id: null, p_found_at: null, p_storage_location: null, p_request_key });
+  assert.equal((await straight(true)).data, sent[0].id);
+  for (const custody of [false, null]) { const res = await straight(custody); assert.equal(res.data, null); assert.equal(res.error.code, "CF422"); }
+  assert.equal((await straight(false, randomUUID())).error.code, "22023");
   assert.notEqual((await ok(201, "staff2", route, intake, { key })).id, sent[0].id);
   assert.equal((await api("staff1", route, intake, { key: "x" })).status, 400);
   const path = "/api/inventory/" + sent[0].id + "/images" + q, type = { type: "image/png" };

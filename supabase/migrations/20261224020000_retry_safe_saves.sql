@@ -1,5 +1,6 @@
 -- PROPOSED, NOT APPROVED. When the answer to a save is lost, sending it again must not save it twice. The app sends one key per form, and the
--- database remembers what that key saved. The functions without a key stay for the release before this one.
+-- database remembers what that key saved. The functions without a key stay for the release before this one,
+-- until 20261224040000 turns them off.
 begin;
 set local lock_timeout = '5s';
 
@@ -81,8 +82,8 @@ create function public.cf_quick_intake(p_institution_id uuid, p_category public.
   p_found_location_id uuid, p_found_at timestamptz, p_storage_location text, p_request_key uuid)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
-  content jsonb := jsonb_build_array(p_category, p_received_location_id, p_color, p_description, p_found_location_id,
-    extract(epoch from p_found_at), p_storage_location);
+  content jsonb := jsonb_build_array(p_category, p_received_location_id, p_custody_confirmed, p_color, p_description,
+    p_found_location_id, extract(epoch from p_found_at), p_storage_location);
   id uuid;
 begin
   perform cf_recovery.actor(p_institution_id, array['staff','institution_admin']::public.cf_role[]);

@@ -64,6 +64,19 @@ node --env-file=D:/CampusFound/.env.local --import tsx src/features/matching/eva
 
 Any threshold change uses the `dev` split only. Record the first `held_out` result, whatever it is, and do not change thresholds in response to it.
 
+### The four open acceptance scenarios
+M02, M03 and M05 fail with the simple rules because the words differ, and M18 needs a real photo comparison. `acceptance/live-ai.mjs` runs them against the real API with the app's own matching code and the frozen thresholds:
+
+```powershell
+npm ci
+node --import tsx acceptance/live-ai.mjs --dry-run
+node --import tsx acceptance/live-ai.mjs --key-file=D:/CampusFound/.env.local
+```
+
+It needs no database and no Docker. It reads only the `COHERE_API_KEY` lines of the file, reaches only `api.cohere.com`, sends 11 requests (14 short texts, 3 drawings) and takes about 70 seconds, most of it waiting for the trial key's photo limit. Two controls run along: an item that was never handed in must find nothing, and a drawing of the right wallet must match. It prints and saves every score. An outage counts as `BLOCKED`, never as a pass.
+
+**Not run yet.** Record the first result, whatever it is, and don't change thresholds in response to it.
+
 ## Results
 
 | Engine | Method | Cases | Top-1 | Top-3 | False suggestions | Average latency | Unavailable |

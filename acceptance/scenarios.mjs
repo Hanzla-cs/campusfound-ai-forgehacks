@@ -2,6 +2,7 @@
 // what a student or desk worker would reasonably expect, not from what the code happens to do.
 // This file is committed before the first run. A failing scenario stays FAIL: fix the product and
 // add a retest, or record why the expectation was wrong. Never edit an expectation to get a PASS.
+// The one exception so far is in `changedExpectations` at the end, with the old words and who approved it.
 //
 // where: "local"  = runs fully on a disposable copy of the database
 //        "both"   = runs locally, and must be repeated on the hosted deployment
@@ -115,7 +116,16 @@ export const scenarios = [
 
   s("F01", FAIL, "Database unreachable while filing a report", "Signed in as a student, database connection stopped", "File a report, restore the connection, reload", "A clear error and no success message. After the restore the app works, and no half-saved report exists"),
   s("F02", FAIL, "Photo storage down during a drop-off", "Signed in as staff, photo storage stopped", "Receive an item with a photo", "The item is saved with its reference, and the page says the photo was not saved"),
-  s("F03", FAIL, "Answer lost after a drop-off was saved", "Signed in as staff, the connection drops after sending", "Receive an item", "The page does not claim success and says to reload before trying again. After a reload the item is listed once"),
+  s("F03", FAIL, "Answer lost after a drop-off was saved", "Signed in as staff, the connection drops after sending", "Receive an item", "The page does not claim success and says that the form can be sent again without saving twice. Sending it again from the same page returns the item that was saved first, and after a reload the item is listed once"),
   s("F04", FAIL, "Sign-in service down", "Signed in as staff, sign-in service stopped", "Open the desk and call staff functions, then restore the service", "No private data is shown while it is down, and the app works again afterwards"),
   s("F05", FAIL, "App restarts in the middle of a case", "Claim with its first check done, pass flow not started", "Restart the app, then finish approval, pass and handover with the same sessions", "Nobody has to sign in again and the case completes"),
 ];
+
+/** Expected results that the project owner had changed after the first run. Results before that date keep their FAIL. */
+export const changedExpectations = {
+  F03: {
+    was: "The page does not claim success and says to reload before trying again. After a reload the item is listed once",
+    why: "PR 15 made saving retry-safe. A reload starts a new form with a new key, so telling staff to reload and try again would be the riskier advice",
+    approvedBy: "Project owner", on: "2026-12-24", failedUntil: "2026-12-24T01-18-32-572Z-f0b6981.json",
+  },
+};

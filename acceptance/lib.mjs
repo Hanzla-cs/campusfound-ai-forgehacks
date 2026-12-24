@@ -142,6 +142,16 @@ export async function view(who, { phone = false } = {}) {
   page.done = () => context.close();
   return page;
 }
+/** The server saves the first request to this address, but its answer never reaches the page. Later answers do. Keeps every key and answer. */
+export async function loseFirstAnswer(page, path) {
+  const seen = { keys: [], answers: [] };
+  await page.route((u) => u.pathname === path, async (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    const res = await r.fetch(); seen.keys.push(r.request().headers()["idempotency-key"]); seen.answers.push({ status: res.status(), ...(await res.json()) });
+    return seen.answers.length === 1 ? r.abort("connectionreset") : r.fulfill({ response: res });
+  });
+  return seen;
+}
 export async function typeSignIn(page, email, password) {
   await page.go("/auth/sign-in");
   await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill(password);
