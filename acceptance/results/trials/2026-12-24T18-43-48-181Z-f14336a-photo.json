@@ -1,0 +1,104 @@
+{
+ "startedAt": "2026-12-24T18:43:48.181Z",
+ "finishedAt": "2026-12-24T18:44:05.811Z",
+ "testedCommit": "f14336ae2d13bf221ecb2880b22913f0e705ea4a",
+ "suiteCommit": "f14336ae2d13bf221ecb2880b22913f0e705ea4a",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build, Chromium, stand-in for Cohere (no live AI)",
+ "scope": "all",
+ "secretsInAppLog": 0,
+ "results": {
+  "S01": {
+   "status": "PASS",
+   "title": "A student cannot reach another campus's photos",
+   "actual": "Campus B student, own report, other campus: 403 FORBIDDEN. Campus B student, other campus's report: 403 FORBIDDEN. Campus B student, other report and campus: 403 FORBIDDEN. Campus B student, other report and campus, no photo: 403 FORBIDDEN. Campus B student, own report, other campus, no photo: 403 FORBIDDEN. Campus B staff: 403 FORBIDDEN. Tampered photo path: 503 PHOTO_NOT_COMPARED. Campus A student, own report, other campus: 403 FORBIDDEN. Campus A student, other campus's report: 403 FORBIDDEN. Campus A student, other report and campus: 403 FORBIDDEN. Campus A student, other report and campus, no photo: 403 FORBIDDEN. Campus A student, own report, other campus, no photo: 403 FORBIDDEN. Campus A staff: 403 FORBIDDEN. Tampered photo path: 503 PHOTO_NOT_COMPARED",
+   "failures": [],
+   "screens": [
+    "S01.png"
+   ],
+   "seconds": 4.6
+  },
+  "S02": {
+   "status": "PASS",
+   "title": "A student cannot search through someone else's report",
+   "actual": "403 FORBIDDEN",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "S03": {
+   "status": "PASS",
+   "title": "Signed-out visitors and staff cannot run a photo search",
+   "actual": "Signed out 401 UNAUTHENTICATED, staff 403 FORBIDDEN",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "S04": {
+   "status": "PASS",
+   "title": "The answer never contains a desk photo",
+   "actual": "Searched 50 answers and pages",
+   "failures": [],
+   "screens": [
+    "S04.png"
+   ],
+   "seconds": 2.5
+  },
+  "S05": {
+   "status": "PASS",
+   "title": "The student's photo is not kept",
+   "actual": "53 stored files before and after, 3304 KB of database text searched",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "S06": {
+   "status": "PASS",
+   "title": "Unsuitable files are refused",
+   "actual": "text: 400 INVALID_INPUT. SVG: 400 INVALID_INPUT. empty: 400 INVALID_INPUT. over 4 MB: 400 INVALID_INPUT",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.4
+  },
+  "S07": {
+   "status": "PASS",
+   "title": "A photo that cannot be compared suggests nothing",
+   "actual": "student's photo is broken: 400 INVALID_INPUT. provider over its limit: 503 PHOTO_NOT_COMPARED. desk photo is gone: 503 PHOTO_NOT_COMPARED. The page explains it",
+   "failures": [],
+   "screens": [
+    "S07.png"
+   ],
+   "seconds": 1.9
+  },
+  "S08": {
+   "status": "PASS",
+   "title": "One student cannot use up the AI for everyone",
+   "actual": "Six quick searches: 200, 200, 200, 429, 429, 429. The other student: 200 matched multimodal",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "S09": {
+   "status": "PASS",
+   "title": "With AI off, nothing is sent out",
+   "actual": "Photo: 503 NOT_CONFIGURED. Without: matched rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.9
+  },
+  "S10-stand-in": {
+   "status": "PASS",
+   "actual": "Same: 200 matched multimodal. Different: 200 no_match multimodal",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "R14-same-instant": {
+   "status": "PASS",
+   "actual": "Items created: 1",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.3
+  }
+ }
+}

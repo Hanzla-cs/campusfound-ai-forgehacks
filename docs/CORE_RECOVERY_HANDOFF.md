@@ -40,4 +40,4 @@ docker rm -f campusfound-core-recovery-test
 
 The SQL rehearsal uses a PostgreSQL instance with the Supabase Auth/Storage interfaces stubbed for fixtures. Hosted Phase A verified independent password sign-in for the two existing synthetic accounts, then checked reporting, inventory, matching, and authorization through hosted Auth and the Data API. The recovery APIs have only been exercised locally. The Phase A test rows were removed after verification.
 
-`npm run test:e2e` needs a built app and a local Supabase stack with all four migrations. Set `CF_E2E_URL`, `CF_E2E_ANON_KEY` and `CF_E2E_SERVICE_KEY` from that stack. The suite refuses any host that is not local.
+`npm run test:e2e` needs a built app and a local Supabase stack with all four migrations. Set `CF_E2E_URL`, `CF_E2E_ANON_KEY` and `CF_E2E_SERVICE_KEY` from that stack. The suite refuses any host that is not local. `npm run test:e2e-browser` uses the same settings and replays the mentor's findings through the real pages. Set `CF_BROWSER` to use another Chromium.

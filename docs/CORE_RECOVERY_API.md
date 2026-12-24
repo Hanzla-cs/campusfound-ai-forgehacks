@@ -6,13 +6,18 @@ The student PWA and staff dashboard share the Zod contracts in [src/types/recove
 | --- | --- | --- |
 | `GET /api/recovery/claims?institutionId=…&status=…` | Active student, staff, institution admin | Optional status filter. Students see their own claims. Staff see claims in their institution. Returns the latest 100 safe summaries, or the 100 oldest when `status` is `submitted` or `approved`. |
 | `GET /api/recovery/claims/queue?institutionId=…` | Staff or institution admin | Claims waiting for a decision or for pickup, longest wait first, each with its item and the number of competing claims. Holds no proof. Use this for lists. |
+| `GET /api/recovery/claims/history?institutionId=…` | Staff or institution admin | Every claim of the institution, the last change first, 25 per page. Optional: repeated `status`, `search` (three-digit tag, part of an item reference or of its description), and `beforeAt` with `beforeId` from the last row for the next page. Returns `{ claims, more }`. Holds no proof. |
+| `GET /api/recovery/claims/:id/timeline?institutionId=…` | Staff or institution admin | Everything recorded about the claim, its item and its report, oldest first: `at`, `kind`, `by_student`, `by_you`, `actor_email` for staff, the rejection `reason`, and `stage` 1 or 2 for a check or approval. |
 | `POST /api/recovery/claims` | Student | `{ institutionId, reportId, candidateId, privateEvidence: { details, context?, provenance? } }`. Returns `201 { id, status: "submitted" }`. |
 | `GET /api/recovery/claims/:id?institutionId=…` | Staff or institution admin | Returns scoped evidence for both sides, current flags, verification history, and custody events. |
 | `POST /api/recovery/claims/:id/actions` | Depends on action | Send `institutionId` and an action from the table below. |
 | `POST /api/recovery/pickup/preview` | Staff or institution admin | `{ institutionId, token }`. Returns the item, where it is kept, the claimant's account email and `expires_at`. Changes nothing. Refuses every token that `redeem` would refuse. |
 | `POST /api/recovery/pickup/redeem` | Staff or institution admin | `{ institutionId, token, identityChecked: true }`. Returns the committed receipt with `claim_id`, `report_id`, `item_id`, and `returned_at`. |
+| `POST /api/reports/:id/dismissals` | Student who owns the report | `{ institutionId, action: "dismiss", candidateIds }` with one to three saved suggestions, or `{ institutionId, action: "restore" }`. Returns `{ count }`. 409 when a newer search replaced the suggestions or the report isn't open. |
+| `GET /api/reports/:id/match-notes?institutionId=…` | Student who owns the report | `{ dismissed, claimed: [{ reportId, status }] }`: why the report shows fewer suggestions than were found. |
 | `POST /api/reports/:id/close` | Student who owns the report | `{ institutionId }`. Returns `{ status: "closed" }` for an open report. |
 | `GET /api/recovery/analytics?institutionId=…` | Staff or institution admin | Returns open reports, submitted claims, approved claims awaiting pickup, completed recoveries, and median seconds from report creation to successful handover. The median is `null` when no handover exists. Counts are current across the institution. |
+| `GET /api/recovery/analytics/period?institutionId=…&from=…` | Staff or institution admin | `{ logged, returned, medianReturnSeconds, placeUnknown, places }` since `from`, or since the beginning without it. `logged` and `places` count by the time the desk received an item. `returned` and the median count by the time of the handover, whenever the item came in. `from` is included. Send the start of a day in the desk's own time zone. |
 
 | Action | Who | Additional fields and success |
 | --- | --- | --- |

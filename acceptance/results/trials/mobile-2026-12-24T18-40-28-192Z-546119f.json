@@ -1,0 +1,25 @@
+{
+ "startedAt": "2026-12-24T18:40:28.192Z",
+ "testedCommit": "546119f1ea91779be90b3f6dffa0671af3159566",
+ "tester": "Claude (automated)",
+ "environment": "Chromium phone EMULATION, disposable local Supabase, Cohere stand-in. Not a physical phone.",
+ "results": {
+  "MB14": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 3
+  },
+  "MB08": {
+   "status": "FAIL",
+   "notes": [
+    "photo inputs [{\"accept\":\"image/jpeg,image/png,image/webp\",\"capture\":\"environment\"},{\"accept\":\"image/jpeg,image/png,image/webp\",\"capture\":null}]",
+    "photo size not visible to the test"
+   ],
+   "failures": [
+    "stopped: locator.waitFor: Timeout 10000ms exceeded. Call log: \u001b[2m  - waiting for getByRole('heading', { name: 'No match yet' }) to be visible\u001b[22m"
+   ],
+   "seconds": 12
+  }
+ }
+}

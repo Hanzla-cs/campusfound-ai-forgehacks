@@ -18,3 +18,6 @@
 - Use synthetic items only while a Cohere trial key is configured. See [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md).
 - There is no way yet to reject or dispose of a mistaken deposit. It stays `unverified`, which keeps it out of matching and collection.
 - One person cannot both write an item's hidden detail and decide alone that a claim matches it, except for bottles and stationery. The database enforces this. It does not stop two staff members working together, someone who registers a valuable item under a cheaper category, or someone who only took a drop-off in and saw it.
+- The claim history, case timeline and period numbers are for staff of the claim's own institution. The database checks this again behind each route. None of them returns proof or the hidden detail. The timeline shows the sign-in address of staff to staff only.
+- A student who already claimed an item learns only that their own earlier claim exists and its status, which they could see before.
+- `cf_recovery.dismissed_matches` can be read or written by nobody directly, only through the functions for the report's owner.

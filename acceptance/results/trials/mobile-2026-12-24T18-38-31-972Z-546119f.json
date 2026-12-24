@@ -1,0 +1,122 @@
+{
+ "startedAt": "2026-12-24T18:38:31.972Z",
+ "testedCommit": "546119f1ea91779be90b3f6dffa0671af3159566",
+ "tester": "Claude (automated)",
+ "environment": "Chromium phone EMULATION, disposable local Supabase, Cohere stand-in. Not a physical phone.",
+ "results": {
+  "MB01": {
+   "status": "PASS",
+   "notes": [
+    "/: Chromium installability errors []",
+    "/auth/sign-in: Chromium installability errors []"
+   ],
+   "failures": [],
+   "seconds": 1
+  },
+  "MB03": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 1
+  },
+  "MB02": {
+   "status": "PASS",
+   "notes": [
+    "session cookie lasts 400 days"
+   ],
+   "failures": [],
+   "seconds": 4
+  },
+  "MB05": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 4
+  },
+  "MB08": {
+   "status": "BLOCKED",
+   "notes": [],
+   "failures": [
+    "AI stand-in is off"
+   ],
+   "seconds": 0
+  },
+  "MB09": {
+   "status": "PASS",
+   "notes": [
+    "staff photo inputs [\"environment\",null]",
+    "BarcodeDetector here: false"
+   ],
+   "failures": [],
+   "seconds": 4
+  },
+  "MB06": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 13
+  },
+  "MB07": {
+   "status": "PASS",
+   "notes": [
+    "small-320: QR 208px, 100% visible before scrolling (screen 568px)",
+    "android-360: QR 208px, 100% visible before scrolling (screen 640px)",
+    "pixel-412: QR 208px, 100% visible before scrolling (screen 839px)",
+    "iphone-390: QR 208px, 100% visible before scrolling (screen 664px)",
+    "iphone-430: QR 208px, 100% visible before scrolling (screen 740px)",
+    "landscape-740: QR 208px, 100% visible before scrolling (screen 320px)"
+   ],
+   "failures": [],
+   "seconds": 12
+  },
+  "MB04": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 18
+  },
+  "MB10": {
+   "status": "PASS",
+   "notes": [
+    "first open on 400 kbps, 400 ms: 7.6 s",
+    "second open 1.5 s"
+   ],
+   "failures": [],
+   "seconds": 11
+  },
+  "MB15": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 1
+  },
+  "MB14": {
+   "status": "BLOCKED",
+   "notes": [],
+   "failures": [
+    "AI stand-in is off"
+   ],
+   "seconds": 0
+  },
+  "MB13": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 11
+  },
+  "MB11": {
+   "status": "PASS",
+   "notes": [
+    "tapping a tab offline: /student \"You’re offline. Other pages open again when you’re connected. CampusFound Lost or found something on campus? I lost something I found something Your recovery t\""
+   ],
+   "failures": [],
+   "seconds": 15
+  },
+  "MB12": {
+   "status": "PASS",
+   "notes": [],
+   "failures": [],
+   "seconds": 32
+  }
+ }
+}

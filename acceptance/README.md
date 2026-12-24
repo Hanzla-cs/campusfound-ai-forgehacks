@@ -53,3 +53,11 @@ The test now loses the answer of a save that really happened, sends the form aga
 All 116 scenarios on a local database with every waiting migration: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). Photo search 11 of 11, phone emulation 15 of 15, WebKitGTK 15 of 15.
 
 The live run of `live-ai.mjs` on the same commit passed M02, M03, M05, M18 and both controls with the real Cohere API. It runs the matching code only, so the FAIL and BLOCKED results of the full app without AI stay as they are.
+
+## Results on `2d5cb71` (mentor corrections)
+
+All 116 scenarios on a local database with every migration: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). These are the same results as on `ebc2bed`. Photo search 11 of 11 and phone emulation 15 of 15, with a stand-in for the AI. No expected result changed. `mobile.mjs` now also measures the claim history page.
+
+The runs on `546119f` and `f14336a` are in `results/trials/`. On `546119f` MB08 failed because a heading had changed, and the app now keeps the old heading.
+
+Not run for this candidate: live Cohere (no key and no network access to it here) and WebKitGTK.
