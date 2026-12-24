@@ -73,8 +73,14 @@ Write down the phone model, the system version, the browser version, the site's 
 | P10 | Turn on airplane mode, tap Reports, then turn it off | A yellow offline message. The app stays and works again afterwards |
 | P11 | **Public address only.** Android: Chrome menu, Add to Home screen, Install. iPhone: Share, Add to Home Screen | The purple tag icon appears with the name CampusFound |
 | P12 | **Public address only.** Open it from the icon | No address bar. It opens the student page or the sign-in page |
+| P13 | On the sign-in page, tap each field, then the eye | The keyboard doesn't hide the field you type in, the page doesn't zoom, and the password shows and hides |
+| P14 | Save the sign-in in the phone's password manager, sign out, and let it fill the form | Both fields fill and one tap on Sign in is enough |
+| P15 | Sign in with a wrong password | One clear message, and the email address stays |
+| P16 | First sign-in of a student: close "Be prepared before it's lost", then sign in on another device | It fits the screen and both buttons can be reached. It doesn't come back on the other device |
+| P17 | Profile, then "Be prepared before it's lost" | The examples open and nothing asks for a photo |
+| P18 | Home, then "Found something?" | "Take it to the campus desk" lists only this campus's real desks |
 
-| Phone | System and browser | Commit | P1 to P12 | Tester and time |
+| Phone | System and browser | Commit | P1 to P18 | Tester and time |
 | --- | --- | --- | --- | --- |
 | Android | | | Not tested | |
 | iPhone | | | Not tested | |

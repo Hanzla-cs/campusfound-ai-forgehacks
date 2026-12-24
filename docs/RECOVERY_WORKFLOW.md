@@ -14,3 +14,9 @@ One student gets one judged claim per item, whichever report it came from. That 
 Only a rejected claim with an open report and an available item can be reopened, once. It goes back to `submitted`, earlier checks no longer count, and the two-person rule applies again. The rejection, its reason and who reopened the claim stay in the case history. A returned or withdrawn claim can't be reopened.
 
 A matching recommendation leaves the report open until a student submits a claim. AI has no ownership, staff, or collection authority. See the [recovery API](CORE_RECOVERY_API.md) for the roles, evidence requirements, and transitions.
+
+## Pickup passes in the case history
+Each pass the student makes and each one it replaces is a line in the case history, with its time. The code itself is never shown there. Older cases show only what was recorded when it happened. Nothing is filled in afterwards.
+
+## Safety tips
+"Be prepared before it's lost" opens by itself until a student closes it once. The database remembers that for this student and campus, so it holds on every device and another student on the same device still sees it. Every student with an account sees it once more after the release, because earlier the browser remembered it. If the campus can't be asked, it stays closed. It is always in **Profile**. CampusFound doesn't ask for or store the reference photos it recommends.

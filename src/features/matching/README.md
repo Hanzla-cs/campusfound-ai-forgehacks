@@ -44,7 +44,9 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
 
 - **Contradicting attributes:** place, time and color used to carry a pair with weak text (0.40 to 0.43) over the total. A red Nike hoodie was suggested for a navy Adidas one that way. The thresholds and weights are unchanged. Instead:
   - Two descriptions that each name a maker, with none in common, never match. "Maybe Nike", "not Nike" and "Nike sticker" name no maker, and neither does what is inside a bag.
-  - Clearly different colors refuse a pair unless the text (0.72 or more) or the photo (0.70 or more) is strong. Near colors such as navy and black, or silver and gray, don't contradict.
+  - The color of the item and the color of a part (zipper, strap, handle, lid, lace, lining, sole, trim, stripe, logo, button) are read apart. "Red backpack with a white zipper" is a red item with a white zipper.
+  - Two contradicting colors always refuse a pair. One refuses it unless the text (0.72 or more) or the photo (0.70 or more) is strong, and then it is listed after every item without a contradiction. Near colors such as navy and black, blue and green, or silver and gray, don't contradict.
+  - A color or part that one side doesn't name, or names with doubt ("maybe red"), changes nothing.
   - A maker on one side only changes nothing. The lists cover common makers, so an unlisted one is judged by similarity alone.
 
 ## Server Integration Guide (for Core Backend)
@@ -107,3 +109,26 @@ To test live embeddings, copy `.env.example` to `.env.local` (never commit `.env
 - OpenAI semantic evaluation has not been run. No OpenAI key is configured.
 - Multimodal image-to-image accuracy has been verified with deterministic mocked embeddings and wire-format tests, but **real paired-photo evaluation** requires independent synthetic item photos (e.g., from Member 4 `docs/qa`).
 - All fixtures are synthetic text descriptions; real campus deployment requires institutional approval, privacy review, and live calibration on real desk workflows.
+
+### Before and after the correction (24 December 2026)
+
+Run with the same inputs on `355c2ee` and on this code. The text and photo similarities are **set by hand**, the first two worked back from scores the live search stored. No live AI was asked. "Rules" is the search without AI.
+
+| Report / found item | Similarity | AI scoring before | after | Rules before | after |
+| --- | --- | --- | --- | --- | --- |
+| Red Nike, white zipper / navy Adidas, orange zipper (tag 469) | 0.432 | shown 0.63 | **refused** | shown 0.70 | **refused** |
+| Black Puma / navy Adidas (tag 283) | 0.404 | shown 0.62 | **refused** | shown 0.65 | **refused** |
+| As tag 469, no maker named | 0.432 | shown 0.63 | **refused** | shown 0.75 | **refused** |
+| The same, near-identical words and photos | 0.95, photo 0.95 | shown 0.92 | **refused** | shown 0.75 | **refused** |
+| Red / navy, nothing else known | 0.60 | shown 0.72 | **refused** | shown 0.85 | shown 0.85 |
+| Red / navy, closely related words | 0.75 | shown 0.79 | shown 0.79 | shown 0.85 | shown 0.85 |
+| Both green, white / black zipper | 0.60 | shown 0.80 | **refused** | shown 1.00 | shown 1.00 |
+| Right: "Navy Adidas backpack, orange zip" | 0.814 | shown 0.82 | shown 0.88 | shown 0.75 | shown 0.75 |
+| Right: "Dark blue backpack from Adidas" | 0.65 | shown 0.74 | shown 0.80 | shown 0.85 | shown 0.85 |
+| Right: "Dark backpack with a bright zipper" | 0.50 | shown 0.73 | shown 0.73 | shown 0.75 | shown 0.75 |
+| Right: maroon said for red | 0.60 | shown 0.78 | shown 0.78 | shown 0.85 | shown 0.85 |
+| Right: Sony headphones | 0.808 | shown 0.90 | shown 0.90 | shown 0.85 | shown 0.85 |
+
+The 100 synthetic cases give the same result before and after, by rules: 62 of 65 right items found, 0 of 35 wrong suggestions, 10 of 10 fishing attempts blocked. They hold no contradiction of this kind, so they show that nothing got worse, not that the correction works.
+
+One contradiction alone can still be shown, on purpose: people do get one color wrong. Staff decide on the evidence.
