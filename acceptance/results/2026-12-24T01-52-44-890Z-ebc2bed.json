@@ -1,0 +1,63 @@
+{
+ "startedAt": "2026-12-24T01:52:44.890Z",
+ "finishedAt": "2026-12-24T01:52:50.382Z",
+ "testedCommit": "ebc2bed50ac9195da99e2cec61720a064b6505e3",
+ "suiteCommit": "ebc2bed50ac9195da99e2cec61720a064b6505e3",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "F03",
+  "T07",
+  "T08",
+  "T09"
+ ],
+ "changedExpectations": {
+  "F03": {
+   "was": "The page does not claim success and says to reload before trying again. After a reload the item is listed once",
+   "why": "PR 15 made saving retry-safe. A reload starts a new form with a new key, so telling staff to reload and try again would be the riskier advice",
+   "approvedBy": "Project owner",
+   "on": "2026-12-24",
+   "failedUntil": "2026-12-24T01-18-32-572Z-f0b6981.json"
+  }
+ },
+ "totals": {
+  "PASS": 4,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "results": {
+  "F03": {
+   "status": "PASS",
+   "actual": "Page says: \"We couldn’t confirm this was saved. Send it again from this page. It won’t be saved twice.\". Saved first: CF-5204C6B35D. Answer to the second try: CF-5204C6B35D",
+   "failures": [],
+   "screens": [
+    "F03.png",
+    "F03-again.png"
+   ],
+   "seconds": 1.2
+  },
+  "T07": {
+   "status": "PASS",
+   "actual": "Sent 2 times, items saved: 1",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.2
+  },
+  "T08": {
+   "status": "PASS",
+   "actual": "Lost report: same record, saved once. Found item: same record, saved once. Claim: same record, saved once",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.4
+  },
+  "T09": {
+   "status": "PASS",
+   "actual": "Page says: \"Your first try was saved, without your latest changes. Look for it under Your reports.\"",
+   "failures": [],
+   "screens": [
+    "T09.png"
+   ],
+   "seconds": 1.8
+  }
+ }
+}

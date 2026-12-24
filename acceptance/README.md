@@ -47,3 +47,7 @@ The project owner approved a new expected result for F03. The old words, the rea
 The test now loses the answer of a save that really happened, sends the form again and compares both answers. T08 does the same for lost reports, found items and claims. T09 changes the form before sending it again: the change isn't taken as saved, and the page says so.
 
 `live-ai.mjs` runs M02, M03, M05 and M18 with the real Cohere API. See `docs/LIVE_AI_VALIDATION.md`.
+
+## Results on `ebc2bed`
+
+All 116 scenarios on a local database with every waiting migration: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). Photo search 11 of 11, phone emulation 15 of 15, WebKitGTK 15 of 15.
