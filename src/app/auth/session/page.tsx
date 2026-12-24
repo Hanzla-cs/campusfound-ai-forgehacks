@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ApiError, identity } from "@/lib/security/api";
+import { OnceForm, SendButton } from "@/features/ui/once-form";
 import { signOut } from "./sign-out";
 
 /** Where a signed-in account belongs. Only chooses a page: each area and API route checks the role again. */
@@ -25,5 +26,5 @@ export default async function Session({ searchParams }: { searchParams: Promise<
     : ["We couldn’t check your access", "Reload the page to try again."];
   return <main className="mx-auto max-w-md p-8"><h1 className="text-2xl font-bold">{title}</h1>
     <p role="alert" className="my-4">{text}</p>
-    <form action={signOut}><button className="mt-6 rounded border p-3">Sign out</button></form></main>;
+    <OnceForm action={signOut}><SendButton busy="Signing out…" className="mt-6 rounded border p-3">Sign out</SendButton></OnceForm></main>;
 }

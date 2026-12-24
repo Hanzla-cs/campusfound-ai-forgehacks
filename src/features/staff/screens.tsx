@@ -8,6 +8,7 @@ import { resetDemo, switchDemoStaff } from "@/features/recovery/demo";
 import { useAction, useFormKey, useLoad, useRecovery } from "@/features/recovery/provider";
 import { Category, type InventoryRecord, type InventorySummary } from "@/types/contracts";
 import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
+import { OnceForm, SendButton } from "@/features/ui/once-form";
 import { Brand, CATEGORY_LABEL, ErrorNote, Icon, ItemFields, ItemPicture, Loading, Progress, readItemFields, Reasons, waited, when } from "@/features/ui/parts";
 
 const allClaims = (c: RecoveryClient) => c.claims();
@@ -692,7 +693,7 @@ export function Settings() {
           <button type="button" className="btn" onClick={() => { resetDemo(); setReset(true); }}>Start the demo over</button>
           {reset && <p role="status">Demo data reset.</p>}
         </section>
-      ) : <section className="card form stack" style={{ alignItems: "flex-start" }}><h2>Account</h2><form action={signOut}><button className="btn">Sign out</button></form></section>}
+      ) : <section className="card form stack" style={{ alignItems: "flex-start" }}><h2>Account</h2><OnceForm action={signOut}><SendButton busy="Signing out…">Sign out</SendButton></OnceForm></section>}
     </>
   );
 }

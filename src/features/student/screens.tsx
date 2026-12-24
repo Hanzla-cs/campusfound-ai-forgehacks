@@ -9,6 +9,7 @@ import { resetDemo } from "@/features/recovery/demo";
 import { useAction, useFormKey, useLoad, useRecovery } from "@/features/recovery/provider";
 import { RecoveryRiskByCategory } from "@/types/recovery";
 import { PhotoField, photoIn, preparePhoto } from "@/features/ui/photo";
+import { OnceForm, SendButton } from "@/features/ui/once-form";
 import { Brand, ErrorNote, Icon, ItemFields, ItemPicture, ItemTag, Loading, Progress, readItemFields, REPORT_DAYS, Reasons, TagShape, TagString, when } from "@/features/ui/parts";
 
 const TABS = [["Home", "/student", "home"], ["Reports", "/student/reports", "list"], ["Activity", "/student/activity", "activity"], ["Profile", "/student/profile", "person"]] as const;
@@ -449,7 +450,7 @@ export function Profile() {
           <button type="button" className="btn plain" onClick={() => { resetDemo(); setReset(true); }}>Start the demo over</button>
           {reset && <p role="status" className="small">Demo data reset.</p>}
         </div>
-      ) : <form action={signOut}><button className="btn plain" style={{ width: "100%" }}>Sign out</button></form>}
+      ) : <OnceForm action={signOut}><SendButton busy="Signing out…" className="btn plain" style={{ width: "100%" }}>Sign out</SendButton></OnceForm>}
     </>
   );
 }

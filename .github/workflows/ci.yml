@@ -36,6 +36,8 @@ jobs:
       - run: npm run build
       - name: HTTP checks against the built app, with mock accounts
         run: npm run test:http-auth
+      - name: Sign-in and sign-out in Chrome, with a slow stand-in for Supabase
+        run: npm run test:browser
 
   database:
     name: PostgreSQL recovery and race tests

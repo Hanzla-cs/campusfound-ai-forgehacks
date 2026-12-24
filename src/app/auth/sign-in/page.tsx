@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { archivo } from "@/features/ui/font";
+import { OnceForm, SendButton } from "@/features/ui/once-form";
 import { Brand, ErrorNote, Icon, TagShape } from "@/features/ui/parts";
 import "@/features/ui/ui.css";
 import { signIn } from "./actions";
@@ -27,16 +28,16 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           <p>Secure access to your campus recovery platform.</p>
           <ol>{STEPS.map(([title, text]) => <li key={title}><strong>{title}</strong>{text}</li>)}</ol>
         </div>
-        <form action={signIn}>
+        <OnceForm action={signIn}>
           <TagShape stub={<div className="row small"><Icon name="lock" size={20} /><p>Only campus desk staff see the proof you send.</p></div>}>
             <div className="stack">
               {error && <ErrorNote message={PROBLEM[error] ?? "We couldn’t sign you in. Check your email and password, then try again."} />}
               <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" required type="email" autoComplete="username" className="input" /></div>
               <PasswordField />
-              <button className="btn">Sign in securely</button>
+              <SendButton busy="Signing in…">Sign in securely</SendButton>
             </div>
           </TagShape>
-        </form>
+        </OnceForm>
         <p className="mute signin-foot">Synthetic data only. Not a university-operated service.</p>
       </main>
     </div>

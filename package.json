@@ -12,6 +12,7 @@
     "test:postgres": "node --test tests/recovery-postgres.mjs",
     "test:http-auth": "node tests/api-auth-mock-smoke.mjs",
     "test:http-photos": "node tests/photo-match-smoke.mjs",
+    "test:browser": "node --test tests/sign-in-browser.mjs",
     "test:e2e": "node --test tests/recovery-e2e.mjs"
   },
   "keywords": [],
@@ -36,6 +37,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "playwright-core": "1.63.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
