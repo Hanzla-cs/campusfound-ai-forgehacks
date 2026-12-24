@@ -281,7 +281,7 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
             {waiting.status === "rejected" ? <p>This report matches an item you claimed before, and that claim wasn’t approved. You can’t claim it again here. If it’s yours, go to the campus desk with your ID and ask them to reopen the claim on tag {tagNumber(waiting.reportId)}.</p>
               : <p>This report matches an item you already claimed on tag {tagNumber(waiting.reportId)}. Follow that claim there.</p>}
             <Link className="btn plain" href={`/student/reports/${waiting.reportId}`}>Open tag {tagNumber(waiting.reportId)}</Link></>
-          : data.dismissed ? <><h1>Nothing else matches yet</h1><p>You ruled out what we found. Your report stays open. Try again when the desk has new items.</p></>
+          : data.dismissed ? <><h1>No match yet</h1><p>You ruled out what we found before. Your report stays open. Try again when the desk has new items.</p></>
           : <><h1>No match yet</h1><p>Your report stays open. Try again when the desk has new items.</p>
             <p className="mute small">A brand, material or special mark in your report makes a match more likely.</p></>
       )}

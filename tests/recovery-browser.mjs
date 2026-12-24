@@ -60,6 +60,7 @@ const go = async (name, path) => { const { page } = people[name]; await page.got
 const shot = async (page, name) => { if (CF_SHOTS) await page.screenshot({ path: `${CF_SHOTS}/${name}.png`, fullPage: true }); };
 const found = (description, category, detail, color = "Brown") => call("staff1", "/api/inventory", { category, description, color, locationId: desk, occurredAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), privateEvidence: detail }, 201);
 const lost = (name, description, category, color = "Brown") => call(name, "/api/reports", { category, description, color, occurredAt: new Date(Date.now() - 20 * 86_400_000).toISOString() }, 201);
+const ruledOut = async (page) => { await h1(page, "No match yet"); await page.getByText("You ruled out what we found before.").waitFor(); };
 const h1 = (page, text) => page.getByRole("heading", { name: text }).first().waitFor();
 
 test("a dismissed match stays dismissed after a reload, a new search and a new sign-in", async () => {
@@ -72,11 +73,11 @@ test("a dismissed match stays dismissed after a reload, a new search and a new s
   await page.getByRole("button", { name: "Not mine: " + gone }).click(); await h1(page, "One item could be yours");
   await page.reload({ waitUntil: "networkidle" }); await h1(page, "One item could be yours");
   assert.equal(await page.getByText(gone, { exact: true }).count(), 0);
-  await page.getByRole("button", { name: "None of these are mine" }).click(); await h1(page, "Nothing else matches yet");
-  await page.getByRole("button", { name: "Search again" }).click(); await page.getByRole("button", { name: "Search again" }).waitFor(); await h1(page, "Nothing else matches yet");
+  await page.getByRole("button", { name: "None of these are mine" }).click(); await ruledOut(page);
+  await page.getByRole("button", { name: "Search again" }).click(); await page.getByRole("button", { name: "Search again" }).waitFor(); await ruledOut(page);
   await go("ana", "/student/profile"); await page.getByRole("button", { name: "Sign out" }).click(); await page.waitForURL("**/auth/sign-in"); await signIn("ana");
-  page = await go("ana", `/student/reports/${mine.id}/matches`); await h1(page, "Nothing else matches yet");
-  await page.getByRole("button", { name: "Search again" }).click(); await page.getByRole("button", { name: "Search again" }).waitFor(); await h1(page, "Nothing else matches yet");
+  page = await go("ana", `/student/reports/${mine.id}/matches`); await ruledOut(page);
+  await page.getByRole("button", { name: "Search again" }).click(); await page.getByRole("button", { name: "Search again" }).waitFor(); await ruledOut(page);
   await shot(page, "matches-ruled-out");
   for (const [name, report] of [["ana", again], ["ben", theirs]]) {
     const other = await go(name, `/student/reports/${report.id}/matches`);

@@ -15,6 +15,7 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
 | `rate-limit.ts` | In-memory sliding-window `ProviderRateLimiter` + `RateLimitedEmbeddingProvider` placed beneath `CachedEmbeddingProvider` so cache hits stay free while outbound HTTP requests are capped (default 30/min, 200/hr per provider). |
 | `provider-chain.ts` | Builds the ordered Cohere then OpenAI chain with a separate call budget for each. |
 | `scoring.ts` | Strict `MatchInput` pre-filter, cosine similarity, color alias/family scoring, dynamic weight renormalization over available signals, multimodal contradiction + anti-fishing content floor, top-3 cap, and factual `reasons[]`. |
+| `attributes.ts` | Makers and colors named in a description, and whether two descriptions contradict each other. The same lists are in `20261224075000`; `tests/attributes.test.ts` compares them. |
 | `rules.ts` | Deterministic `rules_only` baseline (`rules-v1` / `rules-v1-fallback`) aligned with `rules-v2` specificity (excludes stopwords, color adjectives, and bare category-echo words; requires >=2 shared specific words or 1 + color/location). |
 | `engine.ts` | `CampusFoundMatchingEngine` orchestrating `Cohere -> OpenAI -> rules_only` (or explicit `unavailable`), withholding any pair with photos on both sides that could not be compared. |
 | `integration.ts` | Safe DB-row projection adapters (`buildMatchingRequestFromRows`, `toMatchCandidatePersistenceRows`) that strip non-available items, user IDs, and private evidence without performing DB writes. |
@@ -40,6 +41,11 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
   - `semantic` requires `semanticSimilarity >= 0.38` and `combinedScore >= 0.48`.
   - `multimodal` requires **both** `semanticSimilarity >= 0.38 && visualSimilarity >= 0.45` and `combinedScore >= 0.48` (verified against the `multimodal-contradiction.json` acceptance fixture in both candidate orderings).
   - `rules_only` strips stopwords, standalone color adjectives, and bare category-echo words (`"wallet"`, `"bag"`, etc.), then requires `>= 20%` description keyword overlap, `>= 2` shared specific words (or `>= 1` plus matching color or location), and `score >= 0.45`.
+
+- **Contradicting attributes:** place, time and color used to carry a pair with weak text (0.40 to 0.43) over the total. A red Nike hoodie was suggested for a navy Adidas one that way. The thresholds and weights are unchanged. Instead:
+  - Two descriptions that each name a maker, with none in common, never match. "Maybe Nike", "not Nike" and "Nike sticker" name no maker, and neither does what is inside a bag.
+  - Clearly different colors refuse a pair unless the text (0.72 or more) or the photo (0.70 or more) is strong. Near colors such as navy and black, or silver and gray, don't contradict.
+  - A maker on one side only changes nothing. The lists cover common makers, so an unlisted one is judged by similarity alone.
 
 ## Server Integration Guide (for Core Backend)
 
