@@ -1,4 +1,4 @@
--- Takes back 20261224020000_retry_safe_saves. Roll the app back first. Needs the project owner's approval, like a migration.
+-- Takes back 20261224072544_retry_safe_saves. Roll the app back first. Needs the project owner's approval, like a migration.
 -- Forgets which forms were already saved. Reports, items and claims stay as they are.
 begin;
 set local lock_timeout = '5s';

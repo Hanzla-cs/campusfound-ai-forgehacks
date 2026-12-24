@@ -1,4 +1,4 @@
--- Takes back 20261224010000_wider_ai_search. Roll the app back first. Needs the project owner's approval, like a migration.
+-- Takes back 20261224072429_wider_ai_search. Roll the app back first. Needs the project owner's approval, like a migration.
 -- Loses no data.
 begin;
 set local lock_timeout = '5s';

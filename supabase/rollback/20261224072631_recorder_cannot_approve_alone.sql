@@ -1,4 +1,4 @@
--- Takes back 20261224030000_recorder_cannot_approve_alone. Roll the app back first. Needs the project owner's approval, like a migration.
+-- Takes back 20261224072631_recorder_cannot_approve_alone. Roll the app back first. Needs the project owner's approval, like a migration.
 -- Loses no data. Decisions already made stay as they are.
 begin;
 set local lock_timeout = '5s';

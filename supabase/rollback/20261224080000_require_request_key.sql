@@ -1,4 +1,4 @@
--- Takes back 20261224040000_require_request_key. Run it BEFORE rolling the app back to 4a93273, which can't save anything without it.
+-- Takes back 20261224080000_require_request_key. Run it BEFORE rolling the app back to 4a93273, which can't save anything without it.
 -- Needs the project owner's approval, like a migration. Changes permissions only.
 begin;
 set local lock_timeout = '5s';
