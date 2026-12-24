@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { STAGES, tagNumber, type Location, type Stage } from "@/features/recovery/client";
-import { Category } from "@/types/contracts";
+import { Category, CLOCK_SLACK_MS, EARLIEST_ITEM_YEAR } from "@/types/contracts";
 
 type CategoryName = (typeof Category.options)[number];
 export const CATEGORY_LABEL: Record<CategoryName, string> = {
@@ -32,7 +32,8 @@ export function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: num
 const DARK = "#2A3350", SOFT = "#8A93B2";
 const PICTURES: Record<CategoryName, ReactNode> = {
   bags: <><path d="M22 20c0-14 20-14 20 0" fill="none" stroke={DARK} strokeWidth="4" /><rect x="12" y="16" width="40" height="42" rx="13" fill={DARK} /><path d="M20 28h24" stroke={SOFT} strokeWidth="3" strokeLinecap="round" /><rect x="18" y="36" width="28" height="17" rx="5" fill={SOFT} /><path d="M18 42h28" stroke={DARK} strokeWidth="2" /><rect x="29" y="40" width="6" height="6" rx="2" fill="#fff" /></>,
-  electronics: <><rect x="12" y="13" width="40" height="28" rx="4" fill={DARK} /><rect x="16" y="17" width="32" height="20" rx="1" fill={SOFT} /><path d="M5 45h54l-4 7H9z" fill={DARK} /></>,
+  // A charging plug: phones, laptops and headphones are all electronics, so no single one of them is drawn.
+  electronics: <><path d="M23 8v13M41 8v13" stroke={DARK} strokeWidth="6" strokeLinecap="round" /><path d="M13 20h38v9c0 9-8 16-19 16s-19-7-19-16z" fill={DARK} /><path d="M32 45v5c0 5 4 7 9 7h11" fill="none" stroke={DARK} strokeWidth="5" strokeLinecap="round" /><path d="M34 23l-8 10h6l-2 8 8-10h-6z" fill={SOFT} /></>,
   wallets: <><rect x="8" y="17" width="48" height="33" rx="6" fill={DARK} /><path d="M8 26h48" stroke={SOFT} strokeWidth="3" /><rect x="38" y="31" width="18" height="11" rx="4" fill={SOFT} /><circle cx="45" cy="36.5" r="2" fill="#fff" /></>,
   keys: <><circle cx="22" cy="22" r="12" fill="none" stroke={DARK} strokeWidth="6" /><path d="M31 31l22 22M44 44l6-6M50 50l5-5" stroke={DARK} strokeWidth="6" strokeLinecap="round" /></>,
   clothing: <><path d="M22 10l10 6 10-6 15 11-7 11-6-4v27H20V28l-6 4-7-11z" fill={DARK} /><path d="M32 16v39" stroke={SOFT} strokeWidth="3" /></>,
@@ -128,16 +129,21 @@ export function ItemFields({ locations, whatLabel, whereLabel, whenLabel }: { lo
       <label className="field">Type<select className="input" name="category" required defaultValue=""><option value="" disabled>Choose a type</option>{Category.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>
       <label className="field">Color<input className="input" name="color" maxLength={50} placeholder="Black" autoComplete="off" /></label>
       {locations.length > 0 && <label className="field">{whereLabel}<select className="input" name="locationId" defaultValue=""><option value="">Not sure</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
-      <label className="field">{whenLabel}<input className="input" name="occurredAt" type="datetime-local" required /></label>
+      {/* A four-digit limit makes the browser stop at four year digits and move on to the time by itself. */}
+      <label className="field">{whenLabel}<input className="input" name="occurredAt" type="datetime-local" required max="9999-12-31T23:59" /></label>
     </>
   );
 }
 /** The database refuses a loss older than this. */
 export const REPORT_DAYS = 60;
 export function readItemFields(form: FormData, maxDays?: number) {
-  const at = new Date(String(form.get("occurredAt")));
-  if (Number.isNaN(at.getTime())) throw new Error("Choose a date and time.");
-  if (at.getTime() > Date.now() + 60_000) throw new Error("The time can’t be in the future.");
+  const typed = String(form.get("occurredAt"));
+  const at = new Date(/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(typed) ? typed : NaN);
+  if (Number.isNaN(at.getTime()) || at.getFullYear() < EARLIEST_ITEM_YEAR) throw new Error("Enter the date with a four-digit year, like 2026, and the time.");
+  // JavaScript reads February 30 as March 2. Written out again, the date must still be the one that was typed.
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (`${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}` !== typed.slice(0, 16)) throw new Error("That date or time doesn’t exist. Check it and try again.");
+  if (at.getTime() > Date.now() + CLOCK_SLACK_MS) throw new Error("The time can’t be in the future.");
   if (maxDays && at.getTime() < Date.now() - maxDays * 86_400_000) throw new Error(`Reports cover the last ${maxDays} days. For something lost earlier, ask at the campus desk.`);
   return {
     description: String(form.get("description")).trim(),

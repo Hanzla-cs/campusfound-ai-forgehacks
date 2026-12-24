@@ -95,7 +95,7 @@ const cases = {
     t.expect(page.url().endsWith("/auth/sign-in"), "opening the app signed out leads to sign-in");
     await t.shot(page, "sign-in"); const a = await audit(page); t.expect(a.overflow <= 0 && !a.zoom.length, "sign-in layout " + JSON.stringify(a));
     await page.getByLabel("Email").fill(who.email); await page.getByLabel("Password").fill(who.password);
-    await page.getByRole("button", { name: "Sign in" }).tap(); await page.waitForURL("**/student");
+    await page.getByRole("button", { name: "Sign in securely" }).tap(); await page.waitForURL("**/student");
     const cookies = await page.context().cookies(), auth = cookies.filter((c) => c.name.includes("auth-token"));
     const days = Math.min(...auth.map((c) => (c.expires - Date.now() / 1000) / 86400));
     t.note(`session cookie lasts ${Math.round(days)} days`); t.expect(auth.length && days > 30, "session cookie does not survive closing the app");
@@ -145,7 +145,7 @@ const cases = {
       const { width, height } = page.viewportSize(), b = await box.boundingBox();
       if (b.y < 0 || b.y + b.height > height) t.note(`${size}: popup is ${Math.round(b.height)}px tall in a ${height}px screen`);
       t.expect(b.x >= 0 && b.x + b.width <= width, `${size}: popup wider than the screen`);
-      await page.getByRole("button", { name: "Maybe later" }).tap({ timeout: 3000 }).catch(() => t.expect(false, `${size}: "Maybe later" can't be reached`));
+      await page.getByRole("button", { name: "Continue to CampusFound" }).tap({ timeout: 3000 }).catch(() => t.expect(false, `${size}: "Continue to CampusFound" can't be reached`));
       await page.done();
     }
   },
@@ -229,7 +229,7 @@ const cases = {
     t.expect((await page.getByLabel("What is it?").inputValue()) === text, "the typed text is kept"); t.expect((await L.countOf("lost_reports", "owner_id", T.ana.id)) === 0, "nothing saved");
     await ctx.setOffline(false); await page.getByRole("button", { name: "Create my tag" }).tap(); await page.waitForURL(/reports\/[0-9a-f-]{36}$/); t.expect((await L.countOf("lost_reports", "owner_id", T.ana.id)) === 1, "sent once back online");
     // moving between pages without a connection
-    await page.go("/student"); await page.getByRole("heading", { name: "Your tag" }).waitFor(); await ctx.setOffline(true); await page.getByRole("link", { name: "Profile" }).tap(); await L.delay(2500);
+    await page.go("/student"); await page.getByRole("heading", { name: "Your recovery tag" }).waitFor(); await ctx.setOffline(true); await page.getByRole("link", { name: "Profile" }).tap(); await L.delay(2500);
     const where = page.url(), body = (await page.locator("body").innerText().catch(() => "")).slice(0, 160); t.note(`tapping a tab offline: ${where.replace(L.base, "")} "${body.replace(/\s+/g, " ")}"`); await t.shot(page, "offline-tab").catch(() => {});
     t.expect(!where.startsWith("chrome-error") && body.includes("offline"), "tapping a tab offline replaces the app with a browser error page"); await ctx.setOffline(false); await page.done();
     // losing the connection while a page refreshes in the background

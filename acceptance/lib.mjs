@@ -145,7 +145,7 @@ export async function view(who, { phone = false } = {}) {
 export async function typeSignIn(page, email, password) {
   await page.go("/auth/sign-in");
   await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in securely" }).click();
 }
 export const localTime = (page, hoursAgo) => page.evaluate((h) => { const d = new Date(Date.now() - h * 3_600_000); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); }, hoursAgo);
 export const save = (name, value) => writeFileSync(`${out}/${name}`, value);

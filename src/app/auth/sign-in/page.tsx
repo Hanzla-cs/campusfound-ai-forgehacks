@@ -1,15 +1,44 @@
+import type { Metadata } from "next";
+import { archivo } from "@/features/ui/font";
+import { Brand, ErrorNote, Icon, TagShape } from "@/features/ui/parts";
+import "@/features/ui/ui.css";
 import { signIn } from "./actions";
-const PROBLEM:Record<string,string>={
- busy:"Too many people are signing in right now. Wait a few minutes, then try again.",
- unavailable:"Sign-in is temporarily unavailable. Your password wasn’t checked. Try again in a moment.",
+import { PasswordField } from "./password";
+
+export const metadata: Metadata = { title: "Sign in to CampusFound" };
+const PROBLEM: Record<string, string> = {
+  busy: "Too many people are signing in right now. Wait a few minutes, then try again.",
+  unavailable: "Sign-in is temporarily unavailable. Your password wasn’t checked. Try again in a moment.",
 };
-export default async function SignIn({searchParams}:{searchParams:Promise<{error?:string}>}){
- const {error}=await searchParams;
- return <main className="mx-auto max-w-md p-8"><h1 className="mb-4 text-2xl font-bold">Sign in to CampusFound</h1>
- <p className="mb-6 text-sm">Use your CampusFound account.</p>
- {error&&<p role="alert" className="mb-4 text-red-700">{PROBLEM[error]??"We couldn’t sign you in. Check your email and password, then try again."}</p>}
- <form action={signIn} className="flex flex-col gap-3">
- <label htmlFor="email">Email</label><input id="email" name="email" required type="email" autoComplete="username" className="rounded border bg-white p-3"/>
- <label htmlFor="password">Password</label><input id="password" name="password" required type="password" autoComplete="current-password" className="rounded border bg-white p-3"/>
- <button className="rounded bg-[var(--cf-primary)] p-3 font-medium text-white">Sign in</button></form></main>;
+const STEPS = [
+  ["Report", "Say what you lost and where."],
+  ["Verify", "Show the desk that it’s yours."],
+  ["Return", "Pick it up with your pass."],
+];
+
+export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
+  return (
+    <div className={`cf ${archivo.variable}`}>
+      <main className="signin">
+        <Brand href="/" />
+        <div className="signin-text">
+          <h1>Welcome to CampusFound</h1>
+          <p>Secure access to your campus recovery platform.</p>
+          <ol>{STEPS.map(([title, text]) => <li key={title}><strong>{title}</strong>{text}</li>)}</ol>
+        </div>
+        <form action={signIn}>
+          <TagShape stub={<div className="row small"><Icon name="lock" size={20} /><p>Only campus desk staff see the proof you send.</p></div>}>
+            <div className="stack">
+              {error && <ErrorNote message={PROBLEM[error] ?? "We couldn’t sign you in. Check your email and password, then try again."} />}
+              <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" required type="email" autoComplete="username" className="input" /></div>
+              <PasswordField />
+              <button className="btn">Sign in securely</button>
+            </div>
+          </TagShape>
+        </form>
+        <p className="mute signin-foot">Synthetic data only. Not a university-operated service.</p>
+      </main>
+    </div>
+  );
 }
