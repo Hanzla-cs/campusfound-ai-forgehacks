@@ -412,6 +412,7 @@ export function ClaimsLayout({ children }: { children: ReactNode }) {
       <section className="queue" aria-label="Claims">
         {error && <ErrorNote message={error.message} retry={error.code === "NOT_IMPLEMENTED" ? undefined : reload} />}
         {!data && !error && <Loading />}
+        {data && !open.length && !ready.length && <p className="mute">Nothing is waiting. Decided claims are in the claim history.</p>}
         {open.map((c) => <QueueRow key={c.id} c={c} />)}
         {ready.length > 0 && <h2 style={{ marginTop: 12 }}>Waiting for pickup</h2>}
         {ready.map((c) => <QueueRow key={c.id} c={c} />)}
