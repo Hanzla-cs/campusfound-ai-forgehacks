@@ -1,0 +1,41 @@
+{
+ "startedAt": "2026-12-24T01:17:55.071Z",
+ "finishedAt": "2026-12-24T01:18:13.234Z",
+ "testedCommit": "1ab15aa",
+ "suiteCommit": "1ab15aa04863246752f1c17e6c7a158b305b50d0",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "T01",
+  "T05"
+ ],
+ "totals": {
+  "PASS": 0,
+  "FAIL": 2,
+  "BLOCKED": 0
+ },
+ "results": {
+  "T01": {
+   "status": "FAIL",
+   "actual": "6 sign-ins, each one send and one session. Problem: student, two presses: 2 sessions, 2 sends. Problem: student, held Enter: 15 sessions, 15 sends. Problem: staff, two presses: 2 sessions, 2 sends. Problem: staff, held Enter: 15 sessions, 15 sends",
+   "failures": [
+    "student, two presses: 2 sessions, 2 sends",
+    "student, held Enter: 15 sessions, 15 sends",
+    "staff, two presses: 2 sessions, 2 sends",
+    "staff, held Enter: 15 sessions, 15 sends"
+   ],
+   "screens": [],
+   "seconds": 17.5
+  },
+  "T05": {
+   "status": "FAIL",
+   "actual": "One send each, session gone, second tab signed out. Problem: student: 2 sends. Problem: staff: 2 sends",
+   "failures": [
+    "student: 2 sends",
+    "staff: 2 sends"
+   ],
+   "screens": [],
+   "seconds": 4.8
+  }
+ }
+}

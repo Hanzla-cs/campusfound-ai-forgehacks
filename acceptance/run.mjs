@@ -8,9 +8,10 @@ import { cases as a } from "./cases-a.mjs";
 import { cases as b, serial } from "./cases-b.mjs";
 import * as L from "./lib.mjs";
 import { corrections, correctionCases } from "./corrections.mjs";
+import { sessionScenarios, sessionCases } from "./cases-session.mjs";
 import { scenarios as frozen } from "./scenarios.mjs";
 
-const scenarios = [...frozen, ...corrections];
+const scenarios = [...frozen, ...corrections, ...sessionScenarios];
 const only = process.argv.slice(2), wanted = scenarios.filter((s) => !only.length || only.includes(s.id)), results = {};
 const git = (...args) => execFileSync("git", args).toString().trim();
 const tested = process.env.CF_TESTED_COMMIT ?? git("rev-parse", "HEAD");
@@ -28,7 +29,7 @@ async function run({ id }, fn) {
 }
 const startedAt = new Date().toISOString();
 await L.startApp(); await L.openBrowser();
-const cases = { ...a, ...b, ...correctionCases }, queue = wanted.filter((s) => cases[s.id]);
+const cases = { ...a, ...b, ...correctionCases, ...sessionCases }, queue = wanted.filter((s) => cases[s.id]);
 queue.sort((p, q) => (q.id === "X05") - (p.id === "X05"));
 await Promise.all(Array.from({ length: 4 }, async () => { for (let s; (s = queue.shift());) await run(s, cases[s.id]); }));
 for (const id of ["F01", "F02", "F03", "F04", "F05", "X08"]) { const s = wanted.find((w) => w.id === id); if (s) await run(s, serial[id]); }

@@ -1,0 +1,43 @@
+{
+ "startedAt": "2026-12-24T01:17:33.923Z",
+ "finishedAt": "2026-12-24T01:17:45.463Z",
+ "testedCommit": "4379985febfa56ac9925b3171e144cee993d0781",
+ "suiteCommit": "4379985febfa56ac9925b3171e144cee993d0781",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "T03",
+  "T04",
+  "T06"
+ ],
+ "totals": {
+  "PASS": 3,
+  "FAIL": 0,
+  "BLOCKED": 0
+ },
+ "results": {
+  "T03": {
+   "status": "PASS",
+   "actual": "Renewed on the next page, also with five tabs at once. The clock in the cookie was moved instead of waiting an hour",
+   "failures": [],
+   "screens": [],
+   "seconds": 6.8
+  },
+  "T04": {
+   "status": "PASS",
+   "actual": "4 ended sessions, each at sign-in without a loop, and each could sign in again",
+   "failures": [],
+   "screens": [],
+   "seconds": 10.9
+  },
+  "T06": {
+   "status": "PASS",
+   "actual": "Student home, campus desk and sign-in",
+   "failures": [],
+   "screens": [
+    "T06.png"
+   ],
+   "seconds": 5.1
+  }
+ }
+}
