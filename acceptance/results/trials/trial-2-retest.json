@@ -1,0 +1,74 @@
+{
+ "note": "Trial run. F01 and F04 failed because the test gave up before the app answered. Kept as it was.",
+ "startedAt": "2026-12-22T19:31:17.093Z",
+ "finishedAt": "2026-12-22T19:33:09.212Z",
+ "testedCommit": "9a924f545b171ca9fb6edfcd66e1a1a82061c49f",
+ "suiteCommit": "15c0e6fafb07e47b192fb36e813bf38ba9e9f67a",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "R14",
+  "F01",
+  "F02",
+  "F03",
+  "F04",
+  "F05"
+ ],
+ "totals": {
+  "PASS": 4,
+  "FAIL": 2,
+  "BLOCKED": 0
+ },
+ "results": {
+  "R14": {
+   "status": "PASS",
+   "actual": "Items created: 1",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.8
+  },
+  "F01": {
+   "status": "FAIL",
+   "actual": "Problem: stopped: locator.waitFor: Timeout 60000ms exceeded.",
+   "failures": [
+    "stopped: locator.waitFor: Timeout 60000ms exceeded."
+   ],
+   "screens": [],
+   "seconds": 61.9
+  },
+  "F02": {
+   "status": "PASS",
+   "actual": "Page says: The item is saved, but the photo isn’t. Your account can’t do this. You can add it when you check the item.",
+   "failures": [],
+   "screens": [
+    "F02.png"
+   ],
+   "seconds": 1.4
+  },
+  "F03": {
+   "status": "PASS",
+   "actual": "Page says: We couldn’t reach CampusFound. Reload the page to see if it was saved before you try again.",
+   "failures": [],
+   "screens": [
+    "F03.png"
+   ],
+   "seconds": 1.4
+  },
+  "F04": {
+   "status": "FAIL",
+   "actual": "Problem: stopped: locator.innerText: Timeout 12000ms exceeded.",
+   "failures": [
+    "stopped: locator.innerText: Timeout 12000ms exceeded."
+   ],
+   "screens": [],
+   "seconds": 25
+  },
+  "F05": {
+   "status": "PASS",
+   "actual": "Approve 200, handover 200, state returned/returned/resolved",
+   "failures": [],
+   "screens": [],
+   "seconds": 17.8
+  }
+ }
+}

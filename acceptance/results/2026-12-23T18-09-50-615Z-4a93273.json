@@ -1,0 +1,48 @@
+{
+ "startedAt": "2026-12-23T18:09:50.615Z",
+ "finishedAt": "2026-12-23T18:09:53.572Z",
+ "testedCommit": "4a93273e9ed81553f3499dd21981dc9f441c905f",
+ "suiteCommit": "4a93273e9ed81553f3499dd21981dc9f441c905f",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": [
+  "C14",
+  "C15",
+  "F03"
+ ],
+ "totals": {
+  "PASS": 2,
+  "FAIL": 1,
+  "BLOCKED": 0
+ },
+ "results": {
+  "C14": {
+   "status": "PASS",
+   "actual": "Confirmation asked: true",
+   "failures": [],
+   "screens": [
+    "C14.png",
+    "C14-student.png"
+   ],
+   "seconds": 1.5
+  },
+  "C15": {
+   "status": "PASS",
+   "actual": "Suggested again: 0. Second claim, sent directly: 409",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "F03": {
+   "status": "FAIL",
+   "actual": "Page says: We couldn’t confirm this drop-off was saved. Look for it under Needs checking before you send it again.. Problem: misleading message",
+   "failures": [
+    "misleading message"
+   ],
+   "screens": [
+    "F03.png"
+   ],
+   "seconds": 0.9
+  }
+ }
+}

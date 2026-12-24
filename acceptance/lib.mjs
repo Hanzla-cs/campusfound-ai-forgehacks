@@ -25,16 +25,16 @@ export const secret = (text) => { secrets.add(text); return text; };
 /* ---------- app and services ---------- */
 export const appLog = out + "/app.log";
 let app;
-export async function startApp() {
+export async function startApp(extra = {}) {
   // Another copy left on this port would answer in place of the one under test, and its log would be lost.
   if (await fetch(base + "/api/me").then(() => true, () => false)) throw new Error("Port 3210 is already in use. Stop the other app first.");
   app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "3210"], {
-    env: { ...process.env, CF_E2E_SERVICE_KEY: "", NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon, NEXT_TELEMETRY_DISABLED: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    env: { ...process.env, CF_E2E_SERVICE_KEY: "", NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon, NEXT_TELEMETRY_DISABLED: "1", ...extra }, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => appendFileSync(appLog, chunk));
   for (let i = 0; i < 100; i++) { if (app.exitCode !== null) throw new Error("The app stopped while starting"); try { await fetch(base + "/api/me"); return; } catch { await delay(150); } }
   throw new Error("The app did not start");
 }
-export async function stopApp() { const gone = new Promise((r) => app.once("exit", r)); app.kill(); await gone; }
+export async function stopApp() { const gone = new Promise((r) => app.once("exit", r)), late = setTimeout(() => app.kill("SIGKILL"), 8_000); app.kill(); await gone; clearTimeout(late); }
 export const container = (action, name) => execFileSync("docker", [action, `supabase_${name}_${CF_STACK}`], { stdio: "pipe" });
 export async function waitFor(check, seconds = 40) { for (let i = 0; i < seconds * 4; i++) { if (await check().catch(() => false)) return true; await delay(250); } return false; }
 /** Runs SQL as the database owner. Only for setup a user cannot do, such as making a pass old. */

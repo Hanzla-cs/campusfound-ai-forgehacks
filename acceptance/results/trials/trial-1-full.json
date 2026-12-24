@@ -1,0 +1,793 @@
+{
+ "note": "Trial run. F01 and F02 to F05 failed because of faults in the test, not the app. R14 is a real defect: submits in the same instant sent several drop-offs. It was first put down to the test, and the release thread later confirmed it in the app. A fast triple click with a real mouse still made one item. Kept as it was.",
+ "startedAt": "2026-12-22T19:29:37.575Z",
+ "finishedAt": "2026-12-22T19:30:59.420Z",
+ "testedCommit": "9a924f545b171ca9fb6edfcd66e1a1a82061c49f",
+ "suiteCommit": "15c0e6fafb07e47b192fb36e813bf38ba9e9f67a",
+ "tester": "Claude (automated)",
+ "environment": "Disposable local Supabase, production build of the app, Chromium",
+ "scope": "all",
+ "totals": {
+  "PASS": 88,
+  "FAIL": 10,
+  "BLOCKED": 2
+ },
+ "results": {
+  "A01": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [
+    "A01.png"
+   ],
+   "seconds": 1.7
+  },
+  "A02": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [
+    "A02.png"
+   ],
+   "seconds": 1.8
+  },
+  "A03": {
+   "status": "PASS",
+   "actual": "Message: Unable to sign in. Verify development configuration and credentials. | ?error=failed",
+   "failures": [],
+   "screens": [
+    "A03.png",
+    "A03-1.png"
+   ],
+   "seconds": 2.7
+  },
+  "A04": {
+   "status": "PASS",
+   "actual": "Signed out: 24 of 24 calls answered 401",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "A05": {
+   "status": "PASS",
+   "actual": "4 pages lead to sign-in",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "A06": {
+   "status": "PASS",
+   "actual": "10 staff pages refused",
+   "failures": [],
+   "screens": [
+    "A06.png"
+   ],
+   "seconds": 2.4
+  },
+  "A07": {
+   "status": "PASS",
+   "actual": "6 student pages refused",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.8
+  },
+  "A08": {
+   "status": "PASS",
+   "actual": "Student: 12 of 12 calls answered 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "A09": {
+   "status": "PASS",
+   "actual": "Staff: 8 of 8 calls answered 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "A10": {
+   "status": "PASS",
+   "actual": "/api/reports: 403. /api/inventory: 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.8
+  },
+  "A11": {
+   "status": "PASS",
+   "actual": "",
+   "failures": [],
+   "screens": [
+    "A11.png"
+   ],
+   "seconds": 1.4
+  },
+  "A12": {
+   "status": "PASS",
+   "actual": "Back, refresh and the address show no private content",
+   "failures": [],
+   "screens": [],
+   "seconds": 3.7
+  },
+  "A13": {
+   "status": "PASS",
+   "actual": "After the attempts: 12 of 12 calls answered 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "A14": {
+   "status": "PASS",
+   "actual": "4 altered sessions refused, the unaltered one works",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "A15": {
+   "status": "PASS",
+   "actual": "Desk, items, claims, analytics and a drop-off work",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.1
+  },
+  "R01": {
+   "status": "PASS",
+   "actual": "Saved with the right type, color, place and time",
+   "failures": [],
+   "screens": [
+    "R01-form.png",
+    "R01.png"
+   ],
+   "seconds": 1.1
+  },
+  "R02": {
+   "status": "PASS",
+   "actual": "Direct call: 400",
+   "failures": [],
+   "screens": [
+    "R02.png"
+   ],
+   "seconds": 0.8
+  },
+  "R03": {
+   "status": "PASS",
+   "actual": "61 days: 400, 59 days: 201",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "R04": {
+   "status": "PASS",
+   "actual": "6 bad inputs refused, nothing saved",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "R05": {
+   "status": "PASS",
+   "actual": "Saved 10, accepted 10, refused as over the limit 2",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.4
+  },
+  "R06": {
+   "status": "PASS",
+   "actual": "Own report kept, the other one is not found",
+   "failures": [],
+   "screens": [
+    "R06.png"
+   ],
+   "seconds": 2.3
+  },
+  "R07": {
+   "status": "PASS",
+   "actual": "Reference CF-3F2F16E119",
+   "failures": [],
+   "screens": [
+    "R07-form.png",
+    "R07.png"
+   ],
+   "seconds": 1.6
+  },
+  "R08": {
+   "status": "PASS",
+   "actual": "Form not sent, direct calls refused, no item",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.8
+  },
+  "R09": {
+   "status": "PASS",
+   "actual": "classroom: 400. desk of another campus: 400",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "R10": {
+   "status": "PASS",
+   "actual": "Item is at the desk and left the list",
+   "failures": [],
+   "screens": [
+    "R10-form.png",
+    "R10.png"
+   ],
+   "seconds": 2.7
+  },
+  "R11": {
+   "status": "PASS",
+   "actual": "Answers: 200 and 409",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "R12": {
+   "status": "PASS",
+   "actual": "Stored 88154 bytes. GPS data present: false",
+   "failures": [],
+   "screens": [
+    "R12.png"
+   ],
+   "seconds": 2.5
+  },
+  "R13": {
+   "status": "PASS",
+   "actual": "Four valid photos in a row: 201, 201, 201, 409",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.5
+  },
+  "R14": {
+   "status": "FAIL",
+   "actual": "Items created: 2. Problem: 2 items were created",
+   "failures": [
+    "2 items were created"
+   ],
+   "screens": [],
+   "seconds": 4
+  },
+  "R15": {
+   "status": "PASS",
+   "actual": "Shown exactly as typed",
+   "failures": [],
+   "screens": [
+    "R15.png"
+   ],
+   "seconds": 1.2
+  },
+  "M01": {
+   "status": "PASS",
+   "actual": "Suggested: herschel 0.9. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.6
+  },
+  "M02": {
+   "status": "FAIL",
+   "actual": "Suggested: nothing. Method: rules_only. Problem: expected \"ti84\", got no suggestion",
+   "failures": [
+    "expected \"ti84\", got no suggestion"
+   ],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "M03": {
+   "status": "FAIL",
+   "actual": "Suggested: nothing. Method: rules_only. Problem: expected \"herschel\", got no suggestion",
+   "failures": [
+    "expected \"herschel\", got no suggestion"
+   ],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "M04": {
+   "status": "PASS",
+   "actual": "Suggested: airpods 0.7. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "M05": {
+   "status": "FAIL",
+   "actual": "Suggested: nothing. Method: rules_only. Problem: expected \"toyota\", got no suggestion",
+   "failures": [
+    "expected \"toyota\", got no suggestion"
+   ],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M06": {
+   "status": "PASS",
+   "actual": "Suggested: kanken 0.72. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M07": {
+   "status": "PASS",
+   "actual": "Suggested: hydro 0.9. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "M08": {
+   "status": "PASS",
+   "actual": "Suggested: scarf 0.65. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "M09": {
+   "status": "PASS",
+   "actual": "Suggested: nothing. Method: rules_only",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "M10": {
+   "status": "PASS",
+   "actual": "8 type-only reports",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.2
+  },
+  "M11": {
+   "status": "PASS",
+   "actual": "3 reports with exact color, place and time",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "M12": {
+   "status": "PASS",
+   "actual": "Listed: nothing",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "M13": {
+   "status": "PASS",
+   "actual": "Wrong day: 0, right day: 1",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "M14": {
+   "status": "PASS",
+   "actual": "Suggestions: 1 of 5 items with the same words",
+   "failures": [],
+   "screens": [],
+   "seconds": 1
+  },
+  "M15": {
+   "status": "PASS",
+   "actual": "Ranks 1, 2, 3",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.8
+  },
+  "M16": {
+   "status": "PASS",
+   "actual": "Page says: Compared by simple rules",
+   "failures": [],
+   "screens": [
+    "M16.png"
+   ],
+   "seconds": 0.9
+  },
+  "M17": {
+   "status": "PASS",
+   "actual": "Searched 30 answers and the page for 7 desk details",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.8
+  },
+  "M18": {
+   "status": "BLOCKED",
+   "actual": "The app cannot do this yet: students have no photo field, and the matching call always sends no photo (src/lib/matching/run.ts:16). It also needs a live AI key.",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  },
+  "M19": {
+   "status": "FAIL",
+   "actual": "Photos agree: matched. Photos contradict: no_match. student's photo fails to load: matched, method semantic. item's photo fails to load: matched, method semantic. Problem: when the student's photo fails to load, a contradicting pair is accepted on its text alone, with no warning. Problem: when the item's photo fails to load, a contradicting pair is accepted on its text alone, with no warning",
+   "failures": [
+    "when the student's photo fails to load, a contradicting pair is accepted on its text alone, with no warning",
+    "when the item's photo fails to load, a contradicting pair is accepted on its text alone, with no warning"
+   ],
+   "screens": [],
+   "seconds": 0
+  },
+  "M20": {
+   "status": "PASS",
+   "actual": "6 failures: engine says unavailable or rules_only, the app falls back to rules and stores no AI result",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "C01": {
+   "status": "PASS",
+   "actual": "Two proof boxes, claim sent",
+   "failures": [],
+   "screens": [
+    "C01-form.png",
+    "C01.png"
+   ],
+   "seconds": 2
+  },
+  "C02": {
+   "status": "PASS",
+   "actual": "Without context: 400. Without provenance: 400",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.8
+  },
+  "C03": {
+   "status": "PASS",
+   "actual": "Claim 201, single approval 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.4
+  },
+  "C04": {
+   "status": "PASS",
+   "actual": "403 and 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "C05": {
+   "status": "PASS",
+   "actual": "Invented suggestion and item number refused",
+   "failures": [],
+   "screens": [],
+   "seconds": 1
+  },
+  "C06": {
+   "status": "PASS",
+   "actual": "Both kept and both flagged",
+   "failures": [],
+   "screens": [
+    "C06.png"
+   ],
+   "seconds": 2.9
+  },
+  "C07": {
+   "status": "PASS",
+   "actual": "One person: 409. Second person after a first check: 200",
+   "failures": [],
+   "screens": [
+    "C07.png"
+   ],
+   "seconds": 2.6
+  },
+  "C08": {
+   "status": "PASS",
+   "actual": "Answer 409",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.6
+  },
+  "C09": {
+   "status": "PASS",
+   "actual": "Direct attempt: 409",
+   "failures": [],
+   "screens": [
+    "C09.png"
+   ],
+   "seconds": 2.9
+  },
+  "C10": {
+   "status": "PASS",
+   "actual": "Item/claim/report: reserved/approved/claim_pending",
+   "failures": [],
+   "screens": [
+    "C10.png",
+    "C10-student.png"
+   ],
+   "seconds": 2.9
+  },
+  "C11": {
+   "status": "PASS",
+   "actual": "Approved 200, rival rejected, approving the rival 409",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.9
+  },
+  "C12": {
+   "status": "PASS",
+   "actual": "4 incomplete approvals refused",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.1
+  },
+  "C13": {
+   "status": "PASS",
+   "actual": "Before a new check: 409. After it: 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.9
+  },
+  "C14": {
+   "status": "PASS",
+   "actual": "Confirmation asked: true",
+   "failures": [],
+   "screens": [
+    "C14.png",
+    "C14-student.png"
+   ],
+   "seconds": 2.8
+  },
+  "C15": {
+   "status": "PASS",
+   "actual": "Second claim: 409",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.1
+  },
+  "C16": {
+   "status": "PASS",
+   "actual": "Own 200, someone else's 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 1
+  },
+  "C17": {
+   "status": "PASS",
+   "actual": "Revoke 200, old pass 409, rival claims again 201",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.2
+  },
+  "C18": {
+   "status": "PASS",
+   "actual": "Saved 5. Answers 201,201,201,201,201,429",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.8
+  },
+  "C19": {
+   "status": "PASS",
+   "actual": "Check, approve and reject refused",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.8
+  },
+  "C20": {
+   "status": "PASS",
+   "actual": "deposit_received > deposit_verified > lost_reported > claim_submitted > claim_approved > pickup_issued > returned",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.8
+  },
+  "P01": {
+   "status": "PASS",
+   "actual": "Countdown 10:00",
+   "failures": [],
+   "screens": [
+    "P01.png"
+   ],
+   "seconds": 2.5
+  },
+  "P02": {
+   "status": "PASS",
+   "actual": "Submitted, rejected and withdrawn refused",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.1
+  },
+  "P03": {
+   "status": "PASS",
+   "actual": "4 attempts refused",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.3
+  },
+  "P04": {
+   "status": "BLOCKED",
+   "actual": "Needs a person with an Android phone. The scan button exists only in browsers with built-in QR reading, and the test browser has none.",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  },
+  "P05": {
+   "status": "PASS",
+   "actual": "Then with the box: 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.3
+  },
+  "P06": {
+   "status": "PASS",
+   "actual": "Item/claim/report: returned/returned/resolved",
+   "failures": [],
+   "screens": [
+    "P06.png"
+   ],
+   "seconds": 2.1
+  },
+  "P07": {
+   "status": "PASS",
+   "actual": "Both refused, page says not to hand anything over",
+   "failures": [],
+   "screens": [
+    "P07.png"
+   ],
+   "seconds": 2.2
+  },
+  "P08": {
+   "status": "PASS",
+   "actual": "First 409, second 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 2.8
+  },
+  "P09": {
+   "status": "PASS",
+   "actual": "Expired 409, state stayed reserved/approved/claim_pending, new one 200. The pass was aged in the database instead of waiting",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.7
+  },
+  "P10": {
+   "status": "PASS",
+   "actual": "10 of 10 races had exactly one winner",
+   "failures": [],
+   "screens": [],
+   "seconds": 4.6
+  },
+  "P11": {
+   "status": "PASS",
+   "actual": "5 of 5 had exactly one winner",
+   "failures": [],
+   "screens": [],
+   "seconds": 4.1
+  },
+  "P12": {
+   "status": "PASS",
+   "actual": "take-back 200,409 available/rejected/open; handover 200,409 returned/returned/resolved; handover 200,409 returned/returned/resolved; handover 200,409 returned/returned/resolved; handover 200,409 returned/returned/resolved",
+   "failures": [],
+   "screens": [],
+   "seconds": 3
+  },
+  "P13": {
+   "status": "PASS",
+   "actual": "4 wrong codes refused, the real one still works",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.6
+  },
+  "P14": {
+   "status": "PASS",
+   "actual": "Changed after 5.4 s",
+   "failures": [],
+   "screens": [
+    "P14.png"
+   ],
+   "seconds": 7.4
+  },
+  "P15": {
+   "status": "PASS",
+   "actual": "Answers 200,409",
+   "failures": [],
+   "screens": [],
+   "seconds": 1.1
+  },
+  "X01": {
+   "status": "PASS",
+   "actual": "Analytics: {\"openReports\":0,\"pendingClaims\":0,\"awaitingPickup\":0,\"recoveries\":0,\"medianRecoverySeconds\":null}",
+   "failures": [],
+   "screens": [
+    "X01.png"
+   ],
+   "seconds": 4.6
+  },
+  "X02": {
+   "status": "PASS",
+   "actual": "Campus B staff: 16 of 16 calls answered 403",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "X03": {
+   "status": "PASS",
+   "actual": "9 mixed calls refused or empty, nothing changed",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.5
+  },
+  "X04": {
+   "status": "PASS",
+   "actual": "13 tables, as staff and as student: 0 rows",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "X05": {
+   "status": "PASS",
+   "actual": "Staff link: 200 at once, 400 after 65 s",
+   "failures": [],
+   "screens": [],
+   "seconds": 67.7
+  },
+  "X06": {
+   "status": "PASS",
+   "actual": "Campus A's number 403, own number 409, then at Campus A 200",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.7
+  },
+  "X07": {
+   "status": "PASS",
+   "actual": "Each student sees only their own summary",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.2
+  },
+  "X08": {
+   "status": "PASS",
+   "actual": "Searched 146 characters of log for 664 passwords, codes, proofs and hidden details: 0 found",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  },
+  "X09": {
+   "status": "PASS",
+   "actual": "15 kinds of change refused from another site",
+   "failures": [],
+   "screens": [],
+   "seconds": 0.3
+  },
+  "X10": {
+   "status": "PASS",
+   "actual": "5 closed functions refused for student and staff",
+   "failures": [],
+   "screens": [],
+   "seconds": 0
+  },
+  "F01": {
+   "status": "FAIL",
+   "actual": "Problem: stopped: locator.waitFor: Timeout 12000ms exceeded.",
+   "failures": [
+    "stopped: locator.waitFor: Timeout 12000ms exceeded."
+   ],
+   "screens": [],
+   "seconds": 13.1
+  },
+  "F02": {
+   "status": "FAIL",
+   "actual": "Problem: setup: name resolution failed",
+   "failures": [
+    "setup: name resolution failed"
+   ],
+   "screens": [],
+   "seconds": 0
+  },
+  "F03": {
+   "status": "FAIL",
+   "actual": "Problem: setup: name resolution failed",
+   "failures": [
+    "setup: name resolution failed"
+   ],
+   "screens": [],
+   "seconds": 0
+  },
+  "F04": {
+   "status": "FAIL",
+   "actual": "Problem: setup: name resolution failed",
+   "failures": [
+    "setup: name resolution failed"
+   ],
+   "screens": [],
+   "seconds": 0
+  },
+  "F05": {
+   "status": "FAIL",
+   "actual": "Problem: setup: name resolution failed",
+   "failures": [
+    "setup: name resolution failed"
+   ],
+   "screens": [],
+   "seconds": 0
+  }
+ }
+}
