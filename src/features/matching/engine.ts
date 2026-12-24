@@ -17,6 +17,7 @@ import {
   type ImageResolver,
   type ResolvedImage,
 } from "./providers";
+import { brandsConflict } from "./attributes";
 import { rankByRules, tokenizeDescription } from "./rules";
 import {
   cosineSimilarity,
@@ -197,7 +198,7 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
       }
     }
 
-    const uncheckedPhotos = eligible.filter((item) => needsPhotoCheck(safeLost, item)).length;
+    const uncheckedPhotos = eligible.filter((item) => needsPhotoCheck(safeLost, item) && !brandsConflict(safeLost.description, item.features.description, safeLost.category)).length;
 
     if (!this.allowRulesFallback) {
       return {
@@ -277,11 +278,12 @@ export class CampusFoundMatchingEngine implements MatchingEngine {
       lost.imageRef &&
       this.imageResolver
     ) {
-      // An item whose words are too far off is refused whatever its photo shows, so its photo is not sent.
+      // An item whose words are too far off, or that names another maker, is refused whatever its photo shows, so its photo is not sent.
       const candidateRefs = eligible
-        .map((item, idx) => ({ id: item.id, ref: item.features.imageRef, semantic: semantic[idx] }))
-        .filter((entry): entry is { id: string; ref: string; semantic: number } =>
-          Boolean(entry.ref) && entry.semantic >= this.thresholds.minSemanticSimilarity)
+        .map((item, idx) => ({ id: item.id, ref: item.features.imageRef, semantic: semantic[idx],
+          otherBrand: brandsConflict(lost.description, item.features.description, lost.category) }))
+        .filter((entry): entry is { id: string; ref: string; semantic: number; otherBrand: boolean } =>
+          Boolean(entry.ref) && entry.semantic >= this.thresholds.minSemanticSimilarity && !entry.otherBrand)
         .sort((a, b) => b.semantic - a.semantic)
         .slice(0, MAX_PHOTO_CHECKS);
 

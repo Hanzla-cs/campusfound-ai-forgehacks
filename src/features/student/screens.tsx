@@ -253,7 +253,6 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
   const client = useRecovery();
   const saved = useLoad(useCallback((c: RecoveryClient) => c.matches(id), [id]));
   const [found, setFound] = useState<MatchView | null>(null);
-  const [none, setNone] = useState(false);
   const [sentPhoto, setSentPhoto] = useState(false);
   const { busy, error: failed, run } = useAction();
   const data = found ?? saved.data, error = found ? undefined : saved.error;
@@ -263,9 +262,12 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
     const photo = photoIn(new FormData(e.currentTarget));
     void run(async () => {
       const view = await client.runMatches(id, photo ? await preparePhoto(photo) : undefined);
-      setNone(false); setSentPhoto(!!photo); setFound(view);
+      setSentPhoto(!!photo); setFound(view);
     });
   };
+  /** The server keeps the answer, so the list is read again instead of changed here. */
+  const answer = (save: () => Promise<void>) => { if (!busy) void run(async () => { await save(); setFound(await client.matches(id)); }); };
+  const claimed = data?.claimedBefore ?? [], waiting = claimed.find((c) => c.status !== "rejected") ?? claimed[0];
   return (
     <>
       <Top back={`Tag ${tagNumber(id)}`} href={`/student/reports/${id}`} />
@@ -273,12 +275,17 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
       {error && !data && <><h1>Matches aren’t available</h1><ErrorNote message={error.message} retry={saved.reload} /><p>Your report is saved and stays open.</p></>}
       {!data && !error && <Loading />}
       {data?.state === "not_run" && <><h1>Look for your item</h1><p>We compare your report with the items at the campus desks. This is a suggestion only: staff always decide.</p></>}
-      {data && data.state !== "not_run" && (none || data.state === "no_match") && (
-        data.canRun ? <><h1>No match yet</h1><p>Your report stays open. Try again when the desk has new items.</p>
-          <p className="mute small">A brand, material or special mark in your report makes a match more likely.</p></>
-          : <><h1>No other matches on this report</h1><p>A report with a claim can’t be searched again. Start a new one to look at what the desk has now.</p><NewReport /></>
+      {data?.state === "no_match" && (
+        !data.canRun ? <><h1>No other matches on this report</h1><p>A report with a claim can’t be searched again. Start a new one to look at what the desk has now.</p><NewReport /></>
+          : waiting ? <><h1>You’ve already claimed this item</h1>
+            {waiting.status === "rejected" ? <p>This report matches an item you claimed before, and that claim wasn’t approved. You can’t claim it again here. If it’s yours, go to the campus desk with your ID and ask them to reopen the claim on tag {tagNumber(waiting.reportId)}.</p>
+              : <p>This report matches an item you already claimed on tag {tagNumber(waiting.reportId)}. Follow that claim there.</p>}
+            <Link className="btn plain" href={`/student/reports/${waiting.reportId}`}>Open tag {tagNumber(waiting.reportId)}</Link></>
+          : data.dismissed ? <><h1>Nothing else matches yet</h1><p>You ruled out what we found. Your report stays open. Try again when the desk has new items.</p></>
+          : <><h1>No match yet</h1><p>Your report stays open. Try again when the desk has new items.</p>
+            <p className="mute small">A brand, material or special mark in your report makes a match more likely.</p></>
       )}
-      {data?.state === "matched" && !none && (
+      {data?.state === "matched" && (
         <>
           <h1>{NUMBER[data.candidates.length]} could be yours</h1>
           <p className="mute">{data.candidates[0].method === "rules_only" ? "Compared by simple rules: type, description, color, place and time." : data.candidates[0].method === "multimodal" ? "AI compared descriptions and photos." : sentPhoto ? "AI compared descriptions. Not every item here has a desk photo to compare with yours." : "AI compared descriptions."}</p>
@@ -290,20 +297,23 @@ export function Matches({ id, photos = false }: { id: string; photos?: boolean }
               </div>
               <Reasons items={m.reasons} />
               <Link className={m.rank === 1 ? "btn" : "btn plain"} style={{ fontSize: 16, minHeight: 48 }} href={`/student/reports/${id}/claim?item=${m.id}`}>This looks like mine</Link>
+              {data.candidates.length > 1 && <button type="button" className="btn quiet" disabled={busy} aria-label={`Not mine: ${m.description}`} onClick={() => answer(() => client.dismiss(id, [m.id]))}>Not mine</button>}
             </article>
           ))}
-          <button type="button" className="btn quiet" onClick={() => setNone(true)}>None of these are mine</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => answer(() => client.dismiss(id, data.candidates.map((m) => m.id)))}>None of these are mine</button>
           <p className="mute small" style={{ textAlign: "center" }}>A close match is not proof. The campus desk always decides.</p>
         </>
       )}
+      {data?.state === "matched" && waiting && <p className="mute small">Another item that matches is already claimed on <Link href={`/student/reports/${waiting.reportId}`}>tag {tagNumber(waiting.reportId)}</Link>.</p>}
       {failed && <ErrorNote message={failed.message} />}
-      {data?.canRun && (data.state !== "matched" || none) && (
+      {data?.canRun && data.state !== "matched" && (
         <form className="stack" onSubmit={search}>
           {photos && !client.demo && <PhotoField label="Photo of your item">Optional. We send it to an AI service to compare with the desk’s photos. CampusFound doesn’t keep it. Leave out faces, ID cards, bank cards and the cut of a key.</PhotoField>}
           <button className="btn" disabled={busy}>{busy ? "Looking…" : data.state === "not_run" ? "Find possible matches" : "Search again"}</button>
         </form>
       )}
-      {data && (none || data.state === "no_match") && <Link className="btn quiet" href={`/student/reports/${id}`}>Back to your tag</Link>}
+      {data?.canRun && data.dismissed > 0 && <button type="button" className="btn quiet" disabled={busy} onClick={() => answer(() => client.restoreDismissed(id))}>Bring back {data.dismissed === 1 ? "the item" : `the ${data.dismissed} items`} you ruled out</button>}
+      {data?.state === "no_match" && <Link className="btn quiet" href={`/student/reports/${id}`}>Back to your tag</Link>}
     </>
   );
 }

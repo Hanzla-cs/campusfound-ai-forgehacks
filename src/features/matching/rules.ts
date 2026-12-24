@@ -1,5 +1,6 @@
 import { Candidate, type MatchInput } from "../../types/contracts";
 import type { EligibleItem, MatchingResult } from "./contract";
+import { brandsConflict, colorsConflict } from "./attributes";
 import {
   DEFAULT_THRESHOLDS,
   DEFAULT_TIME_WINDOW,
@@ -147,6 +148,9 @@ export function rankByRules(
     const passesSpecificity =
       sharedCount >= 2 || (sharedCount >= 1 && (colorMatch || locationMatch));
     if (overlap < 0.2 || !passesSpecificity) continue;
+    // The same contradictions the AI path refuses. Most of the report's words must match to outweigh a color.
+    if (brandsConflict(lost.description, found.description, lost.category)) continue;
+    if (overlap < 0.5 && colorsConflict(lost.color, found.color)) continue;
 
     const timeScore = computeTimeProximity(lost.occurredAt, found.occurredAt, timeWindow);
 

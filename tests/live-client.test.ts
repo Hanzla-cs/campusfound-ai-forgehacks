@@ -3,11 +3,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { liveClient, RecoveryError, type RecoveryClient } from "../src/features/recovery/client";
+import { liveClient, RecoveryError, tagNumber, type RecoveryClient } from "../src/features/recovery/client";
 import { FoundItemInput, LostReportInput, QuickIntakeInput, RulesMatchRequest, VerifyDepositInput } from "../src/types/contracts";
 import { claimQueue } from "../src/lib/recovery-queue";
 import { specificWords } from "../src/lib/matching/specific";
-import { ClaimAction, ClaimSubmission, PickupPreviewRequest, PickupRedemption, StaffClaimDetail } from "../src/types/recovery";
+import { ClaimAction, ClaimSubmission, DismissMatches, PickupPreviewRequest, PickupRedemption, StaffClaimDetail } from "../src/types/recovery";
 import type { InventoryRecord } from "../src/types/contracts";
 
 // The browser's live client against the real migrations in embedded PostgreSQL. A small stand-in
@@ -38,13 +38,22 @@ async function route(url: URL, method: string, raw: string | undefined, key?: st
       const waiting = await sql<{ d: unknown }>("select public.cf_claim_staff_detail($1,id) as d from public.claims where status in ('submitted','approved') order by created_at", [A]);
       return claimQueue(waiting.map(({ d }) => StaffClaimDetail.parse(d)), await sql<InventoryRecord>(`select ${RECORD} from public.found_items`));
     }
+    if (p.endsWith("/match-notes")) return one("public.cf_match_notes($1,$2)", [A, id]);
     if (p.endsWith("/matches")) return (await sql<Record<string, unknown>>("select * from public.cf_report_candidates($1,$2)", [A, id])).map(({ location_label, ...c }) => ({ ...c, score: Number(c.score), locationLabel: location_label ?? null }));
     if (p.startsWith("/api/reports/")) return (await sql(`select ${ITEM} from public.lost_reports where id=$1`, [id]))[0];
     if (p === "/api/recovery/claims") { const status = url.searchParams.get("status"); return sql("select id,institution_id,report_id,candidate_id,status,risk,created_at,updated_at from public.claims where $1::text is null or status::text=$1", [status]); }
+    if (p === "/api/recovery/claims/history") {
+      const q = url.searchParams, statuses = q.getAll("status");
+      const rows = await sql("select * from public.cf_claim_history($1,$2::text[]::public.cf_claim_status[],$3,$4,$5,26)", [A, statuses.length ? statuses : null, q.get("search"), q.get("beforeAt"), q.get("beforeId")]);
+      return { claims: rows.slice(0, 25), more: rows.length > 25 };
+    }
+    if (p.endsWith("/timeline")) return sql("select * from public.cf_claim_timeline($1,$2)", [A, id]);
     if (p.startsWith("/api/recovery/claims/")) return one("public.cf_claim_staff_detail($1,$2)", [A, id]);
     if (p === "/api/recovery/analytics") return one("public.cf_recovery_analytics($1)", [A]);
+    if (p === "/api/recovery/analytics/period") return one("public.cf_recovery_period($1,$2)", [A, url.searchParams.get("from")]);
   }
   if (p === "/api/reports") { const x = LostReportInput.parse(body); const r = await one("public.cf_create_lost_report($1,$2,$3,$4,$5,$6,$7)", [A, x.category, x.description, x.color ?? null, x.locationId ?? null, x.occurredAt, key]); return (await sql(`select ${ITEM} from public.lost_reports where id=$1`, [r]))[0]; }
+  if (p.endsWith("/dismissals")) { const x = DismissMatches.parse(body); return { count: x.action === "restore" ? await one("public.cf_restore_matches($1,$2)", [A, id]) : await one("public.cf_dismiss_matches($1,$2,$3::uuid[])", [A, id, x.candidateIds]) }; }
   if (p.endsWith("/matches")) { RulesMatchRequest.parse(body); await one("public.cf_run_rules_match($1,$2)", [A, id]); const candidates = await route(new URL(`${p}?institutionId=${A}`, url), "GET", undefined) as unknown[]; return { state: candidates.length ? "matched" : "no_match", method: "rules_only", version: "rules-v2", candidates }; }
   if (p === "/api/recovery/claims") { const x = ClaimSubmission.parse(body); return { id: await one("public.cf_submit_claim($1,$2,$3,$4,$5,$6,$7)", [A, x.reportId, x.candidateId, x.privateEvidence.details, x.privateEvidence.context ?? null, x.privateEvidence.provenance ?? null, key]), status: "submitted" }; }
   if (p.endsWith("/actions")) {
@@ -165,9 +174,11 @@ test("the whole journey: drop-off, match, two claims, two reviewers, one handove
 
   const done = await as("ana", (c) => c.caseById(ana.id));
   assert.equal(done.stage, "returned"); assert.ok(done.returnedAt);
-  assert.equal((await as("staff1", (c) => c.analytics())).totals?.recoveries, 1);
+  assert.equal((await as("staff1", (c) => c.totals()))?.recoveries, 1);
   assert.equal((await as("staff1", (c) => c.claims())).length, 0);
-  assert.ok((await as("staff1", (c) => c.claimById(id))).timeline.some((e) => e.text === "Returned to the owner"));
+  // Both checks are there, with who did each. The first one used to be missing.
+  assert.deepEqual((await as("staff1", (c) => c.claimById(id))).timeline.map((e) => [e.text, e.by]).filter(([text]) => /check|Claim received|Returned/.test(text)).slice(-4), [
+    ["Claim received", "The student"], ["First check completed", "You"], ["Second check completed, claim approved and item reserved", "staff2@campus.example"], ["Returned to the owner", "You"]]);
   assert.equal(sent.some((x) => x.includes(pass.code) || x.includes(encodeURIComponent(proof.details))), false, "no code or proof in a URL");
 });
 
@@ -263,6 +274,64 @@ test("a save whose answer is lost is saved once, however often it is sent", asyn
   const next = await as("staff1", (c) => c.quickIntake({ category: "bottles", receivedLocationId: DESK }, keys[4]));
   const other = await as("staff2", (c) => c.quickIntake({ category: "bottles", receivedLocationId: DESK }, keys[4]));
   assert.equal(new Set([next.id, other.id, (await drop()).id]).size, 3);
+});
+
+test("what a student rules out stays away until they bring it back, and only on that report", async () => {
+  for (const [mark, detail] of [["whale", "Blue thread"], ["heron", "Red thread"]]) await as("staff1", (c) => c.registerFound({ category: "clothing", description: `Corduroy cap with ${mark} badge`, color: "Brown", occurredAt: now(), privateEvidence: detail }, randomUUID()));
+  const wanted = (who: "ana" | "ben") => as(who, (c) => c.createReport({ category: "clothing", description: "Corduroy cap with whale badge or heron badge", color: "Brown", occurredAt: now() }, randomUUID()));
+  const mine = await wanted("ana"), again = await wanted("ana"), theirs = await wanted("ben");
+  const first = await as("ana", (c) => c.runMatches(mine.id));
+  assert.deepEqual([first.candidates.length, first.dismissed], [2, 0]);
+  const old = first.candidates[0].id, names = (v: { candidates: { description: string }[] }) => v.candidates.map((x) => x.description);
+  await assert.rejects(as("ben", (c) => c.dismiss(mine.id, [old])), refused("FORBIDDEN"));
+  await as("ana", (c) => c.dismiss(mine.id, [old]));
+  // A new search gives every suggestion a new id. The item stays away all the same.
+  for (const look of [() => as("ana", (c) => c.matches(mine.id)), () => as("ana", (c) => c.runMatches(mine.id)), () => as("ana", (c) => c.runMatches(mine.id))]) {
+    const view = await look();
+    assert.deepEqual([names(view), view.dismissed], [[first.candidates[1].description], 1]);
+  }
+  await as("ana", (c) => c.matches(mine.id).then((v) => c.dismiss(mine.id, v.candidates.map((x) => x.id))));
+  assert.deepEqual([(await as("ana", (c) => c.runMatches(mine.id))).state, (await as("ana", (c) => c.matches(mine.id))).dismissed], ["no_match", 2]);
+  for (const [who, id] of [["ben", theirs.id], ["ana", again.id]] as const) assert.equal((await as(who, (c) => c.runMatches(id))).candidates.length, 2, "another report still shows both");
+  assert.equal((await as("staff1", (c) => c.inventory())).filter((i) => i.description.startsWith("Corduroy cap") && i.status === "available").length, 2);
+  await as("ana", (c) => c.restoreDismissed(mine.id));
+  assert.equal((await as("ana", (c) => c.runMatches(mine.id))).candidates.length, 2);
+  await assert.rejects(as("ana", (c) => c.dismiss(mine.id, [old])), (e) => refused("CONFLICT")(e) && /changed since/.test((e as Error).message));
+});
+
+test("after a rejection, a new report says why the item is missing, and staff can find and reopen the claim", async () => {
+  await as("staff1", (c) => c.registerFound({ category: "stationery", description: "Tortoiseshell reading glasses", color: "Brown", occurredAt: now(), privateEvidence: "Engraved arm" }, randomUUID()));
+  const make = (who: "ana" | "ben") => as(who, (c) => c.createReport({ category: "stationery", description: "Tortoiseshell reading glasses", color: "Brown", occurredAt: now() }, randomUUID()));
+  const mine = await make("ana"), found = await as("ana", (c) => c.runMatches(mine.id));
+  await as("ana", (c) => c.submitClaim(mine.id, found.candidates[0].id, { details: "Engraved arm", context: "Left in the cafe downstairs" }, randomUUID()));
+  const claim = (await as("staff2", (c) => c.claims())).find((x) => x.reportId === mine.id)!;
+  await as("staff2", (c) => c.review(claim.id, { action: "reject", reason: "evidence_mismatch" }));
+
+  const second = await make("ana"), blocked = await as("ana", (c) => c.runMatches(second.id));
+  assert.deepEqual([blocked.state, blocked.claimedBefore], ["no_match", [{ reportId: mine.id, status: "rejected" }]]);
+  assert.equal((await as("ben", async (c) => c.runMatches((await make("ben")).id))).candidates.length, 1, "another student may still claim it");
+
+  const reference = claim.item.reference;
+  for (const search of [reference, reference.toLowerCase(), "#" + tagNumber(mine.id), "tortoiseshell"]) {
+    const hits = (await as("staff1", (c) => c.pastClaims({ statuses: ["rejected"], search }))).claims;
+    assert.ok(hits.some((x) => x.id === claim.id && x.reason === "evidence_mismatch" && x.tag === tagNumber(mine.id)), search);
+  }
+  assert.equal((await as("staff1", (c) => c.pastClaims({ statuses: ["withdrawn"], search: reference }))).claims.length, 0);
+  await assert.rejects(as("ana", (c) => c.pastClaims({ statuses: [], search: "" })), refused("FORBIDDEN"));
+  await as("staff1", (c) => c.reopen(claim.id));
+  const told = (await as("staff1", (c) => c.claimById(claim.id))).timeline.map((e) => [e.text, e.by, e.reason]);
+  assert.deepEqual(told.slice(-2), [["Claim rejected", "staff2@campus.example", "evidence_mismatch"], ["Claim reopened", "You", null]], "the rejection stays in the history");
+  assert.deepEqual((await as("ana", (c) => c.matches(second.id))).claimedBefore, [{ reportId: mine.id, status: "submitted" }]);
+  // The way back for a claim sent from the wrong report: take it back there, and claim from the right one.
+  await as("ana", (c) => c.withdraw(mine.id));
+  assert.equal((await as("ana", (c) => c.runMatches(second.id))).state, "matched");
+});
+
+test("numbers for a period come from the server", async () => {
+  const all = await as("staff1", (c) => c.period(null)), later = await as("staff1", (c) => c.period(new Date(Date.now() + 60_000).toISOString()));
+  assert.equal(all.logged, (await as("staff1", (c) => c.inventory())).length); assert.equal(all.returned, 1); assert.ok(all.medianHours !== null);
+  assert.deepEqual([later.logged, later.returned, later.medianHours, later.places], [0, 0, null, []]);
+  await assert.rejects(as("ana", (c) => c.period(null)), refused("FORBIDDEN"));
 });
 
 test("reading and refreshing never starts a match search", async () => {

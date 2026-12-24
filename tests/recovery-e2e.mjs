@@ -34,7 +34,14 @@ async function person(name, institution, role) {
   } });
   const signedIn = await db.auth.signInWithPassword({ email, password });
   assert.ifError(signedIn.error);
-  people[name] = { email, id: made.data.user.id, db, cookie: () => [...jar].map(([key, value]) => key + "=" + value).join("; ") };
+  people[name] = { email, password, jar, id: made.data.user.id, db, cookie: () => [...jar].map(([key, value]) => key + "=" + value).join("; ") };
+}
+
+/** Ends the session and starts another, as signing out and in does. */
+async function signInAgain(name) {
+  const { db, jar, email, password } = people[name];
+  assert.ifError((await db.auth.signOut()).error); jar.clear();
+  assert.ifError((await db.auth.signInWithPassword({ email, password })).error);
 }
 
 async function api(name, path, body, { type = "application/json", key = randomUUID() } = {}) {
@@ -248,6 +255,48 @@ test("mistakes on both sides can be undone over HTTP", async () => {
   assert.equal((await saved()).length, 1);
   await ok(200, "ana", "/api/reports/" + lost.id + "/close", { institutionId: A });
   await ok(409, "staff1", ...act(second, "reopen"));
+});
+
+test("a dismissal lasts through new searches and sign-ins, for one report only", async () => {
+  await ok(201, "staff1", "/api/inventory", { institutionId: A, category: "clothing", description: "Quilted jacket with walrus toggle", color: "olive", occurredAt: new Date().toISOString(), privateEvidence: "Ticket stub in pocket" });
+  const make = (name) => report(name, "clothing", "Quilted jacket, walrus toggle", "olive");
+  const mine = await make("ana"), again = await make("ana"), theirs = await make("ben");
+  const rule = (name, body, id = mine.id, site = A) => api(name, "/api/reports/" + id + "/dismissals", { institutionId: site, ...body });
+  const first = (await match("ana", mine.id)).candidates[0].id, dismiss = { action: "dismiss", candidateIds: [first] };
+  assert.deepEqual([(await rule("ben", dismiss)).status, (await rule("staff1", dismiss)).status, (await rule("visitor", dismiss)).status, (await rule("visitor", dismiss, mine.id, B)).status], [403, 403, 403, 403]);
+  assert.equal((await rule("ana", dismiss)).status, 200);
+  await signInAgain("ana");
+  for (let i = 0; i < 3; i++) assert.equal((await match("ana", mine.id)).state, "no_match");
+  assert.deepEqual(await ok(200, "ana", "/api/reports/" + mine.id + "/match-notes" + q), { dismissed: 1, claimed: [] });
+  assert.equal((await rule("ana", dismiss)).status, 409, "that suggestion was replaced");
+  assert.equal((await match("ana", again.id)).state, "matched"); assert.equal((await match("ben", theirs.id)).state, "matched");
+  assert.equal((await ok(200, "staff1", "/api/inventory" + q)).find((i) => i.description.startsWith("Quilted jacket")).status, "available");
+  assert.equal((await rule("ana", { action: "restore" })).status, 200);
+  assert.equal((await match("ana", mine.id)).state, "matched");
+  assert.ok((await people.ana.db.schema("cf_recovery").from("dismissed_matches").select("*")).error);
+});
+
+test("staff find a rejected claim again, and the case keeps every step", async () => {
+  const found = await ok(201, "staff1", "/api/inventory", { institutionId: A, category: "bags", description: "Umbrella with otter handle", color: "teal", occurredAt: new Date().toISOString(), privateEvidence: "Tag inside the sleeve" });
+  const lost = await report("ana", "bags", "Umbrella, otter handle", "teal"), candidate = (await match("ana", lost.id)).candidates[0].id;
+  const { id } = await ok(201, "ana", "/api/recovery/claims", claimBody(lost.id, candidate, "Tag inside the sleeve")), needed = { checks: ["details_match", "context_match"] };
+  await ok(200, "staff2", ...act(id, "reject", { reason: "evidence_mismatch" }));
+  const past = "/api/recovery/claims/history" + q, story = "/api/recovery/claims/" + id + "/timeline" + q;
+  for (const path of [past, story]) { await ok(403, "ana", path); await ok(403, "outsider", path); }
+  assert.deepEqual((await ok(200, "outsider", past.replace(A, B))).claims, []);
+  const hit = (await ok(200, "staff1", past + "&status=rejected&search=" + found.reference)).claims;
+  assert.deepEqual(hit.map((c) => [c.id, c.status, c.reason]), [[id, "rejected", "evidence_mismatch"]]);
+  assert.ok(!/Tag inside/.test(JSON.stringify(hit)));
+  const both = await Promise.all([api("staff1", ...act(id, "reopen")), api("staff2", ...act(id, "reopen"))]);
+  assert.deepEqual(both.map(({ status }) => status).sort(), [200, 409], "two people can't reopen it twice");
+  // staff1 wrote down the hidden detail, so staff1's check is only the first of two. No earlier check counts.
+  await ok(409, "staff1", ...act(id, "approve", needed)); await ok(200, "staff1", ...act(id, "verify", needed));
+  await ok(409, "staff1", ...act(id, "approve", needed)); await ok(200, "staff2", ...act(id, "approve", needed));
+  const steps = (await ok(200, "staff1", story)).filter((e) => /^(claim_|checks_)/.test(e.kind)).map((e) => [e.kind, e.by_student ? "student" : e.actor_email, e.reason, e.stage]);
+  const reopener = both[0].status === 200 ? people.staff1.email : people.staff2.email;
+  assert.deepEqual(steps, [["claim_submitted", "student", null, null], ["claim_rejected", people.staff2.email, "evidence_mismatch", null], ["claim_reopened", reopener, null, null],
+    ["checks_verified", people.staff1.email, null, 1], ["claim_approved", people.staff2.email, null, 2]]);
+  await ok(200, "staff1", "/api/recovery/analytics/period" + q); await ok(403, "ana", "/api/recovery/analytics/period" + q); await ok(403, "outsider", "/api/recovery/analytics/period" + q);
 });
 
 test("the same form or photo sent again is saved once", async () => {

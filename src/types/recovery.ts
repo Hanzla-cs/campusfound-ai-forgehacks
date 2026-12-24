@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Category, ClaimStatus, uuid } from "./contracts";
+import { Category, ClaimStatus, InventoryStatus, uuid } from "./contracts";
 
 const date = z.iso.datetime({ offset: true });
 const scope = { institutionId: uuid };
@@ -100,6 +100,39 @@ export const RecoveryAnalytics = z.strictObject({
 });
 export const CloseReport = z.strictObject(scope);
 
+/** "Not mine": for this report only. Restoring brings back everything the student ruled out on it. */
+export const DismissMatches = z.discriminatedUnion("action", [
+  z.strictObject({ ...scope, action: z.literal("dismiss"), candidateIds: z.array(uuid).min(1).max(3) }),
+  z.strictObject({ ...scope, action: z.literal("restore") }),
+]);
+export const DismissedCount = z.strictObject({ count: z.number().int().nonnegative() });
+export const MatchNotes = z.strictObject({
+  dismissed: z.number().int().nonnegative(),
+  claimed: z.array(z.strictObject({ reportId: uuid, status: ClaimStatus })).max(3),
+});
+
+export const CLAIM_HISTORY_PAGE = 25;
+export const ClaimHistoryQuery = z.strictObject({
+  statuses: z.array(ClaimStatus).max(5), search: z.string().trim().max(100), before: z.strictObject({ at: date, id: uuid }).nullable(),
+});
+export const ClaimHistoryRows = z.array(z.strictObject({
+  id: uuid, report_id: uuid, tag: z.string().regex(/^\d{3}$/), status: ClaimStatus, risk: RecoveryRisk, submitted_at: date, updated_at: date,
+  reason: z.string().nullable(), item_id: uuid, item_description: z.string(), item_category: Category, item_reference: z.string(), item_status: InventoryStatus,
+})).max(CLAIM_HISTORY_PAGE + 1);
+export const ClaimHistoryPage = z.strictObject({ claims: ClaimHistoryRows, more: z.boolean() });
+export const ClaimTimeline = z.array(z.strictObject({
+  at: date, kind: z.string(), by_student: z.boolean(), by_you: z.boolean(), actor_email: z.string().nullable(), reason: z.string().nullable(),
+  /** For a check or an approval: 2 when another person's check came before it. */
+  stage: z.number().int().positive().nullable(),
+}));
+
+const count = z.number().int().nonnegative();
+export const PeriodQuery = z.strictObject({ from: date.nullable() });
+export const PeriodAnalytics = z.strictObject({
+  logged: count, returned: count, medianReturnSeconds: z.number().nonnegative().nullable(), placeUnknown: count,
+  places: z.array(z.strictObject({ name: z.string(), count })),
+});
+
 export type ClaimSubmission = z.infer<typeof ClaimSubmission>;
 export type ClaimAction = z.infer<typeof ClaimAction>;
 export type ClaimSummary = z.infer<typeof ClaimSummary>;
@@ -108,3 +141,7 @@ export type PickupAuthorization = z.infer<typeof PickupAuthorization>;
 export type PickupRedemption = z.infer<typeof PickupRedemption>;
 export type RecoveryReceipt = z.infer<typeof RecoveryReceipt>;
 export type RecoveryAnalytics = z.infer<typeof RecoveryAnalytics>;
+export type MatchNotes = z.infer<typeof MatchNotes>;
+export type ClaimHistoryRow = z.infer<typeof ClaimHistoryRows>[number];
+export type ClaimTimeline = z.infer<typeof ClaimTimeline>;
+export type PeriodAnalytics = z.infer<typeof PeriodAnalytics>;

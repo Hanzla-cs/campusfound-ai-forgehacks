@@ -14,14 +14,14 @@ const observed = [
   { version: "20261224072544", sha256: "fac9b25329bb862c4422a09efd58d0525215a2271ed77de8c881f9bd3449e485" },
   { version: "20261224072631", sha256: "50eb56ef5276d429db60d87579faf2651636a4ddb7f115ea7505490944c728f2" },
 ];
-// Proposed and tested locally only. It needs the project owner's own approval, after the new app is stable.
-const proposed = ["20261224080000"];
+// Proposed and tested locally only. Each needs the project owner's own approval: the first before the new app, the second after it is stable.
+const proposed = ["20261224075000", "20261224080000"];
 const release = ["20261224072429", "20261224072544", "20261224072631", ...proposed];
 test("every migration of this release has a way back", async () => {
   const reversible = (await readdir("supabase/migrations")).filter((x) => release.some((v) => x.startsWith(v))).sort();
   assert.deepEqual((await readdir("supabase/rollback")).sort(), reversible);
 });
-test("the eight hosted migrations are unchanged, and only the proposed one is waiting", async () => {
+test("the eight hosted migrations are unchanged, and only the two proposed ones are waiting", async () => {
   const dir="supabase/migrations";
   const files=(await readdir(dir)).filter(x=>x.endsWith(".sql")).sort();
   assert.deepEqual(files, [
@@ -33,6 +33,7 @@ test("the eight hosted migrations are unchanged, and only the proposed one is wa
     "20261224072429_wider_ai_search.sql",
     "20261224072544_retry_safe_saves.sql",
     "20261224072631_recorder_cannot_approve_alone.sql",
+    "20261224075000_mentor_corrections.sql",
     "20261224080000_require_request_key.sql",
   ]);
   const versions=files.map(f=>{

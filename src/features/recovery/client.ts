@@ -5,8 +5,9 @@ import {
   type LostReportInput, type QuickIntakeInput, type ReportSummary, type VerifyDepositInput,
 } from "@/types/contracts";
 import {
-  ClaimList, PickupAuthorization, PickupPreview, RecoveryAnalytics, RecoveryReceipt, StaffClaimDetail,
-  type ClaimAction, type ClaimSubmission, type ClaimSummary, type VerificationCheck,
+  ClaimHistoryPage, ClaimList, ClaimTimeline, DismissedCount, MatchNotes, PeriodAnalytics, PickupAuthorization, PickupPreview, RecoveryAnalytics,
+  RecoveryReceipt, StaffClaimDetail,
+  type ClaimAction, type ClaimHistoryRow, type ClaimSubmission, type ClaimSummary, type VerificationCheck,
 } from "@/types/recovery";
 import { submittedAt, type QueuedClaim } from "@/lib/recovery-queue";
 
@@ -36,7 +37,13 @@ export interface CaseView {
   returnedAt: string | null;
 }
 /** "not_run" means nobody has looked yet, which is different from looking and finding nothing. */
-export interface MatchView { state: "matched" | "no_match" | "not_run"; candidates: Candidate[]; canRun: boolean }
+export interface MatchView {
+  state: "matched" | "no_match" | "not_run"; candidates: Candidate[]; canRun: boolean;
+  /** Suggestions the student ruled out on this report. They stay away until the student brings them back. */
+  dismissed: number;
+  /** Items this report matches that the student already claimed from another report. */
+  claimedBefore: MatchNotes["claimed"];
+}
 export type ClaimState = ClaimSummary["status"];
 export interface ClaimListItem {
   id: string; reportId: string; status: ClaimState; risk: Risk; item: InventoryRecord; submittedAt: string; competing: number;
@@ -55,14 +62,21 @@ export interface ClaimDetail extends ClaimListItem {
   /** This staff member wrote down the hidden detail the proof is compared with. */
   recordedByMe: boolean;
   rejectReason: string | null;
-  timeline: { at: string; text: string }[];
+  timeline: TimelineEntry[];
 }
+/** `by` is a staff member's sign-in address, "You" or "The student". */
+export interface TimelineEntry { at: string; text: string; by: string; reason: string | null }
+/** One claim in the staff history. It has no field for private proof. */
+export interface PastClaim {
+  id: string; reportId: string; tag: string; status: ClaimState; submittedAt: string; updatedAt: string; reason: string | null;
+  item: Pick<InventoryRecord, "description" | "category" | "reference">;
+}
+export interface PastClaims { claims: PastClaim[]; more: boolean }
+export interface PastClaimsQuery { statuses: ClaimState[]; search: string; after?: Pick<PastClaim, "id" | "updatedAt"> }
 /** An open report and the found items that may belong to it, for staff. Suggestions only. */
 export interface Suggestion { report: ReportSummary; locationName: string | null; candidates: Candidate[] }
-/** When an item was logged at the desk and when its owner collected it. */
-export interface ReturnTime { loggedAt: string; returnedAt: string }
-/** The campus system gives current totals; single return times exist only in the demo. */
-export interface Analytics { returns: ReturnTime[] | null; totals: RecoveryAnalytics | null }
+/** Items that came in, and items that went back, since a moment. An item returned in the period counts whenever it came in. */
+export interface PeriodNumbers { logged: number; returned: number; medianHours: number | null; places: { name: string; n: number }[]; placeUnknown: number }
 export interface HistoryEvent { id: string; at: string; text: string; itemId: string; itemName?: string }
 /** What a working pass releases. Nothing has changed yet. */
 export interface HandoverPreview {
@@ -87,6 +101,10 @@ export interface RecoveryClient {
   matches(reportId: string): Promise<MatchView>;
   /** Starts a search. Only call this when the student asks. The photo is compared and never stored. */
   runMatches(reportId: string, photo?: Blob): Promise<MatchView>;
+  /** "Not mine". Stays that way for this report, also after a new search. */
+  dismiss(reportId: string, candidateIds: string[]): Promise<void>;
+  /** Brings back everything dismissed on this report. The next search looks at it again. */
+  restoreDismissed(reportId: string): Promise<void>;
   submitClaim(reportId: string, candidateId: string, evidence: Evidence, key: string): Promise<void>;
   /** The student takes back a claim nobody has decided yet. */
   withdraw(reportId: string): Promise<void>;
@@ -109,6 +127,8 @@ export interface RecoveryClient {
   pickups(): Promise<ClaimRow[]>;
   /** Claims that still need something from staff: waiting for a decision or for pickup. Never loads private proof. */
   claims(): Promise<ClaimListItem[]>;
+  /** Every claim, decided ones included, the last change first. Never loads private proof. */
+  pastClaims(query: PastClaimsQuery): Promise<PastClaims>;
   claimById(id: string): Promise<ClaimDetail>;
   review(id: string, review: Review): Promise<void>;
   /** Takes back an approval. The item can be claimed again and the pickup pass stops working. */
@@ -120,7 +140,10 @@ export interface RecoveryClient {
   /** Call only after staff confirmed the person's identity. */
   handover(code: string): Promise<Handed>;
   suggestions(): Promise<Suggestion[]>;
-  analytics(): Promise<Analytics>;
+  /** Current totals for the whole campus, independent of any period. Null in the demo. */
+  totals(): Promise<RecoveryAnalytics | null>;
+  /** `from` is an exact moment. Null means since the beginning. */
+  period(from: string | null): Promise<PeriodNumbers>;
   history(): Promise<HistoryEvent[]>;
   /** Calls back when data may have changed. Returns the unsubscribe function. */
   subscribe(onChange: () => void): () => void;
@@ -153,6 +176,10 @@ const EVENT_TEXT: Record<string, string> = {
   pickup_issued: "Pickup pass created", pickup_revoked: "Earlier pickup pass cancelled", returned: "Returned to the owner",
 };
 const eventText = (kind: string) => EVENT_TEXT[kind] ?? kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** `stage` counts the different people who checked the claim since it last entered the queue, this one included. */
+export const checkText = (kind: "checks_verified" | "claim_approved", stage: number) =>
+  kind === "checks_verified" ? (stage > 1 ? "Second check completed" : "First check completed")
+    : stage > 1 ? "Second check completed, claim approved and item reserved" : "Claim approved after one check, item reserved";
 
 const stageOf = (report: ReportSummary, claim: ClaimSummary | undefined, hasMatch: boolean): Stage => {
   if (report.status === "resolved") return "returned";
@@ -168,6 +195,10 @@ const FALLBACK: Partial<Record<ErrorCode, string>> = {
   NOT_CONFIGURED: "The campus system can’t do this right now. Nothing was changed.",
   INTERNAL: "The campus system couldn’t confirm this. Reload the page to see what was saved before you try again.",
 };
+const pastClaim = (r: ClaimHistoryRow): PastClaim => ({
+  id: r.id, reportId: r.report_id, tag: r.tag, status: r.status, submittedAt: r.submitted_at, updatedAt: r.updated_at, reason: r.reason,
+  item: { description: r.item_description, category: r.item_category, reference: r.item_reference },
+});
 type Messages = Partial<Record<ErrorCode | "NETWORK", string>>;
 /** The server saves a form once per key, so sending it again is safe, and safer than starting over. */
 const once = (where: string): Messages => {
@@ -254,6 +285,18 @@ export function liveClient(institutionId: string): RecoveryClient {
     return request;
   }
 
+  /** What was found but isn't shown, so that an empty list never reads as "nothing like it at the desk". */
+  const notes = async (reportId: string): Promise<Pick<MatchView, "dismissed" | "claimedBefore">> => {
+    const { dismissed, claimed } = confirmed(MatchNotes, await call(`/api/reports/${at(reportId)}/match-notes${q}`));
+    return { dismissed, claimedBefore: claimed };
+  };
+  const matches = async (id: string): Promise<MatchView> => {
+    // The server leaves out items this student can't claim anymore, or ruled out.
+    const [saved, own, noted] = await Promise.all([candidates(id), claimList(), notes(id)]);
+    const claimed = own.some((c) => c.report_id === id), looked = claimed || noted.dismissed > 0 || noted.claimedBefore.length > 0;
+    return { state: saved.length ? "matched" : looked ? "no_match" : "not_run", candidates: saved, canRun: !claimed, ...noted };
+  };
+
   const totals = async () => confirmed(RecoveryAnalytics, await call(`/api/recovery/analytics${q}`));
 
   return {
@@ -272,11 +315,12 @@ export function liveClient(institutionId: string): RecoveryClient {
       return view(report, own, places);
     },
     createReport: (input, key) => send<ReportSummary>("/api/reports", input, once("Your reports"), key),
-    matches: async (id) => {
-      // The server leaves out items this student can't claim anymore.
-      const [saved, own] = await Promise.all([candidates(id), claimList()]);
-      const claimed = own.some((c) => c.report_id === id);
-      return { state: saved.length ? "matched" : claimed ? "no_match" : "not_run", candidates: saved, canRun: !claimed };
+    matches,
+    dismiss: async (id, candidateIds) => {
+      confirmed(DismissedCount, await send(`/api/reports/${at(id)}/dismissals`, { action: "dismiss", candidateIds }, { CONFLICT: "These suggestions have changed since you opened them. Look at the list again." }));
+    },
+    restoreDismissed: async (id) => {
+      confirmed(DismissedCount, await send(`/api/reports/${at(id)}/dismissals`, { action: "restore" }, { CONFLICT: "Only an open report has suggestions." }));
     },
     runMatches: async (id, photo) => {
       const path = `/api/reports/${at(id)}/matches`, messages: Messages = {
@@ -288,7 +332,7 @@ export function liveClient(institutionId: string): RecoveryClient {
       const run = confirmed(MatchRunResult, photo
         ? await call(`${path}${q}`, { method: "POST", headers: { "content-type": photo.type }, body: photo }, messages).finally(changed)
         : await send(path, {}, messages));
-      return { state: run.state, candidates: [...run.candidates], canRun: true };
+      return { state: run.state, candidates: [...run.candidates], canRun: true, ...await notes(id) };
     },
     submitClaim: async (reportId, candidateId, privateEvidence, key) => {
       await send("/api/recovery/claims", { reportId, candidateId, privateEvidence }, {
@@ -331,8 +375,13 @@ export function liveClient(institutionId: string): RecoveryClient {
     pendingClaims: async () => (await totals()).pendingClaims,
     pickups: async () => (await claims()).filter((c) => c.status === "approved"),
     claims,
+    pastClaims: async ({ statuses, search, after }) => {
+      const asked = new URLSearchParams([...statuses.map((s) => ["status", s]), ...(search.trim() ? [["search", search.trim()]] : []), ...(after ? [["beforeAt", after.updatedAt], ["beforeId", after.id]] : [])]);
+      const page = confirmed(ClaimHistoryPage, await call(`/api/recovery/claims/history${q}&${asked}`));
+      return { claims: page.claims.map(pastClaim), more: page.more };
+    },
     claimById: async (id): Promise<ClaimDetail> => {
-      const d = await detail(id);
+      const [d, told] = await Promise.all([detail(id), call(`/api/recovery/claims/${at(id)}/timeline${q}`).then((t) => confirmed(ClaimTimeline, t))]);
       const [found, list, places, user] = await Promise.all([item(d.itemId), claims(), locations(), me()]);
       const others = list.filter((c) => c.id !== id && c.item.id === d.itemId && c.status === "submitted");
       // Reopening a claim starts its checks again. The latest one tells who still has to act.
@@ -346,7 +395,10 @@ export function liveClient(institutionId: string): RecoveryClient {
         recordedByMe: d.custody.some((e) => e.entity === "item" && e.actorId === user.id && (e.kind === "found_registered" || e.kind === "deposit_verified")),
         firstCheck: first ? { at: first.at, mine: first.actorId === user.id } : null,
         rejectReason: d.status === "rejected" ? d.verification.at(-1)?.reason ?? null : null,
-        timeline: d.custody.map((e) => ({ at: e.at, text: eventText(e.kind) })),
+        timeline: told.map((e) => ({
+          at: e.at, reason: e.reason, by: e.by_you ? "You" : e.by_student ? "The student" : e.actor_email ?? "A staff member",
+          text: e.kind === "checks_verified" || e.kind === "claim_approved" ? checkText(e.kind, e.stage ?? 1) : eventText(e.kind),
+        })),
       };
     },
     review: async (id, review) => {
@@ -380,7 +432,14 @@ export function liveClient(institutionId: string): RecoveryClient {
       return { itemName: returned?.description ?? "The item", at: receipt.returned_at };
     },
     suggestions: planned,
-    analytics: async () => ({ returns: null, totals: await totals() }),
+    totals,
+    period: async (from) => {
+      const p = confirmed(PeriodAnalytics, await call(`/api/recovery/analytics/period${q}${from ? `&from=${encodeURIComponent(from)}` : ""}`));
+      return {
+        logged: p.logged, returned: p.returned, medianHours: p.medianReturnSeconds === null ? null : p.medianReturnSeconds / 3600,
+        places: p.places.map(({ name, count }) => ({ name, n: count })), placeUnknown: p.placeUnknown,
+      };
+    },
     history: planned,
     subscribe: (onChange) => {
       listeners.add(onChange);

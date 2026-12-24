@@ -13,7 +13,8 @@
     "test:http-auth": "node tests/api-auth-mock-smoke.mjs",
     "test:http-photos": "node tests/photo-match-smoke.mjs",
     "test:browser": "node --test tests/sign-in-browser.mjs",
-    "test:e2e": "node --test tests/recovery-e2e.mjs"
+    "test:e2e": "node --test tests/recovery-e2e.mjs",
+    "test:e2e-browser": "node --test tests/recovery-browser.mjs"
   },
   "keywords": [],
   "type": "module",

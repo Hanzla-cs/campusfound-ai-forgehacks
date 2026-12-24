@@ -24,7 +24,7 @@ const claimInput={institutionId:A,reportId:R,candidateId:C,privateEvidence:{deta
 const candidate={id:C,rank:1,score:"0.83",description:"Silver headphones",category:"electronics",color:"silver",location_label:"Library",reasons:["Same category"],method:"rules_only",version:"rules-v2",privateEvidence:"mock-only-hidden"};
 const safeFields="id,institution_id,category,description,color,location_id,occurred_at,status,created_at";
 const input={institutionId:A,category:"electronics",description:"Silver headphones",color:"silver",locationId:L,occurredAt};
-let mode="normal", runs=0, reportCreates=0, intakeCreates=0;
+let historyAsked, periodFrom, mode="normal", runs=0, reportCreates=0, intakeCreates=0;
 const badRequests=[];
 const reply=(res,status,data)=>{res.writeHead(status,{"content-type":"application/json"});res.end(JSON.stringify(data));};
 const error=(res,status,code)=>reply(res,status,{code,message:"Synthetic provider failure: never echo this",details:"mock hidden detail",hint:null});
@@ -126,6 +126,15 @@ const mock=createServer(async(req,res)=>{
   if(p.endsWith("/cf_recovery_analytics")){
    assert.equal(role,"staff");return reply(res,200,{openReports:1,pendingClaims:2,awaitingPickup:0,recoveries:0,medianRecoverySeconds:null});
   }
+  if(p.endsWith("/cf_dismiss_matches")){assert.equal(role,"student");assert.deepEqual(args.p_candidate_ids,[C]);return mode==="replayed"?error(res,400,"CF409"):reply(res,200,1);}
+  if(p.endsWith("/cf_restore_matches")){assert.equal(role,"student");assert.deepEqual(Object.keys(args).sort(),["p_institution_id","p_report_id"]);return reply(res,200,1);}
+  if(p.endsWith("/cf_match_notes")){assert.equal(role,"student");return reply(res,200,{dismissed:1,claimed:[{reportId:R,status:"rejected"}]});}
+  if(p.endsWith("/cf_claim_history")){
+   assert.equal(role,"staff");assert.equal(args.p_limit,26);historyAsked=args;
+   return reply(res,200,Array.from({length:mode==="full_page"?26:1},()=>({id:C,report_id:R,tag:"018",status:"rejected",risk:"high",submitted_at:occurredAt,updated_at:occurredAt,reason:"evidence_mismatch",item_id:I,item_description:"Silver headphones",item_category:"electronics",item_reference:"CF-0123456789",item_status:"available",...(mode==="leaky"?{evidence:"mock-only-hidden"}:{})})));
+  }
+  if(p.endsWith("/cf_claim_timeline")){assert.equal(role,"staff");assert.equal(args.p_claim_id,C);return reply(res,200,[{at:occurredAt,kind:"checks_verified",by_student:false,by_you:true,actor_email:"staff@example.test",reason:null,stage:1}]);}
+  if(p.endsWith("/cf_recovery_period")){assert.equal(role,"staff");assert.equal(args.p_to,null);periodFrom=args.p_from;return reply(res,200,{logged:2,returned:1,medianReturnSeconds:3600,placeUnknown:0,places:[{name:"Library",count:2}]});}
   throw Error("unexpected mock route "+p);
  }catch(e){badRequests.push(String(e));return error(res,500,"MOCK_FAILURE");}
 });
@@ -225,6 +234,31 @@ try{
  mode="normal";await call("owner closes open report","/api/reports/"+R+"/close",S,200,{institutionId:A});
  await call("staff recovery analytics","/api/recovery/analytics"+q,F,200,undefined,p=>assert.equal(p.data.recoveries,0));
  await call("student analytics denied","/api/recovery/analytics"+q,S,403);
+ const rule="/api/reports/"+R+"/dismissals", dismissal={institutionId:A,action:"dismiss",candidateIds:[C]};
+ await call("student rules out a match",rule,S,200,dismissal,p=>assert.deepEqual(p.data,{count:1}));
+ await call("student brings matches back",rule,S,200,{institutionId:A,action:"restore"},p=>assert.deepEqual(p.data,{count:1}));
+ mode="replayed";await call("replaced suggestions can't be ruled out",rule,S,409,dismissal);mode="normal";
+ await call("staff cannot rule out for a student",rule,F,403,dismissal);
+ await call("signed out cannot rule out",rule,null,401,dismissal);
+ await call("other campus cannot rule out",rule,S,403,{...dismissal,institutionId:B});
+ await call("no more than three at once",rule,S,400,{...dismissal,candidateIds:[C,R,I,L]});
+ await call("restore takes no ids",rule,S,400,{...dismissal,action:"restore"});
+ const notes="/api/reports/"+R+"/match-notes";
+ await call("student sees why matches are missing",notes+q,S,200,undefined,p=>assert.deepEqual(p.data,{dismissed:1,claimed:[{reportId:R,status:"rejected"}]}));
+ await call("staff cannot read a student's match notes",notes+q,F,403);
+ await call("signed out cannot read match notes",notes+q,null,401);
+ const past=claims+"/history";
+ await call("staff claim history",past+q+"&status=rejected&status=withdrawn&search=%20CF-0123456789%20",F,200,undefined,p=>{assert.equal(p.data.claims[0].tag,"018");assert.equal(p.data.more,false);assert.deepEqual([historyAsked.p_statuses,historyAsked.p_search,historyAsked.p_before_at],[["rejected","withdrawn"],"CF-0123456789",null]);});
+ mode="full_page";await call("a full page says there is more",past+q+"&beforeAt="+encodeURIComponent(occurredAt)+"&beforeId="+C,F,200,undefined,p=>{assert.equal(p.data.claims.length,25);assert.equal(p.data.more,true);assert.deepEqual([historyAsked.p_before_at,historyAsked.p_before_id,historyAsked.p_statuses],[occurredAt,C,null]);});
+ mode="leaky";await call("history with private proof is withheld",past+q,F,503);mode="normal";
+ for(const [why,extra] of [["an unknown status","&status=stolen"],["half a position","&beforeId="+C],["a long search","&search="+"x".repeat(101)]])await call("history refuses "+why,past+q+extra,F,400);
+ for(const [what,route] of [["claim history",past],["case timeline",detail+"/timeline"],["period analytics","/api/recovery/analytics/period"]]){
+  await call("student denied: "+what,route+q,S,403);await call("signed out denied: "+what,route+q,null,401);await call("other campus denied: "+what,route+"?institutionId="+B,F,403);
+ }
+ await call("case timeline names the check and the person",detail+"/timeline"+q,F,200,undefined,p=>assert.deepEqual([p.data[0].kind,p.data[0].actor_email,p.data[0].stage],["checks_verified","staff@example.test",1]));
+ await call("period analytics","/api/recovery/analytics/period"+q+"&from="+encodeURIComponent("2026-12-20T00:00:00-07:00"),F,200,undefined,p=>{assert.equal(p.data.returned,1);assert.equal(periodFrom,"2026-12-20T00:00:00-07:00");});
+ await call("all-time analytics","/api/recovery/analytics/period"+q,F,200,undefined,()=>assert.equal(periodFrom,null));
+ await call("period needs a real moment","/api/recovery/analytics/period"+q+"&from=yesterday",F,400);
  const deposit={institutionId:A,category:"bags",receivedLocationId:L,custodyConfirmed:true};
  const verification={institutionId:A,description:"Canvas satchel",privateEvidence:"mock-only-hidden",storageLocation:"Shelf B"};
  await call("quick intake with minimal fields","/api/inventory/quick-intake",F,201,deposit,p=>assert.equal(p.data.reference,"CF-0123456789"));

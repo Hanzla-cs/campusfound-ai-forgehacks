@@ -112,12 +112,32 @@ test("staff suggestions leave out the student's identity and reports that alread
   for (const s of list) assert.equal(claimed.has(s.report.id), false);
 });
 test("return times come from real handovers", async () => {
-  const before = (await c.analytics()).returns!;
-  assert.equal(before.length, (await c.inventory()).filter((i) => i.status === "returned").length);
-  for (const r of before) assert.ok(Date.parse(r.returnedAt) > Date.parse(r.loggedAt));
+  const before = await c.period(null), today = new Date(Date.now() - 60_000).toISOString();
+  assert.equal(before.returned, (await c.inventory()).filter((i) => i.status === "returned").length);
+  assert.ok(before.medianHours! > 0); assert.equal((await c.period(today)).returned, 0);
   const { id } = await approveMine();
   await c.handover((await c.createPass(id)).code);
-  assert.equal((await c.analytics()).returns!.length, before.length + 1);
+  assert.equal((await c.period(null)).returned, before.returned + 1);
+  // It came in before this minute and went back in it, so it counts as returned and not as handed in.
+  assert.deepEqual([(await c.period(today)).logged, (await c.period(today)).returned], [0, 1]);
+});
+test("the demo keeps a dismissal, explains an earlier claim and lists decided claims", async () => {
+  const mine = (await c.cases())[0].report, claim = (await c.claims()).find((x) => x.reportId === mine.id)!;
+  await c.review(claim.id, { action: "reject", reason: "evidence_mismatch" });
+  const again = await c.createReport({ category: mine.category, description: mine.description, color: mine.color, occurredAt: mine.occurred_at }, crypto.randomUUID());
+  const view = await c.runMatches(again.id);
+  assert.deepEqual(view.claimedBefore, [{ reportId: mine.id, status: "rejected" }]);
+  assert.equal(view.candidates.some((x) => x.id === claim.item.id), false);
+  const past = (await c.pastClaims({ statuses: ["rejected"], search: claim.item.reference })).claims;
+  assert.deepEqual(past.map((x) => [x.id, x.reason]), [[claim.id, "evidence_mismatch"]]);
+  await c.reopen(claim.id);
+  assert.deepEqual((await c.claimById(claim.id)).timeline.slice(-2).map((e) => [e.text, e.by, e.reason]), [["Claim rejected", "You", "evidence_mismatch"], ["Claim reopened", "You", null]]);
+  if (view.candidates.length) {
+    await c.dismiss(again.id, view.candidates.map((x) => x.id));
+    assert.deepEqual([(await c.runMatches(again.id)).state, (await c.matches(again.id)).dismissed], ["no_match", view.candidates.length]);
+    await c.restoreDismissed(again.id);
+    assert.equal((await c.matches(again.id)).candidates.length, view.candidates.length);
+  }
 });
 test("mistakes can be undone, and the handover shows who collects what", async () => {
   const { id, claim } = await approveMine();

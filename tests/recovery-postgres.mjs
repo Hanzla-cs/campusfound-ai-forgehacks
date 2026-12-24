@@ -171,8 +171,8 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
   const run = async (path) => { const result = await capture(connection(), await readFile("supabase/" + path + ".sql", "utf8")); assert.equal(result.code, 0, path + result.errors); };
   for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) await run("migrations/" + name);
-  // The state before this release, then its four migrations forward, back and forward again. test-database has the first three.
-  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261224080000_require_request_key"];
+  // The state before this release, then its five migrations forward, back and forward again. test-database has the first three.
+  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261224075000_mentor_corrections", "20261224080000_require_request_key"];
   const shapes = [await shape()];
   for (const name of release) { await run("migrations/" + name); shapes.push(await shape()); }
   assert.equal(new Set(shapes).size, release.length + 1, "each migration changes something the comparison can see");
@@ -723,6 +723,234 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     const saved = await sql(intake("true"), staff);
     await fails(intake("false"), staff, "CF422");
     assert.equal(await sql(intake("true"), staff), saved);
+  });
+
+  /* ---------- What the independent mentor found ---------- */
+  const dismiss = (target, ids, site = institution) => call("cf_dismiss_matches", literal(site), literal(target), "array[" + ids.map(literal).join(",") + "]::uuid[]");
+  const restore = (target) => call("cf_restore_matches", campus, literal(target));
+  const notes = async (target, user) => JSON.parse(await sql(call("cf_match_notes", campus, literal(target)), user));
+  const shown = async (target, user) => (await sql("select string_agg(description, '|' order by rank) from public.cf_report_candidates(" + campus + "," + literal(target) + ")", user)).split("|").filter(Boolean);
+  const service = (statement) => sql("set role service_role;" + statement);
+  const offered = async (target, owner) => JSON.parse(await service(call("cf_ai_match_context", campus, literal(target), literal(owner), "192"))).items.map(({ id }) => id);
+
+  await t.test("a dismissed suggestion stays away from that report through every search, and from nothing else", async () => {
+    await newDay();
+    const label = "Pewter thimble with heron relief", other = "Pewter thimble with otter relief";
+    const itemId = await makeItem("other", label);
+    const mine = await makeReport(student, "other", label), theirs = await makeReport(otherStudent, "other", label);
+    for (const [who, code] of [[otherStudent, "42501"], [staff, "42501"], [outsideStaff, "42501"]]) {
+      await fails(dismiss(mine.report, [mine.candidate]), who, code);
+      await fails(restore(mine.report), who, code);
+      await fails(call("cf_match_notes", campus, literal(mine.report)), who, code);
+    }
+    await fails(dismiss(mine.report, [mine.candidate], otherInstitution), student, "42501");
+    await fails(dismiss(mine.report, [theirs.candidate]), student, "CF409"); // Someone else's suggestion.
+    await fails(dismiss(mine.report, [mine.candidate, theirs.candidate]), student, "CF409");
+    assert.deepEqual(await shown(mine.report, student), [label], "a refused dismissal dismisses nothing");
+    for (const bad of ["null", "'{}'::uuid[]", "array[null]::uuid[]", "array_fill(" + literal(mine.candidate) + "::uuid, array[4])"]) {
+      await fails(call("cf_dismiss_matches", campus, literal(mine.report), bad), student, "22023");
+    }
+
+    assert.equal(await sql(dismiss(mine.report, [mine.candidate]), student), "1");
+    assert.equal(await sql(dismiss(mine.report, [mine.candidate]), student), "1", "a lost answer can be asked for again");
+    assert.deepEqual(await shown(mine.report, student), []);
+    assert.deepEqual(await shown(mine.report, staff), [label], "staff still see what was suggested");
+    assert.deepEqual(await notes(mine.report, student), { claimed: [], dismissed: 1 });
+
+    // Searching again gives new ids. Neither matcher brings the item back, and a similar one still comes through.
+    for (let n = 0; n < 2; n++) assert.equal(await match(mine.report, student), "0");
+    assert.ok(!(await offered(mine.report, student)).includes(itemId));
+    await makeItem("other", other);
+    assert.equal(await match(mine.report, student), "1");
+    assert.deepEqual(await shown(mine.report, student), [other]);
+
+    // An answer from the AI service that was on its way during the dismissal may store the item, but the student doesn't get it.
+    await service(call("cf_store_ai_matches", campus, literal(mine.report), literal(student), "'semantic'", "'test'", literal(JSON.stringify([{ found_item_id: itemId, score: 0.9, reasons: ["Related"] }])) + "::jsonb"));
+    assert.deepEqual(await shown(mine.report, student), []);
+
+    // Nobody else is affected: another student, the inventory, and the same student's new report.
+    assert.deepEqual(await shown(theirs.report, otherStudent), [label]);
+    assert.ok((await offered(theirs.report, otherStudent)).includes(itemId));
+    assert.equal(await sql("select status from public.found_items where id=" + literal(itemId), staff), "available");
+    const again = await makeReport(student, "other", label);
+    assert.ok((await shown(again.report, student)).includes(label));
+
+    assert.equal(await sql(restore(mine.report), student), "1");
+    assert.equal(await sql(restore(mine.report), student), "0");
+    assert.equal(await match(mine.report, student), "2");
+    assert.deepEqual((await shown(mine.report, student)).sort(), [label, other]);
+
+    await sql(call("cf_close_report", campus, literal(mine.report)), student);
+    await fails(dismiss(mine.report, [await sql("select id from public.match_candidates where report_id=" + literal(mine.report) + " limit 1")]), student, "CF409");
+    for (const user of [student, staff]) await fails("select * from cf_recovery.dismissed_matches", user, "42501");
+  });
+
+  await t.test("a dismissal and a search at the same moment never leave the item on screen", async () => {
+    await newDay();
+    const label = "Soapstone pendant with lizard etching";
+    await makeItem("other", label);
+    for (let round = 0; round < 4; round++) {
+      const mine = await makeReport(student, "other", label);
+      const [dismissed, searched] = await race2([dismiss(mine.report, [mine.candidate]), student], [call("cf_run_rules_match", campus, literal(mine.report)), student]);
+      assert.equal(searched.code, 0, searched.errors);
+      // Either the dismissal counted, or the search came first and the student is told that the list was replaced.
+      if (dismissed.code === 0) assert.deepEqual(await shown(mine.report, student), []);
+      else { assert.match(dismissed.errors, /\bCF409\b/); assert.deepEqual(await shown(mine.report, student), [label]); }
+    }
+  });
+
+  await t.test("tag 936: a report whose only match was already refused says so, and only to its owner", async () => {
+    await newDay();
+    const label = "Lacquered chopstick box with gecko inlay", itemId = await makeItem("other", label);
+    const first = await makeReport(student, "other", label), second = await makeReport(student, "other", label), theirs = await makeReport(otherStudent, "other", label);
+    const claim = await sql(submit(first.report, first.candidate, "Splinter under the left hinge"), student);
+    assert.deepEqual((await notes(second.report, student)).claimed, [{ status: "submitted", reportId: first.report }]);
+    await sql(reject(claim), staff);
+    assert.equal(await match(second.report, student), "1", "the matcher finds it");
+    assert.deepEqual(await shown(second.report, student), [], "and the student can't claim it a second time");
+    await fails(submit(second.report, second.candidate, "Another try"), student, "42501"); // That id is gone.
+    const current = await sql("select id from public.match_candidates where report_id=" + literal(second.report));
+    await fails(submit(second.report, current, "Another try with new words"), student, "CF409");
+    assert.deepEqual((await notes(second.report, student)).claimed, [{ status: "rejected", reportId: first.report }]);
+    // A different student is not held back, and a different item isn't either.
+    assert.deepEqual(await notes(theirs.report, otherStudent), { claimed: [], dismissed: 0 });
+    assert.deepEqual(await shown(theirs.report, otherStudent), [label]);
+    const spare = "Lacquered pencil box with tiger inlay"; await makeItem("other", spare);
+    assert.ok((await shown((await makeReport(student, "other", spare)).report, student)).includes(spare));
+    // The way back: staff reopen, and the student may take it back and claim from the new report.
+    await sql(reopen(claim), secondStaff);
+    await sql(call("cf_cancel_claim", campus, literal(claim), "'withdraw'"), student);
+    assert.deepEqual(await shown(second.report, student), [label]);
+    assert.match(await sql(submit(second.report, current, "Splinter under the left hinge, and a burn mark"), student), /^[a-f0-9-]{36}$/);
+    assert.equal(await sql("select count(*) from public.claims where found_item_id=" + literal(itemId)), "2");
+  });
+
+  await t.test("tag 469: the rules matcher refuses another maker or a contradicting color", async () => {
+    await newDay();
+    const place = "null", add = (description, color) => sql(call("cf_register_found_item", campus, "'bags'", literal(description), literal(color), place, "now()", "'Test inventory evidence'", "null"), staff);
+    await add("Navy blue Adidas backpack with orange zipper", "Navy Blue");
+    assert.equal(await match(await report(student, "bags", "Bright red Nike backpack with a white zipper", "'Red'"), student), "0");
+    assert.equal(await match(await report(student, "bags", "Backpack with zipper and mesh pocket, torn strap", "'Red'"), student), "0", "red is not navy");
+    assert.equal(await match(await report(student, "bags", "Adidas backpack, orange zipper", "'Blue'"), student), "1");
+    assert.equal(await match(await report(student, "bags", "Backpack with orange zipper", "null"), student), "1", "nothing named, nothing contradicted");
+  });
+
+  const history = (user, { statuses = "null", search = "null", before = "null,null", limit = 25, site = institution } = {}) =>
+    sql("select coalesce(json_agg(h), '[]') from public.cf_claim_history(" + [literal(site), statuses, search, before, limit].join(",") + ") h", user).then(JSON.parse);
+  const historyCall = (...args) => "select * from public.cf_claim_history(" + args.join(",") + ")";
+  const timeline = (claim, user = staff) => sql("select coalesce(json_agg(e), '[]') from public.cf_claim_timeline(" + campus + "," + literal(claim) + ") e", user).then(JSON.parse);
+
+  await t.test("claim history finds every decided claim by status, tag, reference or words, page by page, for this campus's staff", async () => {
+    await newDay();
+    const label = "Damask bookmark with silver tassel 100%";
+    const itemId = await makeItem("stationery", label), reference = await sql("select reference from public.found_items where id=" + literal(itemId));
+    const made = {};
+    for (const [name, user] of [["rejected", student], ["withdrawn", otherStudent], ["submitted", thirdStudent]]) {
+      const target = await makeReport(user, "stationery", label);
+      made[name] = { ...target, id: await sql(submit(target.report, target.candidate, "Private words of " + name), user) };
+    }
+    await sql(reject(made.rejected.id, "insufficient_evidence"), staff);
+    await sql(call("cf_cancel_claim", campus, literal(made.withdrawn.id), "'withdraw'"), otherStudent);
+    const found = await history(staff, { search: literal(reference.toLowerCase()) });
+    assert.deepEqual(found.map((r) => [r.id, r.status, r.reason]), [[made.withdrawn.id, "withdrawn", null], [made.rejected.id, "rejected", "insufficient_evidence"], [made.submitted.id, "submitted", null]], "the last change first");
+    assert.deepEqual(Object.keys(found[0]).sort(), ["id", "item_category", "item_description", "item_id", "item_reference", "item_status", "reason", "report_id", "risk", "status", "submitted_at", "tag", "updated_at"]);
+    const text = JSON.stringify(found);
+    for (const secret of ["Private words", "Test inventory evidence", student, otherStudent]) assert.ok(!text.includes(secret), secret);
+    for (const row of found) assert.equal(row.tag, String(parseInt(row.report_id.replaceAll("-", "").slice(-6), 16) % 1000).padStart(3, "0"), "the number on the student's tag");
+
+    const ids = (rows) => rows.map((r) => r.id);
+    assert.deepEqual(ids(await history(staff, { statuses: "array['rejected']::public.cf_claim_status[]", search: "'100%'" })), [made.rejected.id], "% is a character, not a wildcard");
+    assert.ok(ids(await history(staff, { search: literal("#" + found[1].tag) })).includes(made.rejected.id));
+    assert.deepEqual(await history(staff, { search: "'no such thing'" }), []);
+    for (const status of ["approved", "returned", "rejected", "withdrawn", "submitted"]) {
+      const rows = await history(staff, { statuses: "array['" + status + "']::public.cf_claim_status[]", limit: 51 });
+      assert.ok(rows.every((r) => r.status === status));
+      assert.equal(rows.length, Math.min(51, Number(await sql("select count(*) from public.claims where institution_id=" + campus + " and status='" + status + "'"))));
+    }
+    // Page by page gives every claim once, also where several changed in the same moment.
+    const all = Number(await count("claims")), seen = [];
+    await sql("update public.claims set updated_at=(select max(updated_at) from public.claims) where id in (select id from public.claims order by updated_at desc limit 5)");
+    for (let before = "null,null"; ;) {
+      const page = await history(staff, { before, limit: 3 });
+      seen.push(...ids(page));
+      if (page.length < 3) break;
+      before = literal(page.at(-1).updated_at) + "," + literal(page.at(-1).id);
+    }
+    assert.deepEqual([seen.length, new Set(seen).size], [all, all]);
+
+    for (const user of [student, outsideStaff]) await fails(historyCall(campus), user, "42501");
+    assert.deepEqual(await history(outsideStaff, { site: otherInstitution }), [], "another campus sees its own, which is empty");
+    await fails(historyCall(literal(otherInstitution)), staff, "42501");
+    for (const bad of [[campus, "null", "null", "now()"], [campus, "null", "null", "null", "null", "0"], [campus, "null", "null", "null", "null", "52"], [campus, "null", literal("x".repeat(101))]]) await fails(historyCall(...bad), staff, "22023");
+    for (const role of ["anon", "service_role"]) await fails("set role " + role + ";" + historyCall(campus), undefined, "42501");
+  });
+
+  await t.test("the case timeline shows the first check, who did it and when, through rejection, reopening and return", async () => {
+    await newDay();
+    await sql("update auth.users set email=case id when " + literal(staff) + " then 'first@example.test' when " + literal(secondStaff) + " then 'second@example.test' else email end");
+    const label = "Theremin with walnut cabinet", itemId = await makeItem("electronics", label), target = await makeReport(student, "electronics", label);
+    const claim = await sql(submit(target.report, target.candidate, "Burn mark beside the dial"), student);
+    await sql(allChecks(claim, "verify"), staff);
+    const events = await count("verification_events") + await count("case_events");
+    const first = (await timeline(claim)).at(-1);
+    assert.deepEqual([first.kind, first.stage, first.actor_email, first.by_you, first.by_student], ["checks_verified", 1, "first@example.test", true, false]);
+    assert.equal(first.at, JSON.parse(await sql("select to_json(created_at) from public.verification_events where claim_id=" + literal(claim))), "the moment it was recorded");
+    await fails(approve(claim), staff, "CF409");
+    assert.ok(!(await timeline(claim)).some((e) => e.kind === "claim_approved"), "a refused approval leaves no entry");
+    assert.equal(await count("verification_events") + await count("case_events"), events, "reading writes nothing");
+
+    await sql(reject(claim), secondStaff);
+    await sql(reopen(claim), staff);
+    await fails(approve(claim), secondStaff, "CF409"); // The first check from before the rejection doesn't count anymore.
+    await sql(allChecks(claim, "verify"), secondStaff);
+    await fails(approve(claim), secondStaff, "CF409");
+    await sql(approve(claim), staff);
+    await sql(redeem(await issue(claim)), secondStaff);
+    const told = (await timeline(claim, secondStaff)).filter((e) => !["found_registered", "lost_reported"].includes(e.kind));
+    assert.deepEqual(told.map((e) => [e.kind, e.by_student ? "student" : e.actor_email.split("@")[0], e.stage ?? e.reason]), [
+      ["claim_submitted", "student", null], ["checks_verified", "first", 1], ["claim_rejected", "second", "evidence_mismatch"], ["claim_reopened", "first", null],
+      ["checks_verified", "second", 1], ["claim_approved", "first", 2], ["pickup_issued", "student", null], ["returned", "second", null]]);
+    assert.ok(told.every((e) => !e.by_student || e.actor_email === null), "a student's address isn't shown here");
+    assert.ok(told.every((e, n) => !n || Date.parse(e.at) >= Date.parse(told[n - 1].at)));
+    // Finished: it can't be reopened, by anyone, however often they ask.
+    for (const outcome of await race2(...Array(6).fill([reopen(claim), staff]))) { assert.notEqual(outcome.code, 0); assert.match(outcome.errors, /\bCF409\b/); }
+    assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "returned");
+
+    const read = "select * from public.cf_claim_timeline(" + campus + "," + literal(claim) + ")";
+    for (const user of [student, otherStudent, outsideStaff]) await fails(read, user, "42501");
+    await fails("select * from public.cf_claim_timeline(" + literal(otherInstitution) + "," + literal(claim) + ")", outsideStaff, "42501");
+  });
+
+  await t.test("numbers for a period follow the day an item came in and the day it went back", async () => {
+    const site = "abababab-abab-4bab-8bab-abababababab", spot = "abababab-abab-4bab-8bab-abababababa1", member = (id, role) => "(" + [site, id, role].map(literal).join(",") + ")";
+    await sql("insert into public.institutions(id,name) values (" + literal(site) + ",'Period'); insert into public.campus_locations(id,institution_id,name) values (" + literal(spot) + "," + literal(site) + ",'Atrium');"
+      + "insert into public.memberships(institution_id,user_id,role) values " + member(staff, "staff") + "," + member(secondStaff, "staff") + "," + member(student, "student"));
+    // [found, received, returned, place]. Found long before it came in, as the mentor's Dec 4 keys were.
+    const cases = [["2026-12-04T10:00Z", "2026-12-20T18:00Z", null, true], ["2026-11-01T10:00Z", "2026-11-02T10:00Z", "2026-12-20T12:00Z", true],
+      ["2026-11-01T10:00Z", "2026-11-03T10:00Z", "2026-11-05T10:00Z", false], ["2026-12-21T06:59:59Z", "2026-12-21T06:59:59Z", null, false], ["2026-12-21T07:00Z", "2026-12-21T07:00Z", null, true]];
+    for (const [n, [found, received, returned, placed]] of cases.entries()) {
+      const item = "abababab-abab-4bab-8bab-aaaaaaaaaa0" + n, lost = "abababab-abab-4bab-8bab-bbbbbbbbbb0" + n, claim = "abababab-abab-4bab-8bab-cccccccccc0" + n, candidate = "abababab-abab-4bab-8bab-dddddddddd0" + n;
+      await sql("insert into public.found_items(id,institution_id,registered_by,category,description,occurred_at,received_at,location_id,status) values ("
+        + [literal(item), literal(site), literal(staff), "'bottles'", "'Fixture'", literal(found), literal(received), placed ? literal(spot) : "null", returned ? "'returned'" : "'available'"].join(",") + ")");
+      if (!returned) continue;
+      await sql("insert into public.lost_reports(id,institution_id,owner_id,category,description,occurred_at,status) values (" + [lost, site, student, "bottles", "Fixture", found, "resolved"].map(literal).join(",") + ");"
+        + "insert into public.match_candidates(id,institution_id,report_id,found_item_id,rank,score,method,version,reasons) values (" + [candidate, site, lost, item].map(literal).join(",") + ",1,1,'semantic','x','[]');"
+        + "insert into public.claims(id,institution_id,report_id,found_item_id,candidate_id,claimant_id,risk,status,decision_by,decided_at) values (" + [claim, site, lost, item, candidate, student, "low", "returned", staff, returned].map(literal).join(",") + ");"
+        // The database stamps every event itself, so nothing can be dated back. Only this fixture may.
+        + "alter table public.case_events disable trigger cf_case_events_stamp;"
+        + "insert into public.case_events(institution_id,actor_id,entity_kind,entity_id,event_kind,created_at) values (" + [site, staff, "claim", claim, "returned", returned].map(literal).join(",") + ");"
+        + "alter table public.case_events enable trigger cf_case_events_stamp");
+    }
+    const period = async (from, to, user = staff) => JSON.parse(await sql(call("cf_recovery_period", literal(site), from ? literal(from) : "null", to ? literal(to) : "null"), user));
+    const day = 86400;
+    assert.deepEqual(await period(), { logged: 5, returned: 2, placeUnknown: 2, places: [{ name: "Atrium", count: 3 }], medianReturnSeconds: (2 * day + 48 * day + 7200) / 2 });
+    // Dec 20 in Phoenix is 07:00Z to 07:00Z. The item returned that day came in weeks before, and it counts.
+    assert.deepEqual(await period("2026-12-20T00:00-07:00", "2026-12-21T00:00-07:00"), { logged: 2, returned: 1, placeUnknown: 1, places: [{ name: "Atrium", count: 1 }], medianReturnSeconds: 48 * day + 7200 });
+    assert.equal((await period("2026-12-21T00:00-07:00")).logged, 1, "the start of the day belongs to the day");
+    assert.deepEqual(await period("2026-12-01T00:00Z", "2026-12-10T00:00Z"), { logged: 0, returned: 0, placeUnknown: 0, places: [], medianReturnSeconds: null }, "the day it was found doesn't count");
+    await fails(call("cf_recovery_period", literal(site), "now()", "now()"), staff, "22023");
+    await fails(call("cf_recovery_period", literal(site)), student, "42501");
+    await fails(call("cf_recovery_period", literal(site)), outsideStaff, "42501");
   });
 
   await t.test("after the changeover nothing can be saved without a key, and the way back works", async () => {

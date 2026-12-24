@@ -1,0 +1,168 @@
+// The mentor's findings, replayed through the real pages: built app -> real Supabase Auth, PostgREST and PostgreSQL.
+// Runs only against a local Supabase stack and creates synthetic accounts there. Same settings as tests/recovery-e2e.mjs.
+// Matching here is the rules matcher, not live AI. Uses Chrome, or the browser named in CF_BROWSER.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { createClient } from "@supabase/supabase-js";
+import { chromium } from "playwright-core";
+
+const { CF_E2E_URL: url, CF_E2E_ANON_KEY: anon, CF_E2E_SERVICE_KEY: service, CF_BROWSER, CF_SHOTS } = process.env;
+assert.ok(url && anon && service, "local stack settings are required");
+assert.ok(["127.0.0.1", "localhost"].includes(new URL(url).hostname), "local stacks only");
+
+const PORT = 3205, base = `http://localhost:${PORT}`, A = randomUUID(), desk = randomUUID(), q = "?institutionId=" + A;
+const admin = createClient(url, service, { auth: { persistSession: false } });
+const people = {};
+let browser, app, log = "";
+const tag = (id) => String(parseInt(id.replace(/-/g, "").slice(-6), 16) % 1000).padStart(3, "0");
+
+async function signIn(name) {
+  const { page, email, password } = people[name];
+  await page.goto(base + "/auth/sign-in", { waitUntil: "networkidle" });
+  await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill(password);
+  await page.locator("form button:not([type=button])").click();
+  await page.waitForURL(/\/(student|staff)$/);
+}
+before(async () => {
+  assert.ok(await fetch(base).then(() => false, () => true), `port ${PORT} is already in use`);
+  assert.ifError((await admin.from("institutions").insert({ id: A, name: "Synthetic browser campus" })).error);
+  assert.ifError((await admin.from("campus_locations").insert({ id: desk, institution_id: A, name: "Library desk", is_dropoff: true })).error);
+  app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(PORT)],
+    { env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon, NEXT_TELEMETRY_DISABLED: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => { log += chunk; });
+  for (let i = 0; ; i++) { try { await fetch(base + "/auth/sign-in"); break; } catch { assert.ok(i < 60, "app did not start " + log); await delay(200); } }
+  browser = await chromium.launch(CF_BROWSER ? { executablePath: CF_BROWSER } : { channel: "chrome" });
+  for (const [name, role] of [["ana", "student"], ["ben", "student"], ["staff1", "staff"], ["staff2", "staff"]]) {
+    const email = `${name}-${randomUUID().slice(0, 8)}@example.test`, password = randomUUID(), made = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    assert.ifError(made.error);
+    assert.ifError((await admin.from("memberships").insert({ institution_id: A, user_id: made.data.user.id, role })).error);
+    const context = await browser.newContext({ timezoneId: "America/Phoenix", viewport: role === "student" ? { width: 390, height: 844 } : { width: 1440, height: 900 } }), page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    page.on("dialog", (d) => void d.accept());
+    await page.addLocatorHandler(page.locator("dialog[open]"), () => page.locator("dialog[open] .close").click());
+    people[name] = { page, email, password };
+    await signIn(name);
+  }
+});
+after(async () => { await browser?.close(); app?.kill(); });
+
+/** The same request the page sends, with this person's own session. */
+async function call(name, path, data, status = 200) {
+  const { request } = people[name].page.context(), headers = { "idempotency-key": randomUUID() };
+  const res = await (data ? request.post(base + path, { data: { institutionId: A, ...data }, headers }) : request.get(base + path + q)), body = await res.json();
+  assert.equal(res.status(), status, `${name} ${path} ${JSON.stringify(body.error)}`);
+  return body.data;
+}
+const go = async (name, path) => { const { page } = people[name]; await page.goto(base + path, { waitUntil: "networkidle" }); return page; };
+const shot = async (page, name) => { if (CF_SHOTS) await page.screenshot({ path: `${CF_SHOTS}/${name}.png`, fullPage: true }); };
+const found = (description, category, detail, color = "Brown") => call("staff1", "/api/inventory", { category, description, color, locationId: desk, occurredAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), privateEvidence: detail }, 201);
+const lost = (name, description, category, color = "Brown") => call(name, "/api/reports", { category, description, color, occurredAt: new Date(Date.now() - 20 * 86_400_000).toISOString() }, 201);
+const h1 = (page, text) => page.getByRole("heading", { name: text }).first().waitFor();
+
+test("a dismissed match stays dismissed after a reload, a new search and a new sign-in", async () => {
+  await found("Corduroy cap with whale badge", "clothing", "Blue thread"); await found("Corduroy cap with heron badge", "clothing", "Red thread");
+  const words = "Corduroy cap with whale badge or heron badge", mine = await lost("ana", words, "clothing"), again = await lost("ana", words, "clothing"), theirs = await lost("ben", words, "clothing");
+  let page = await go("ana", `/student/reports/${mine.id}/matches`);
+  await page.getByRole("button", { name: "Find possible matches" }).click(); await h1(page, "Two items could be yours");
+  await shot(page, "matches");
+  const gone = await page.locator("article h2").first().innerText();
+  await page.getByRole("button", { name: "Not mine: " + gone }).click(); await h1(page, "One item could be yours");
+  await page.reload({ waitUntil: "networkidle" }); await h1(page, "One item could be yours");
+  assert.equal(await page.getByText(gone, { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "None of these are mine" }).click(); await h1(page, "Nothing else matches yet");
+  await page.getByRole("button", { name: "Search again" }).click(); await page.getByRole("button", { name: "Search again" }).waitFor(); await h1(page, "Nothing else matches yet");
+  await go("ana", "/student/profile"); await page.getByRole("button", { name: "Sign out" }).click(); await page.waitForURL("**/auth/sign-in"); await signIn("ana");
+  page = await go("ana", `/student/reports/${mine.id}/matches`); await h1(page, "Nothing else matches yet");
+  await page.getByRole("button", { name: "Search again" }).click(); await page.getByRole("button", { name: "Search again" }).waitFor(); await h1(page, "Nothing else matches yet");
+  await shot(page, "matches-ruled-out");
+  for (const [name, report] of [["ana", again], ["ben", theirs]]) {
+    const other = await go(name, `/student/reports/${report.id}/matches`);
+    await other.getByRole("button", { name: "Find possible matches" }).click(); await h1(other, "Two items could be yours");
+  }
+  const items = await go("staff1", "/staff/items"); assert.equal(await items.getByText("Corduroy cap with").count(), 2, "the desk still has both");
+  page = await go("ana", `/student/reports/${mine.id}/matches`);
+  await page.getByRole("button", { name: "Bring back the 2 items you ruled out" }).click(); await page.getByRole("button", { name: "Find possible matches" }).click(); await h1(page, "Two items could be yours");
+});
+
+let claim, first, second, item;
+test("a rejected claim explains itself to the student, and staff find it in the history and reopen it", async () => {
+  item = await found("Canvas satchel with otter charm", "bags", "Initials inside the flap", "Green");
+  first = await lost("ana", "Canvas satchel, otter charm", "bags", "Green");
+  const page = await go("ana", `/student/reports/${first.id}/matches`);
+  await page.getByRole("button", { name: "Find possible matches" }).click(); await page.getByRole("link", { name: "This looks like mine" }).click();
+  await page.locator("[name=details]").fill("Initials inside the flap"); await page.locator("[name=context]").fill("Left near the lockers");
+  await page.locator("form button:not([type=button])").dblclick(); await page.waitForURL(`**/student/reports/${first.id}`);
+  const made = (await call("ana", "/api/recovery/claims")).filter((c) => c.report_id === first.id); assert.equal(made.length, 1, "a double click sends one claim"); claim = made[0].id;
+
+  const staff = await go("staff2", `/staff/claims/${claim}`);
+  await staff.getByLabel("Reason for rejecting").selectOption("evidence_mismatch"); await staff.getByRole("button", { name: "Reject claim" }).click();
+  await staff.getByRole("heading", { name: "Rejected" }).waitFor();
+  await staff.goto(base + "/staff/claims", { waitUntil: "networkidle" }); assert.equal(await staff.getByText("Canvas satchel").count(), 0, "it has left the queue");
+
+  second = await lost("ana", "Canvas satchel, otter charm", "bags", "Green");
+  await go("ana", `/student/reports/${second.id}/matches`);
+  await page.getByRole("button", { name: "Find possible matches" }).click(); await h1(page, "You’ve already claimed this item");
+  await page.getByText(`ask them to reopen the claim on tag ${tag(first.id)}`).waitFor(); assert.equal(await page.getByText("No match yet").count(), 0);
+  assert.equal(await page.getByText(/proof doesn’t match/).count(), 0, "the reason stays with staff");
+  await shot(page, "already-claimed");
+  assert.equal(await page.getByRole("link", { name: "Open tag " + tag(first.id) }).getAttribute("href"), `/student/reports/${first.id}`);
+
+  await staff.getByRole("link", { name: "Claim history" }).click(); await staff.waitForURL("**/staff/claims/history");
+  const rows = staff.locator(".stack ul.list li");
+  for (const words of [item.reference, tag(first.id), "otter charm"]) {
+    await staff.getByLabel("Search").fill(words); await staff.getByRole("button", { name: "Search", exact: true }).click();
+    await rows.filter({ hasText: "Canvas satchel" }).first().waitFor();
+  }
+  await staff.getByRole("button", { name: "Withdrawn" }).click(); await staff.getByText("No claims match this search.").waitFor();
+  await staff.getByRole("button", { name: "Rejected" }).click(); await rows.filter({ hasText: "The proof doesn’t match the item" }).waitFor();
+  await shot(staff, "claim-history");
+  await rows.getByRole("link").click(); await staff.waitForURL(`**/staff/claims/${claim}`);
+  await staff.getByRole("button", { name: "Reopen this claim" }).dblclick(); await staff.getByRole("heading", { name: "Your check" }).waitFor();
+  const student = await go("ana", "/staff/claims/history"); assert.equal(await student.getByLabel("Search").count(), 0, "a student can't open the history");
+});
+
+test("a reopened claim needs every check again, and each check is in the history with its reviewer", async () => {
+  // staff1 recorded this item, so the two-person rule applies to staff1.
+  let page = await go("staff1", `/staff/claims/${claim}`); await page.getByRole("heading", { name: "First check" }).waitFor();
+  const tick = async (p) => { for (const box of await p.locator("form.stack input[type=checkbox]").all()) await box.check(); };
+  await tick(page); await page.getByRole("button", { name: "Save first check" }).click(); await page.getByRole("heading", { name: "Waiting for a second staff member" }).waitFor();
+  page = await go("staff2", `/staff/claims/${claim}`); await tick(page); await page.getByRole("button", { name: "Approve and reserve" }).click(); await page.getByRole("heading", { name: "Approved and reserved" }).waitFor();
+  await page.getByText("History of this case").click();
+  const lines = (await page.locator("details .mini .grow").allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, " | ")), { email } = people.staff1;
+  await shot(page, "case-history");
+  assert.deepEqual(lines.slice(-5), ["Claim received | The student", "Claim rejected | You. Reason: The proof doesn’t match the item", "Claim reopened | You",
+    `First check completed | ${email}`, "Second check completed, claim approved and item reserved | You"]);
+  // Found weeks ago, handed in today: both are shown, and neither is called the other.
+  assert.match(await page.locator("header.side-tag").innerText(), /handed in Today[^]*Found Library desk/i);
+});
+
+test("analytics counts an item on the day it came in and a return on the day it went back", async () => {
+  const pass = await call("ana", `/api/recovery/claims/${claim}/actions`, { action: "issue_pickup" }, 201);
+  await call("staff1", "/api/recovery/pickup/redeem", { token: pass.token, identityChecked: true });
+  // Came in 40 days ago, so it's outside the last 30 days. Its return today is not.
+  assert.ifError((await admin.from("found_items").update({ received_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }).eq("id", item.id)).error);
+  const page = await go("staff1", "/staff/analytics"), shows = async (text, ...numbers) => {
+    await page.getByText(text).waitFor(); assert.deepEqual((await page.locator(".facts").first().locator("dd").allInnerTexts()).slice(0, 2), numbers);
+  };
+  await shows(/took in 2 items and returned 1 since [A-Z]/, "2", "1"); await shot(page, "analytics");
+  await page.getByRole("button", { name: "Last 7 days" }).click(); await shows(/took in 2 items and returned 1 since [A-Z]/, "2", "1");
+  await page.getByRole("button", { name: "All time" }).click(); await shows(/took in 3 items and returned 1 since the desk started/, "3", "1");
+  await go("staff1", "/staff/claims/history"); await page.getByRole("button", { name: "Returned" }).click(); await page.locator("ul.list li").filter({ hasText: "Canvas satchel" }).waitFor();
+});
+
+test("one drop-off is saved once by a double click or after a lost answer, and a second real one is saved too", async () => {
+  const count = async () => (await call("staff1", "/api/inventory")).filter((i) => i.category === "keys").length;
+  const page = await go("staff1", "/staff/dropoff"), fill = async () => {
+    await page.getByLabel("Type").selectOption("keys"); await page.locator("label").filter({ hasText: /^Desk/ }).locator("select").selectOption(desk); await page.getByLabel("Color").fill("Silver"); await page.getByLabel("I am holding this item.").check();
+  }, send = page.getByRole("button", { name: "Receive item" }), saved = page.getByRole("heading", { name: "Received. Write this on the label:" });
+  await fill(); await send.dblclick(); await saved.waitFor(); await delay(500); assert.equal(await count(), 1);
+  // The same details again on a new form are a second item. Nothing merges them.
+  await page.getByRole("button", { name: "Next drop-off" }).click(); await fill();
+  let cut = 0;
+  await page.route("**/api/inventory/quick-intake", async (route) => { await route.fetch(); cut++; await route.abort(); }, { times: 1 });
+  await send.click(); await page.locator("form [role=alert]").waitFor(); assert.equal(cut, 1); assert.equal(await count(), 2, "saved, but the page never heard");
+  await send.click(); await saved.waitFor(); assert.equal(await count(), 2, "sending it again finds the same item");
+});

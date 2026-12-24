@@ -10,79 +10,26 @@ import {
   type SignalWeights,
   type TimeWindowConfig,
 } from "./config";
+import { brandsConflict, COLOR_BASE, colorsConflict, colorWords } from "./attributes";
 import { computeTimeProximity, isWithinTimeWindow, roundScore } from "./rules";
-
-const COLOR_ALIASES: Readonly<Record<string, string>> = {
-  grey: "gray",
-  charcoal: "gray",
-  slate: "gray",
-  graphite: "gray",
-  navy: "blue",
-  cobalt: "blue",
-  teal: "blue",
-  cyan: "blue",
-  turquoise: "blue",
-  sky: "blue",
-  crimson: "red",
-  maroon: "red",
-  burgundy: "red",
-  scarlet: "red",
-  rose: "pink",
-  magenta: "pink",
-  violet: "purple",
-  lavender: "purple",
-  lilac: "purple",
-  tan: "brown",
-  beige: "brown",
-  khaki: "brown",
-  camel: "brown",
-  cream: "white",
-  ivory: "white",
-  offwhite: "white",
-  olive: "green",
-  emerald: "green",
-  mint: "green",
-  sage: "green",
-  lime: "green",
-  gold: "yellow",
-  mustard: "yellow",
-  amber: "orange",
-  peach: "orange",
-  coral: "orange",
-  stainless: "silver",
-  metallic: "silver",
-  chrome: "silver",
-};
-
-function normalizeColorToken(raw: string): string {
-  const cleaned = raw.trim().toLowerCase().replace(/[^a-z]/g, "");
-  return cleaned;
-}
 
 /**
  * Computes color similarity when both colors are known.
  * Returns `null` if either color is unknown/empty so callers can renormalize weights.
+ * A field may name several colors ("Navy Blue", "Silver and Red"): one in common counts as the same family.
  */
 export function computeColorSimilarity(
   lostColor: string | null,
   foundColor: string | null,
 ): number | null {
   if (!lostColor || !foundColor) return null;
-  const a = normalizeColorToken(lostColor);
-  const b = normalizeColorToken(foundColor);
-  if (!a || !b) return null;
-  if (a === b) return 1;
-
-  const famA = COLOR_ALIASES[a] ?? a;
-  const famB = COLOR_ALIASES[b] ?? b;
-  if (famA === famB) {
-    // Direct spelling equivalents like gray/grey count as exact; broader family counts as 0.7
-    if ((a === "grey" && b === "gray") || (a === "gray" && b === "grey")) {
-      return 1;
-    }
-    return 0.7;
-  }
-  return 0;
+  const words = (color: string) => [...new Set(colorWords(color).map((w) => (w === "grey" ? "gray" : w)))].sort();
+  const a = words(lostColor);
+  const b = words(foundColor);
+  if (!a.length || !b.length) return null;
+  if (a.join() === b.join()) return 1;
+  const family = (w: string) => COLOR_BASE[w] ?? w;
+  return a.some((x) => b.some((y) => family(x) === family(y))) ? 0.7 : 0;
 }
 
 /**
@@ -130,6 +77,8 @@ export interface ComponentBreakdown {
   combinedScore: number;
   /** The words are close enough and both sides have a photo, but those were not compared, so the item is withheld. */
   photoCheckIncomplete: boolean;
+  /** Both sides name a maker, or a color, and they contradict each other. */
+  contradiction: "brand" | "color" | null;
   passedContentGate: boolean;
   passedThreshold: boolean;
 }
@@ -152,6 +101,15 @@ export interface RankSemanticOptions {
 export interface RankedOutput {
   candidates: Candidate[];
   breakdowns: ComponentBreakdown[];
+}
+
+/** Where a reason says "closely related" and "strong visual similarity". A contradicting color has to reach one of them. */
+const CLOSELY_RELATED = 0.72;
+const STRONGLY_ALIKE = 0.7;
+
+function contradicts(lost: MatchInput, found: MatchInput): "brand" | "color" | null {
+  if (brandsConflict(lost.description, found.description, lost.category)) return "brand";
+  return colorsConflict(lost.color, found.color) ? "color" : null;
 }
 
 /** A photo on both sides must be compared before the pair can be suggested. */
@@ -254,9 +212,17 @@ export function rankScoredCandidates(
     //   (contradictory) photo returns `no_match` instead of leaking a candidate.
     // - When both sides have a photo but no score exists, the contradiction check did not run,
     //   so text alone is not enough.
+    // - Two different makers named outright are two different items, however alike the words are.
+    // - Two clearly different colors need more than related words: a closely related description
+    //   or photos that look strongly alike. People do get colors wrong, so it isn't a refusal.
     const passedText = semantic >= thresholds.minSemanticSimilarity;
-    const photoCheckIncomplete = passedText && needsPhotoCheck(lost, entry.item) && visual === null;
+    const contradiction = contradicts(lost, found);
+    const outweighed = semantic >= CLOSELY_RELATED || (visual !== null && visual >= STRONGLY_ALIKE);
+    const refused = contradiction === "brand" || (contradiction === "color" && !outweighed);
+    // A photo that was never compared might have outweighed the color, so only a refusal by brand settles it.
+    const photoCheckIncomplete = contradiction !== "brand" && passedText && needsPhotoCheck(lost, entry.item) && visual === null;
     const passedContentGate =
+      !refused &&
       !photoCheckIncomplete &&
       passedText &&
       (visual === null || visual >= thresholds.minVisualSimilarity);
@@ -273,6 +239,7 @@ export function rankScoredCandidates(
       effectiveWeights,
       combinedScore,
       photoCheckIncomplete,
+      contradiction,
       passedContentGate,
       passedThreshold,
     };
@@ -294,13 +261,13 @@ export function rankScoredCandidates(
     const b = entry.breakdown;
     const reasons: string[] = [];
 
-    if (b.visual !== null && b.visual >= 0.7) {
+    if (b.visual !== null && b.visual >= STRONGLY_ALIKE) {
       reasons.push("Strong visual similarity between item photos");
     } else if (b.visual !== null && b.visual >= thresholds.minVisualSimilarity) {
       reasons.push("Visual similarity between item photos");
     }
 
-    if (b.semantic >= 0.72) {
+    if (b.semantic >= CLOSELY_RELATED) {
       reasons.push("Closely related item description");
     } else if (b.semantic >= thresholds.minSemanticSimilarity) {
       reasons.push("Related item description");
