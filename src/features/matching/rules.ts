@@ -1,6 +1,6 @@
 import { Candidate, type MatchInput } from "../../types/contracts";
 import type { EligibleItem, MatchingResult } from "./contract";
-import { brandsConflict, colorsConflict } from "./attributes";
+import { brandsConflict, colorContradictions } from "./attributes";
 import {
   DEFAULT_THRESHOLDS,
   DEFAULT_TIME_WINDOW,
@@ -125,6 +125,7 @@ export function rankByRules(
     colorMatch: boolean;
     locationMatch: boolean;
     timeScore: number;
+    otherColors: number;
   }
 
   const scored: ScoredRuleItem[] = [];
@@ -148,9 +149,10 @@ export function rankByRules(
     const passesSpecificity =
       sharedCount >= 2 || (sharedCount >= 1 && (colorMatch || locationMatch));
     if (overlap < 0.2 || !passesSpecificity) continue;
-    // The same contradictions the AI path refuses. Most of the report's words must match to outweigh a color.
+    // The same contradictions the AI path refuses. Most of the report's words must match to outweigh one color. Nothing outweighs two.
     if (brandsConflict(lost.description, found.description, lost.category)) continue;
-    if (overlap < 0.5 && colorsConflict(lost.color, found.color)) continue;
+    const otherColors = colorContradictions(lost, found);
+    if (otherColors > 1 || (otherColors === 1 && overlap < 0.5)) continue;
 
     const timeScore = computeTimeProximity(lost.occurredAt, found.occurredAt, timeWindow);
 
@@ -164,10 +166,11 @@ export function rankByRules(
     const score = roundScore(rawScore);
     if (score < minScore) continue;
 
-    scored.push({ item, score, overlap, colorMatch, locationMatch, timeScore });
+    scored.push({ item, score, overlap, colorMatch, locationMatch, timeScore, otherColors });
   }
 
   scored.sort((a, b) => {
+    if (a.otherColors !== b.otherColors) return a.otherColors - b.otherColors;
     if (b.score !== a.score) return b.score - a.score;
     return a.item.id.localeCompare(b.item.id);
   });

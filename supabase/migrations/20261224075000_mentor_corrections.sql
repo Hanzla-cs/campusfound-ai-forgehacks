@@ -129,36 +129,90 @@ language sql immutable set search_path = '' as $$
   select x <> '{}' and y <> '{}' and not x && y from (select cf_recovery.brands(a, category) as x, cf_recovery.brands(b, category) as y) s
 $$;
 
+create function cf_recovery.color_words() returns table(word text, base text)
+language sql immutable set search_path = '' as $$
+  values
+    ('black','black'),('white','white'),('cream','white'),('ivory','white'),('offwhite','white'),('gray','gray'),('grey','gray'),
+    ('charcoal','gray'),('slate','gray'),('graphite','gray'),('silver','silver'),('stainless','silver'),('metallic','silver'),
+    ('chrome','silver'),('blue','blue'),('navy','blue'),('cobalt','blue'),('teal','blue'),('cyan','blue'),('turquoise','blue'),
+    ('sky','blue'),('red','red'),('crimson','red'),('maroon','red'),('burgundy','red'),('scarlet','red'),('pink','pink'),
+    ('rose','pink'),('magenta','pink'),('purple','purple'),('violet','purple'),('lavender','purple'),('lilac','purple'),
+    ('brown','brown'),('tan','brown'),('beige','brown'),('khaki','brown'),('camel','brown'),('bronze','brown'),('green','green'),
+    ('olive','green'),('emerald','green'),('mint','green'),('sage','green'),('lime','green'),('yellow','yellow'),
+    ('gold','yellow'),('mustard','yellow'),('orange','orange'),('amber','orange'),('peach','orange'),('coral','orange'),
+    ('copper','orange')
+$$;
 create function cf_recovery.colors(p_text text) returns text[]
 language sql immutable set search_path = '' as $$
-  with bases(word, base) as (values
-      ('black','black'),('white','white'),('cream','white'),('ivory','white'),('offwhite','white'),('gray','gray'),('grey','gray'),
-      ('charcoal','gray'),('slate','gray'),('graphite','gray'),('silver','silver'),('stainless','silver'),('metallic','silver'),
-      ('chrome','silver'),('blue','blue'),('navy','blue'),('cobalt','blue'),('teal','blue'),('cyan','blue'),('turquoise','blue'),
-      ('sky','blue'),('red','red'),('crimson','red'),('maroon','red'),('burgundy','red'),('scarlet','red'),('pink','pink'),
-      ('rose','pink'),('magenta','pink'),('purple','purple'),('violet','purple'),('lavender','purple'),('lilac','purple'),
-      ('brown','brown'),('tan','brown'),('beige','brown'),('khaki','brown'),('camel','brown'),('bronze','brown'),('green','green'),
-      ('olive','green'),('emerald','green'),('mint','green'),('sage','green'),('lime','green'),('yellow','yellow'),
-      ('gold','yellow'),('mustard','yellow'),('orange','orange'),('amber','orange'),('peach','orange'),('coral','orange'),
-      ('copper','orange')
-  ), said as (
+  with said as (
     select w from regexp_split_to_table(lower(coalesce(p_text, '')), '[^a-z]+') w where w <> '' and w <> all (array[
       'and','with','the','a','in','on','dark','light','bright','pale','deep','hot','matte','matt','shiny','glossy','solid','mostly',
       'mainly','off','royal','color','colour','colored','coloured'])
   )
   -- One word that isn't a plain color, like "floral", and the field says nothing certain.
   select case when count(*) = 0 or bool_or(b.base is null) then '{}' else array_agg(distinct b.base order by b.base) end
-  from said left join bases b on b.word = said.w
+  from said left join cf_recovery.color_words() b on b.word = said.w
 $$;
-create function cf_recovery.colors_conflict(a text, b text) returns boolean
+create function cf_recovery.colors_apart(x text[], y text[]) returns boolean
 language sql immutable set search_path = '' as $$
   select cardinality(x) > 0 and cardinality(y) > 0 and not exists (
     select from unnest(x) c, unnest(y) d where c = d or (c || '-' || d) = any (near) or (d || '-' || c) = any (near))
-  from (select cf_recovery.colors(a) as x, cf_recovery.colors(b) as y, array[
+  from (select array[
       'black-gray','black-blue','black-brown','black-green','black-purple','gray-silver','gray-white','gray-blue','gray-green',
       'gray-brown','silver-white','silver-blue','white-yellow','white-brown','white-pink','brown-yellow','brown-orange','brown-red',
       'brown-green','yellow-orange','yellow-green','orange-red','orange-pink','red-pink','red-purple','pink-purple','purple-blue',
       'blue-green'] as near) s
+$$;
+
+-- Colors inside a description. "Red backpack with a white zipper" is a red item with a white part.
+create function cf_recovery.phrases(p_text text) returns text
+language sql immutable set search_path = '' as $$
+  select ' ' || btrim(regexp_replace(regexp_replace(regexp_replace(lower(coalesce(p_text, '')), '[''’-]', ' ', 'g'), '[^a-z0-9 ]+', ' , ', 'g'), ' +', ' ', 'g'), ' ') || ' '
+$$;
+create function cf_recovery.hues(p_words text) returns text[]
+language sql immutable set search_path = '' as $$
+  select coalesce(array_agg(distinct b.base order by b.base), '{}') from regexp_split_to_table(p_words, ' ') w join cf_recovery.color_words() b on b.word = w
+$$;
+-- The patterns that find a part and its color, before it ("white zipper") and after it ("zipper is white").
+create function cf_recovery.part_patterns(out run text, out before text, out after text)
+language sql immutable set search_path = '' as $$
+  select r, ' (' || r || ') (?:(?:leather|metal|plastic|rubber|nylon|fabric|canvas|mesh|front|side|shoulder|top|main|chest|screw|flip) )?(' || part || ')'
+      || '(?= (?:,|and|with|is|are|was|on|in|at|that|which|has|had|but|also|inside|from|near|plus|missing|broken|torn|stuck|$|(?:dark|light|bright|' || h || ') ))',
+    ' (' || part || ') (?:is|are) (' || r || ')(?= )'
+  from (select h, '(?:(?:dark|light|bright|pale|deep|hot|neon|matte|matt|shiny|glossy|off|royal|and|' || h || ') )*(?:' || h || ')' as r,
+      'zipper|zippers|zip|zips|strap|straps|handle|handles|lid|lids|lace|laces|shoelaces|lining|sole|soles|trim|stripe|stripes|logo|button|buttons' as part
+    from (select string_agg(word, '|') as h from cf_recovery.color_words()) c) x
+$$;
+create function cf_recovery.color_doubt(p_said text) returns boolean
+language sql immutable set search_path = '' as $$
+  select p_said ~ ' (?:maybe|possibly|perhaps|probably|might|unsure|not|no|without|like|think|or) '
+$$;
+create function cf_recovery.main_colors(p_color text, p_text text, p_category public.cf_category) returns text[]
+language sql immutable set search_path = '' as $$
+  select case when btrim(coalesce(p_color, '')) <> '' then cf_recovery.colors(p_color)
+    when p_category = 'keys' or cf_recovery.color_doubt(said) then '{}'
+    when words ~ ' (?:rose|sky|mint|sage|camel|slate|chrome|copper|amber|coral|lime|peach|lavender|mustard|cream|stainless|metallic) ' then '{}'
+    else cf_recovery.hues(words) end
+  from (select said, regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(said,
+        ' (?:red (?:sox|bull|wings|cross)|white sox|black diamond|blue jays|green bay)(?= )', '', 'g'), p.before, '', 'g'), p.after, '', 'g'),
+      ' ' || p.run || ' (?:[a-z0-9]+ )?(?:keychain|keychains|key chain|keyring|lanyard|airtag|sticker|stickers|decal|patch|patches|charm|pin|pins|badge|tag'
+        || '|case|cover|sleeve|strap|band|cable|charger)(?= )', '', 'g'),
+      ' (?:with|containing|inside|holding|has|had|in|on) .*$', ' ') as words
+    from (select cf_recovery.phrases(p_text) as said) t, cf_recovery.part_patterns() p) s
+$$;
+create function cf_recovery.part_colors(p_text text) returns table(part text, colors text[])
+language sql immutable set search_path = '' as $$
+  select case when name like 'zip%' then 'zipper' when name like '%laces' then 'lace' else regexp_replace(name, 's$', '') end as part,
+    cf_recovery.hues(string_agg(shades, ' '))
+  from (select cf_recovery.phrases(p_text) as said) t, cf_recovery.part_patterns() p,
+    lateral (select m[1], m[2] from regexp_matches(said, p.before, 'g') m union all select m[2], m[1] from regexp_matches(said, p.after, 'g') m) f(shades, name)
+  where not cf_recovery.color_doubt(said) group by 1
+$$;
+-- How many times two items contradict each other: once for the item as a whole, and once for each part both sides name.
+create function cf_recovery.color_contradictions(a_color text, a_text text, b_color text, b_text text, category public.cf_category) returns integer
+language sql immutable set search_path = '' as $$
+  select cf_recovery.colors_apart(cf_recovery.main_colors(a_color, a_text, category), cf_recovery.main_colors(b_color, b_text, category))::integer
+    + (select count(*)::integer from cf_recovery.part_colors(a_text) a join cf_recovery.part_colors(b_text) b using (part) where cf_recovery.colors_apart(a.colors, b.colors))
 $$;
 
 -- 3. The three matching functions, as before except for what 1 and 2 leave out ----------------------
@@ -182,11 +236,10 @@ begin
   words := cf_recovery.specific_tokens(report.description);
 
   with signals as (
-    select f.id as item_id, f.description as says,
+    select f.id as item_id, f.description as says, f.color as shade,
       (select count(*) from unnest(words) w where w = any (cf_recovery.specific_tokens(f.description))) as shared,
       coalesce(lower(btrim(report.color)) = lower(btrim(f.color)), false) as color_match,
       coalesce(report.location_id = f.location_id, false) as location_match,
-      cf_recovery.colors_conflict(report.color, f.color) as other_color,
       greatest(0, 1 - abs(extract(epoch from (f.occurred_at - report.occurred_at))) / (14 * 86400.0)) as time_score
     from public.found_items f
     where f.institution_id = p_institution_id and f.status = 'available' and f.category = report.category
@@ -196,14 +249,18 @@ begin
     select *, shared::numeric / nullif(cardinality(words), 0) as overlap from signals
     -- Two specific words in common, or one backed by the right color or place.
     where shared >= 2 or (shared = 1 and (color_match or location_match))
+  ), checked as (
+    -- The makers are only read where enough words agree, and the colors only where the makers do.
+    select *, case when overlap < 0.2 or cf_recovery.brands_conflict(report.description, says, report.category) then null
+      else cf_recovery.color_contradictions(report.color, report.description, shade, says, report.category) end as other_colors
+    from scored
   ), ranked as (
     select *, round(least(1, 0.30 + 0.30 * overlap + case when color_match then 0.15 else 0 end
       + case when location_match then 0.10 else 0 end + 0.15 * time_score), 4) as score
-    -- Two makers named outright are two items. Most of the report's words must match to outweigh a color.
-    from scored where overlap >= case when other_color then 0.5 else 0.2 end
-      and not cf_recovery.brands_conflict(report.description, says, report.category)
+    -- Two makers named outright are two items, and so are two contradictions in color. Most of the report's words must match to outweigh one.
+    from checked where other_colors = 0 or (other_colors = 1 and overlap >= 0.5)
   ), top as (
-    select *, row_number() over (order by score desc, item_id) as position from ranked where score >= 0.45
+    select *, row_number() over (order by other_colors, score desc, item_id) as position from ranked where score >= 0.45
   )
   insert into public.match_candidates(institution_id, report_id, found_item_id, rank, score, method, version, reasons)
   select p_institution_id, p_report_id, item_id, position, score, 'rules_only', 'rules-v2',
@@ -268,7 +325,32 @@ begin
     order by m.rank;
 end $$;
 
--- 4. Claim history for staff ----------------------------------------------------------------------
+-- 4. Safety tips, shown once -----------------------------------------------------------------------
+-- That a student has closed the tips, so that no other device or browser shows them again. Only that: not when, where or how often.
+create table cf_recovery.tips_seen(
+  institution_id uuid not null references public.institutions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  primary key (institution_id, user_id)
+);
+create index tips_seen_user on cf_recovery.tips_seen(user_id);
+alter table cf_recovery.tips_seen enable row level security;
+revoke all on cf_recovery.tips_seen from public, anon, authenticated, service_role;
+
+create function public.cf_tips_seen(p_institution_id uuid) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare actor_id uuid := cf_recovery.actor(p_institution_id, array['student']::public.cf_role[]);
+begin
+  return exists (select from cf_recovery.tips_seen t where t.institution_id = p_institution_id and t.user_id = actor_id);
+end $$;
+create function public.cf_mark_tips_seen(p_institution_id uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare actor_id uuid := cf_recovery.actor(p_institution_id, array['student']::public.cf_role[]);
+begin
+  insert into cf_recovery.tips_seen(institution_id, user_id) values (p_institution_id, actor_id) on conflict do nothing;
+  return true;
+end $$;
+
+-- 5. Claim history for staff ----------------------------------------------------------------------
 create index cf_claims_latest on public.claims(institution_id, updated_at desc, id desc);
 
 -- The number on a student's tag. The app computes the same one in tagNumber().
@@ -340,7 +422,7 @@ begin
     order by e.created_at, e.step, e.id;
 end $$;
 
--- 5. Numbers for a period ---------------------------------------------------------------------------
+-- 6. Numbers for a period ---------------------------------------------------------------------------
 -- Logged counts when the desk received an item, returned counts when it was handed over, whenever it had been logged. Both ends are exact
 -- moments, start included and end not: the app sends the start of a day in the desk's own time zone. No start means since the beginning.
 create function public.cf_recovery_period(p_institution_id uuid, p_from timestamptz default null, p_to timestamptz default null)
@@ -372,13 +454,14 @@ begin
         group by l.id, l.name) p)));
 end $$;
 
--- 6. Grants -------------------------------------------------------------------------------------------
+-- 7. Grants -------------------------------------------------------------------------------------------
 revoke execute on all functions in schema cf_recovery from public, anon, authenticated;
 do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in (
-    'cf_dismiss_matches', 'cf_restore_matches', 'cf_match_notes', 'cf_claim_history', 'cf_claim_timeline', 'cf_recovery_period')
+    'cf_dismiss_matches', 'cf_restore_matches', 'cf_match_notes', 'cf_claim_history', 'cf_claim_timeline', 'cf_recovery_period',
+    'cf_tips_seen', 'cf_mark_tips_seen')
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
     execute format('grant execute on function %s to authenticated', f);

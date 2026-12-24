@@ -1,5 +1,5 @@
 -- Takes back 20261224075000_mentor_corrections. Roll the app back first. Needs the project owner's approval, like a migration.
--- Loses which suggestions students ruled out: they can come back. Claims, items, reports and their history stay as they are.
+-- Loses which suggestions students ruled out, so they can come back, and who has seen the safety tips, so they show once more. Claims, items, reports and their history stay as they are.
 begin;
 set local lock_timeout = '5s';
 
@@ -110,14 +110,25 @@ drop function public.cf_match_notes(uuid, uuid);
 drop function public.cf_claim_history(uuid, public.cf_claim_status[], text, timestamptz, uuid, integer);
 drop function public.cf_claim_timeline(uuid, uuid);
 drop function public.cf_recovery_period(uuid, timestamptz, timestamptz);
+drop function public.cf_tips_seen(uuid);
+drop function public.cf_mark_tips_seen(uuid);
 drop index public.cf_claims_latest;
 drop function cf_recovery.tag(uuid);
 drop function cf_recovery.brands_conflict(text, text, public.cf_category);
 drop function cf_recovery.brands(text, public.cf_category);
-drop function cf_recovery.colors_conflict(text, text);
+drop function cf_recovery.color_contradictions(text, text, text, text, public.cf_category);
+drop function cf_recovery.part_colors(text);
+drop function cf_recovery.main_colors(text, text, public.cf_category);
+drop function cf_recovery.color_doubt(text);
+drop function cf_recovery.part_patterns();
+drop function cf_recovery.hues(text);
+drop function cf_recovery.phrases(text);
+drop function cf_recovery.colors_apart(text[], text[]);
 drop function cf_recovery.colors(text);
+drop function cf_recovery.color_words();
 drop function cf_recovery.own_open_report(uuid, uuid);
 drop function cf_recovery.dismissed(uuid, uuid);
 drop table cf_recovery.dismissed_matches;
+drop table cf_recovery.tips_seen;
 
 commit;

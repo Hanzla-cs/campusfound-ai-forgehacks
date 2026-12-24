@@ -10,7 +10,7 @@ import {
   type SignalWeights,
   type TimeWindowConfig,
 } from "./config";
-import { brandsConflict, COLOR_BASE, colorsConflict, colorWords } from "./attributes";
+import { brandsConflict, COLOR_BASE, colorContradictions, colorWords } from "./attributes";
 import { computeTimeProximity, isWithinTimeWindow, roundScore } from "./rules";
 
 /**
@@ -77,8 +77,10 @@ export interface ComponentBreakdown {
   combinedScore: number;
   /** The words are close enough and both sides have a photo, but those were not compared, so the item is withheld. */
   photoCheckIncomplete: boolean;
-  /** Both sides name a maker, or a color, and they contradict each other. */
+  /** Both sides name a maker, or the color of the item or of the same part, and they contradict each other. */
   contradiction: "brand" | "color" | null;
+  /** The item as a whole counts once, and so does each part, like a zipper. */
+  colorContradictions: number;
   passedContentGate: boolean;
   passedThreshold: boolean;
 }
@@ -106,11 +108,6 @@ export interface RankedOutput {
 /** Where a reason says "closely related" and "strong visual similarity". A contradicting color has to reach one of them. */
 const CLOSELY_RELATED = 0.72;
 const STRONGLY_ALIKE = 0.7;
-
-function contradicts(lost: MatchInput, found: MatchInput): "brand" | "color" | null {
-  if (brandsConflict(lost.description, found.description, lost.category)) return "brand";
-  return colorsConflict(lost.color, found.color) ? "color" : null;
-}
 
 /** A photo on both sides must be compared before the pair can be suggested. */
 export function needsPhotoCheck(lost: MatchInput, item: EligibleItem): boolean {
@@ -213,14 +210,17 @@ export function rankScoredCandidates(
     // - When both sides have a photo but no score exists, the contradiction check did not run,
     //   so text alone is not enough.
     // - Two different makers named outright are two different items, however alike the words are.
-    // - Two clearly different colors need more than related words: a closely related description
-    //   or photos that look strongly alike. People do get colors wrong, so it isn't a refusal.
+    // - One clearly different color, of the item or of a part both sides name, needs more than related words:
+    //   a closely related description or photos that look strongly alike. People do get a color wrong.
+    // - Two different colors, like a red bag with a white zipper and a blue one with an orange zipper, are no slip.
     const passedText = semantic >= thresholds.minSemanticSimilarity;
-    const contradiction = contradicts(lost, found);
+    const otherColors = colorContradictions(lost, found);
+    const contradiction = brandsConflict(lost.description, found.description, lost.category) ? "brand" : otherColors ? "color" : null;
+    const another = contradiction === "brand" || otherColors > 1;
     const outweighed = semantic >= CLOSELY_RELATED || (visual !== null && visual >= STRONGLY_ALIKE);
-    const refused = contradiction === "brand" || (contradiction === "color" && !outweighed);
-    // A photo that was never compared might have outweighed the color, so only a refusal by brand settles it.
-    const photoCheckIncomplete = contradiction !== "brand" && passedText && needsPhotoCheck(lost, entry.item) && visual === null;
+    const refused = another || (contradiction === "color" && !outweighed);
+    // A photo that was never compared might have outweighed the color, but nothing outweighs another maker or two colors.
+    const photoCheckIncomplete = !another && passedText && needsPhotoCheck(lost, entry.item) && visual === null;
     const passedContentGate =
       !refused &&
       !photoCheckIncomplete &&
@@ -240,6 +240,7 @@ export function rankScoredCandidates(
       combinedScore,
       photoCheckIncomplete,
       contradiction,
+      colorContradictions: otherColors,
       passedContentGate,
       passedThreshold,
     };
@@ -250,15 +251,20 @@ export function rankScoredCandidates(
     }
   }
 
+  // Whatever contradicts the report comes after everything that doesn't, however well its place and time fit.
   passing.sort((a, b) => {
+    if (a.breakdown.colorContradictions !== b.breakdown.colorContradictions) return a.breakdown.colorContradictions - b.breakdown.colorContradictions;
     if (b.breakdown.combinedScore !== a.breakdown.combinedScore) {
       return b.breakdown.combinedScore - a.breakdown.combinedScore;
     }
     return a.item.id.localeCompare(b.item.id);
   });
 
+  // The database stores the list in order of score, so the score of a contradicting item stays below the others.
+  const lowestClean = Math.min(...passing.filter(({ breakdown }) => !breakdown.colorContradictions).map(({ breakdown }) => breakdown.combinedScore));
   const candidates = passing.slice(0, MAX_CANDIDATES).map((entry, idx) => {
     const b = entry.breakdown;
+    const score = b.colorContradictions ? roundScore(Math.min(b.combinedScore, lowestClean - 0.0001)) : b.combinedScore;
     const reasons: string[] = [];
 
     if (b.visual !== null && b.visual >= STRONGLY_ALIKE) {
@@ -293,7 +299,7 @@ export function rankScoredCandidates(
     return Candidate.parse({
       id: entry.item.id,
       rank: idx + 1,
-      score: b.combinedScore,
+      score,
       description: entry.item.features.description,
       category: entry.item.features.category,
       color: entry.item.features.color,

@@ -67,16 +67,68 @@ export const NEAR_COLORS = ("black-gray black-blue black-brown black-green black
 const SHADES = new Set("and with the a in on dark light bright pale deep hot matte matt shiny glossy solid mostly mainly off royal color colour colored coloured".split(" "));
 
 export const colorWords = (color: string) => color.toLowerCase().split(/[^a-z]+/).filter((w) => w && !SHADES.has(w));
+const basics = (words: string[]) => [...new Set(words.map((w) => COLOR_BASE[w]))].sort();
 /** The basic colors a color field names. Empty when any word in it isn't a plain color, like "floral" or "clear". */
 export function colorsIn(color: string | null): string[] {
-  const named = colorWords(color ?? "").map((w) => COLOR_BASE[w] ?? "");
-  return named.includes("") ? [] : [...new Set(named)].sort();
+  const words = colorWords(color ?? "");
+  return words.every((w) => w in COLOR_BASE) ? basics(words) : [];
 }
-/** Red and navy blue, but not black and navy blue. Unknown colors never conflict. */
-export function colorsConflict(a: string | null, b: string | null): boolean {
-  const left = colorsIn(a), right = colorsIn(b);
-  return left.length > 0 && right.length > 0
-    && !left.some((x) => right.some((y) => x === y || NEAR_COLORS.includes(`${x}-${y}`) || NEAR_COLORS.includes(`${y}-${x}`)));
+/** Neither side is empty, and no color of one could be what the other calls something else. Unknown colors never conflict. */
+const apart = (left: readonly string[], right: readonly string[]) => left.length > 0 && right.length > 0
+  && !left.some((x) => right.some((y) => x === y || NEAR_COLORS.includes(`${x}-${y}`) || NEAR_COLORS.includes(`${y}-${x}`)));
+/** Red and navy blue, but not black and navy blue. */
+export const colorsConflict = (a: string | null, b: string | null) => apart(colorsIn(a), colorsIn(b));
+
+/**
+ * Colors inside a description. "Red backpack with a white zipper" is a red item with a white part: the two are never mixed up.
+ * A part counts only where the phrase ends after it, so "red zip hoodie" and "black strap bag" name no part.
+ */
+const PARTS = "zipper,zippers=zipper,zip=zipper,zips=zipper,strap,straps=strap,handle,handles=handle,lid,lids=lid,lace,laces=lace,shoelaces=lace,lining,sole,soles=sole,"
+  + "trim,stripe,stripes=stripe,logo,button,buttons=button";
+const PART_NAMES = new Map(PARTS.split(",").map((entry) => { const [alias, part = alias] = entry.split("="); return [alias, part]; }));
+const HUES = Object.keys(COLOR_BASE).join("|");
+const RUN = `(?:(?:dark|light|bright|pale|deep|hot|neon|matte|matt|shiny|glossy|off|royal|and|${HUES}) )*(?:${HUES})`;
+const MADE_OF = "leather|metal|plastic|rubber|nylon|fabric|canvas|mesh|front|side|shoulder|top|main|chest|screw|flip";
+const PART = [...PART_NAMES.keys()].join("|");
+const PART_ENDS = `(?= (?:,|and|with|is|are|was|on|in|at|that|which|has|had|but|also|inside|from|near|plus|missing|broken|torn|stuck|$|(?:dark|light|bright|${HUES}) ))`;
+const BEFORE = ` (${RUN}) (?:(?:${MADE_OF}) )?(${PART})${PART_ENDS}`;
+const AFTER = ` (?:${PART}) (?:is|are) ${RUN}(?= )`;
+/** Any of these words, and the colors in the text aren't sure to be the item's. */
+const DOUBT = / (?:maybe|possibly|perhaps|probably|might|unsure|not|no|without|like|think|or) /;
+/** Names that hold a color word. */
+const NAMED = / (?:red (?:sox|bull|wings|cross)|white sox|black diamond|blue jays|green bay)(?= )/g;
+/** Also a flower, a stone, a food, a first name or what a bottle is made of. Beside a zipper they are colors. Alone in a sentence, they might not be. */
+const LOOSE = "rose|sky|mint|sage|camel|slate|chrome|copper|amber|coral|lime|peach|lavender|mustard|cream|stainless|metallic";
+const phrases = (text: string) => ` ${text.toLowerCase().replace(/['’-]/g, " ").replace(/[^a-z0-9 ]+/g, " , ").replace(/ +/g, " ").trim()} `;
+const hues = (words: string) => words.split(" ").filter((w) => w in COLOR_BASE);
+
+/** The color of the item as a whole: the color field, or else the description before any "with", "in" or "on". */
+export function mainColors(color: string | null, description: string, category: CategoryName): string[] {
+  if (color?.trim()) return colorsIn(color);
+  const text = phrases(description);
+  // A set of keys has no color of its own.
+  if (category === "keys" || DOUBT.test(text)) return [];
+  const words = hues(text.replace(NAMED, "").replace(new RegExp(BEFORE, "g"), "").replace(new RegExp(AFTER, "g"), "")
+    .replace(new RegExp(` ${RUN} (?:[a-z0-9]+ )?(?:${EXTRAS})(?= )`, "g"), "").replace(/ (?:with|containing|inside|holding|has|had|in|on) .*$/, " "));
+  return words.some((w) => LOOSE.split("|").includes(w)) ? [] : basics(words);
 }
+/** The colors of the parts a description names, like { zipper: ["white"] }. */
+export function partColors(description: string): Record<string, string[]> {
+  const text = phrases(description), found: Record<string, string[]> = {};
+  if (DOUBT.test(text)) return found;
+  const add = (part: string, words: string) => { const name = PART_NAMES.get(part)!; found[name] = [...new Set([...(found[name] ?? []), ...basics(hues(words))])].sort(); };
+  for (const [, run, part] of text.matchAll(new RegExp(BEFORE, "g"))) add(part, run);
+  for (const [said] of text.matchAll(new RegExp(AFTER, "g"))) add(said.split(" ")[1], said);
+  return found;
+}
+type Described = Pick<MatchInput, "description" | "color" | "category">;
+/** How many times two items contradict each other in color: once for the item as a whole, and once for each part both sides name. */
+export function colorContradictions(a: Described, b: Described): number {
+  const left = partColors(a.description), right = partColors(b.description);
+  return Number(apart(mainColors(a.color, a.description, a.category), mainColors(b.color, b.description, b.category)))
+    + Object.keys(left).filter((part) => part in right && apart(left[part], right[part])).length;
+}
+/** Another maker, or two contradictions in color. One wrong color can be a slip. These can't, whatever else agrees. */
+export const surelyAnother = (a: Described, b: Described) => brandsConflict(a.description, b.description, a.category) || colorContradictions(a, b) > 1;
 /** For the test that compares the database's copy. */
-export const WORD_LISTS = { kinds: KINDS, extras: EXTRAS, shades: [...SHADES] };
+export const WORD_LISTS = { kinds: KINDS, extras: EXTRAS, shades: [...SHADES], parts: [...PART_NAMES.keys()], materials: MADE_OF.split("|"), loose: LOOSE.split("|") };
