@@ -16,7 +16,8 @@ const PASS_MINUTES = 10;
 
 type Owner = "me" | "other";
 interface DemoReport extends ReportSummary { owner: Owner }
-interface DemoItem extends InventoryRecord { deskRecord: string; custodyNote: string | null }
+/** `recordedBy`: who wrote the hidden detail. A drop-off has nobody until it is checked. */
+interface DemoItem extends InventoryRecord { deskRecord: string; custodyNote: string | null; recordedBy: 1 | 2 | null }
 interface DemoClaim {
   id: string; reportId: string; itemId: string; evidence: Evidence; status: ClaimState;
   createdAt: string; rejectReason: string | null; firstCheck: { by: number; at: string; flags: string } | null;
@@ -45,7 +46,7 @@ export function seed(now = Date.now()): DemoState {
   const report = (n: number, owner: Owner, category: ReportSummary["category"], description: string, color: string, loc: number, h: number, status: ReportSummary["status"] = "claim_pending"): DemoReport =>
     ({ ...base, id: uid("a", n), owner, category, description, color, location_id: LOCATIONS[loc].id, occurred_at: ago(h), created_at: ago(h - 0.3), status });
   const item = (n: number, category: InventorySummary["category"], description: string, color: string, loc: number, h: number, deskRecord: string, custodyNote: string | null = null, status: InventorySummary["status"] = "available"): DemoItem =>
-    ({ ...base, id: uid("b", n), category, description, color, location_id: LOCATIONS[loc].id, occurred_at: ago(h), created_at: ago(h), status, deskRecord, custodyNote, reference: reference(uid("b", n)), received_at: ago(h), received_location_id: LOCATIONS[1].id, storage_location: custodyNote });
+    ({ ...base, id: uid("b", n), category, description, color, location_id: LOCATIONS[loc].id, occurred_at: ago(h), created_at: ago(h), status, deskRecord, custodyNote, recordedBy: status === "unverified" ? null : 2, reference: reference(uid("b", n)), received_at: ago(h), received_location_id: LOCATIONS[1].id, storage_location: custodyNote });
   const claim = (n: number, r: DemoReport, i: DemoItem, h: number, evidence: Evidence, status: ClaimState = "submitted"): DemoClaim =>
     ({ id: uid("c", n), reportId: r.id, itemId: i.id, evidence, status, createdAt: ago(h), rejectReason: null, firstCheck: null });
 
@@ -136,8 +137,8 @@ export function switchDemoStaff() { const s = read(); write({ ...s, staff: s.sta
 
 const fail = (code: "NOT_FOUND" | "CONFLICT" | "INVALID_INPUT", message: string): never => { throw new RecoveryError(code, message); };
 function safe(i: DemoItem): InventoryRecord {
-  const { deskRecord, custodyNote, ...record } = i;
-  void deskRecord; void custodyNote;
+  const { deskRecord, custodyNote, recordedBy, ...record } = i;
+  void deskRecord; void custodyNote; void recordedBy;
   return record;
 }
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
@@ -193,7 +194,7 @@ export function demoClient(): RecoveryClient {
   };
   const add = (fields: Pick<DemoItem, "category" | "description" | "color" | "location_id" | "occurred_at" | "status" | "deskRecord" | "custodyNote" | "received_location_id" | "storage_location">, text: string) => {
     const s = read(), id = crypto.randomUUID(), now = new Date().toISOString();
-    const i: DemoItem = { ...fields, id, institution_id: DEMO_INSTITUTION, created_at: now, received_at: now, reference: reference(id) };
+    const i: DemoItem = { ...fields, recordedBy: fields.status === "unverified" ? null : s.staff, id, institution_id: DEMO_INSTITUTION, created_at: now, received_at: now, reference: reference(id) };
     write({ ...s, items: [...s.items, i], events: [...s.events, event(id, text)] });
     return safe(i);
   };
@@ -273,7 +274,7 @@ export function demoClient(): RecoveryClient {
       write({
         ...s, events: [...s.events, event(id, "Checked by staff")],
         items: s.items.map((i) => i.id === id ? {
-          ...i, status: "available", description: input.description, deskRecord: input.privateEvidence, storage_location: input.storageLocation,
+          ...i, status: "available", recordedBy: s.staff, description: input.description, deskRecord: input.privateEvidence, storage_location: input.storageLocation,
           category: input.category ?? i.category, color: input.color || i.color, location_id: input.foundLocationId ?? i.location_id,
         } : i),
       });
@@ -288,7 +289,7 @@ export function demoClient(): RecoveryClient {
         ...list(s, c), flags, evidence: { details: c.evidence.details, context: c.evidence.context ?? null, provenance: c.evidence.provenance ?? null },
         deskRecord: item.deskRecord, custodyNote: item.storage_location ?? item.custodyNote, locationName: placeName(item.location_id),
         otherClaimIds: s.claims.filter((o) => o.itemId === c.itemId && o.id !== id && o.status === "submitted").map((o) => o.id),
-        firstCheck: checked && { at: checked.at, mine: checked.by === s.staff }, rejectReason: c.rejectReason,
+        recordedByMe: item.recordedBy === s.staff, firstCheck: checked && { at: checked.at, mine: checked.by === s.staff }, rejectReason: c.rejectReason,
         timeline: s.events.filter((e) => e.itemId === c.itemId).sort((a, b) => a.at.localeCompare(b.at)).map(({ at, text }) => ({ at, text })),
       };
     },
@@ -306,7 +307,7 @@ export function demoClient(): RecoveryClient {
       if (review.action === "verify") {
         return write({ ...s, claims: s.claims.map((o) => o.id === id ? { ...o, firstCheck: { by: s.staff, at: new Date().toISOString(), flags: flags.join(",") } } : o) });
       }
-      if (needsTwoPeople(risk, flags) && (c.firstCheck?.flags !== flags.join(",") || c.firstCheck.by === s.staff)) fail("CONFLICT", "Another staff member has to do the first check.");
+      if (needsTwoPeople(risk, flags, item.recordedBy === s.staff) && (c.firstCheck?.flags !== flags.join(",") || c.firstCheck.by === s.staff)) fail("CONFLICT", "Another staff member has to do the first check.");
       if (item.status !== "available") fail("CONFLICT", "This item is already reserved for another claim.");
       const rivals = s.claims.filter((o) => o.itemId === item.id && o.id !== id && o.status === "submitted");
       write({

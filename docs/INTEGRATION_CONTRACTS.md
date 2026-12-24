@@ -54,7 +54,7 @@ The server connection is built and off by default. Results are in [LIVE_AI_VALID
 
 What the server does around the engine:
 
-- It sends category, description, colour, location ID and time for up to 50 available items in the same institution and category. It sends no private evidence and no user IDs. A vague report is never sent.
+- It sends category, description, colour, location ID and time for up to 192 available items in the same institution and category. Items sharing specific words with the report come first, then the closest in time. It sends no private evidence and no user IDs. A vague report is never sent.
 - It checks every returned item again. One ineligible item discards the whole result.
 - It uses rules matching when the engine throws, is unavailable, or returns `rules_only`. With a student photo it returns `PHOTO_NOT_COMPARED` instead.
 - It stores suggestions only. The engine has no way to create or approve a claim, change an item, or issue a pickup code.
@@ -74,7 +74,7 @@ Replace the `planned` methods in `src/features/recovery/client.ts`:
 | `submitClaim` | `POST /api/recovery/claims` | Send `privateEvidence: { details, context?, provenance? }`. One text box is not enough for medium and high risk. Use `RecoveryRiskByCategory` to choose the fields |
 | `claims` | `GET /api/recovery/claims` | Returns IDs, status, risk and dates. Join to inventory on the staff side. There is no `competing` count |
 | `claimById` | `GET /api/recovery/claims/:id` | `evidence` has three fields. Use `flags` for competing claims. `otherClaimIds` and match reasons are not returned |
-| `decide` | `POST /api/recovery/claims/:id/actions` | Approve needs `checks`. Reject needs one of three fixed reasons. Replace the free-text reason with checkboxes and a list. Add `verify` for the first reviewer of a high-risk claim |
+| `decide` | `POST /api/recovery/claims/:id/actions` | Approve needs `checks`. Reject needs one of three fixed reasons. Replace the free-text reason with checkboxes and a list. Add `verify` for the first reviewer of a high-risk claim, and of a bag or clothing claim when the approver recorded the item |
 | `issuePickup` | Same path, `action: "issue_pickup"` | **The student calls this, not staff.** Move the button to the student pickup page. The token is returned once and lasts ten minutes |
 | `handover` | `POST /api/recovery/pickup/redeem` | Staff must confirm identity first. Send `identityChecked: true` only after they tick it |
 | `analytics` | `GET /api/recovery/analytics` | Returns counts and a median in seconds, not a list of return times |

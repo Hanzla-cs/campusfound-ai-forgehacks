@@ -46,8 +46,15 @@ export async function jsonBody(req:Request){
   const body=await boundedBody(req,16_384);
   try{return JSON.parse(body.toString("utf8")) as unknown;}catch{throw new ApiError(400,"INVALID_INPUT","Invalid JSON");}
 }
+/** One key per form, sent again with every retry, so the database saves the form once. A caller can't leave it out. */
+export function requestKey(req:Request){
+  const key=uuid.safeParse(req.headers.get("idempotency-key"));
+  if(!key.success) throw new ApiError(400,"INVALID_INPUT","Idempotency-Key header required");
+  return key.data;
+}
 export function dbError(error:{code?:string}):never{
  if(error.code==="42501") throw new ApiError(403,"FORBIDDEN","Access denied");
+ if(error.code==="CF422") throw new ApiError(409,"ALREADY_SAVED","This form was already saved with other details");
  if(error.code==="CF429") throw new ApiError(429,"RATE_LIMITED","Too many reports. Try again later");
  if(error.code==="23505") throw new ApiError(409,"CONFLICT","Record conflicts with existing state");
  if(["23503","23514","23502","22023","22P02"].includes(error.code??"")) throw new ApiError(400,"INVALID_INPUT","Some of these details weren’t accepted. Check them and try again.");

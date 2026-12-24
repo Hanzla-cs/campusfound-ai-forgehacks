@@ -33,3 +33,5 @@ test-results/
 supabase/.temp/
 local-data/
 private-evidence/
+*.cfbackup
+*.cfbackup.partial

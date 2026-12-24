@@ -46,7 +46,7 @@ const mock = createServer(async (req, res) => {
     if (p === "/auth/v1/user") return user ? reply(200, account(user)) : reply(401, { code: "bad_jwt" });
     if (p === "/rest/v1/memberships") return reply(200, q.get("institution_id") === "eq." + A ? [{ role: user === F ? "staff" : "student" }] : []);
     if (p === "/rest/v1/rpc/cf_ai_match_context") {
-      assert.ok(service); assert.deepEqual(args, { p_institution_id: A, p_report_id: R, p_student_id: searching });
+      assert.ok(service); assert.deepEqual(args, { p_institution_id: A, p_report_id: R, p_student_id: searching, p_limit: 192 });
       return reply(200, { report: { ...base, description: mode === "vague" ? "Brown wallet" : "Brown leather bifold wallet with stitched edge" }, items: mode === "vague" || mode === "nothing_at_desk" ? [] : [{ ...base, id: I, description: "Leather bifold wallet, contrast stitching, brass snap" }] });
     }
     if (p === "/rest/v1/item_images") {

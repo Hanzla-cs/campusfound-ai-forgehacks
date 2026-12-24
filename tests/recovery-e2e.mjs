@@ -37,11 +37,11 @@ async function person(name, institution, role) {
   people[name] = { email, id: made.data.user.id, db, cookie: () => [...jar].map(([key, value]) => key + "=" + value).join("; ") };
 }
 
-async function api(name, path, body, { type = "application/json" } = {}) {
+async function api(name, path, body, { type = "application/json", key = randomUUID() } = {}) {
   const raw = Buffer.isBuffer(body);
   const res = await fetch(base + path, {
     method: body ? "POST" : "GET", body: raw ? body : body && JSON.stringify(body),
-    headers: { ...(name ? { cookie: people[name].cookie() } : {}), ...(body ? { "content-type": type } : {}) },
+    headers: { ...(name ? { cookie: people[name].cookie() } : {}), ...(body ? { "content-type": type, "idempotency-key": key } : {}) },
   });
   assert.match(res.headers.get("cache-control") ?? "", /no-store/);
   return { status: res.status, ...(await res.json()) };
@@ -248,6 +248,24 @@ test("mistakes on both sides can be undone over HTTP", async () => {
   assert.equal((await saved()).length, 1);
   await ok(200, "ana", "/api/reports/" + lost.id + "/close", { institutionId: A });
   await ok(409, "staff1", ...act(second, "reopen"));
+});
+
+test("the same form or photo sent again is saved once", async () => {
+  const intake = { institutionId: A, category: "keys", receivedLocationId: desk, custodyConfirmed: true }, route = "/api/inventory/quick-intake", key = randomUUID();
+  const sent = await Promise.all(Array.from({ length: 12 }, () => ok(201, "staff1", route, intake, { key })));
+  assert.equal(new Set(sent.map(({ id }) => id)).size, 1, "twelve at once make one item");
+  assert.equal((await ok(200, "staff1", "/api/inventory" + q + "&status=unverified")).filter((i) => i.category === "keys").length, 1);
+  assert.equal((await api("staff1", route, { ...intake, color: "red" }, { key })).error.code, "ALREADY_SAVED");
+  assert.notEqual((await ok(201, "staff2", route, intake, { key })).id, sent[0].id);
+  assert.equal((await api("staff1", route, intake, { key: "x" })).status, 400);
+  const path = "/api/inventory/" + sent[0].id + "/images" + q, type = { type: "image/png" };
+  const photo = await sharp(png).resize(80, 60, { fit: "fill" }).png().toBuffer();
+  const photos = await Promise.all(Array.from({ length: 5 }, () => ok(201, "staff1", path, photo, type)));
+  assert.equal(new Set(photos.map(({ id }) => id)).size, 1);
+  assert.equal((await ok(200, "staff1", path)).length, 1);
+  await ok(403, "outsider", path, photo, type);
+  const direct = await people.staff1.db.schema("cf_recovery").from("saved_requests").select("*");
+  assert.ok(direct.error, "what was sent before is not readable");
 });
 
 test("evidence and pickup codes never reach the server log", () => {

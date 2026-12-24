@@ -20,7 +20,7 @@ test("demo ranking follows the candidate contract and stays rules_only", () => {
   for (const m of found) { assert.equal(Candidate.safeParse(m).success, true); assert.equal(m.method, "rules_only"); }
 });
 test("nothing similar gives an honest no-match", async () => {
-  const r = await c.createReport({ category: "wallets", description: "Brown wallet", occurredAt: now() });
+  const r = await c.createReport({ category: "wallets", description: "Brown wallet", occurredAt: now() }, crypto.randomUUID());
   assert.equal((await c.matches(r.id)).state, "not_run");
   assert.equal((await c.runMatches(r.id)).state, "no_match");
   assert.equal((await c.caseById(r.id)).stage, "reported");
@@ -55,6 +55,29 @@ test("a valuable item needs two different staff members", async () => {
   await c.review(claim.id, { action: "approve", checks });
   assert.equal((await c.claimById(claim.id)).status, "approved");
 });
+test("whoever recorded a bag can't approve its claim alone, and a colleague can", async () => {
+  const claimed = async () => {
+    const item = await c.registerFound({ category: "bags", description: "Canvas satchel with whale charm", color: "Green", occurredAt: now(), privateEvidence: "Initials inside the flap" }, crypto.randomUUID());
+    const r = await c.createReport({ category: "bags", description: "Canvas satchel, whale charm", color: "Green", occurredAt: now() }, crypto.randomUUID());
+    await c.runMatches(r.id);
+    await c.submitClaim(r.id, item.id, { details: "Initials inside the flap", context: "Left near the lockers" }, crypto.randomUUID());
+    return (await c.claims()).find((x) => x.reportId === r.id)!.id;
+  };
+  const first = await claimed();
+  assert.equal((await c.claimById(first)).recordedByMe, true);
+  await assert.rejects(c.review(first, { action: "approve", checks: [...bag] }));
+  await c.review(first, { action: "verify", checks: [...bag] });
+  await assert.rejects(c.review(first, { action: "approve", checks: [...bag] }), "their own first check doesn't count");
+  switchDemoStaff();
+  assert.equal((await c.claimById(first)).recordedByMe, false);
+  await c.review(first, { action: "approve", checks: [...bag] });
+  const second = await claimed(); // Recorded by the other staff member.
+  switchDemoStaff();
+  await c.review(second, { action: "verify", checks: [...bag] });
+  switchDemoStaff();
+  await c.review(second, { action: "approve", checks: [...bag] });
+  assert.equal((await c.claimById(second)).status, "approved");
+});
 test("the owner's pass works exactly once, and staff never see its code", async () => {
   const { id, claim } = await approveMine();
   const old = await c.createPass(id), pass = await c.createPass(id);
@@ -74,8 +97,8 @@ test("a rejected claim reopens the report without telling why", async () => {
   assert.equal(JSON.stringify(view).includes("evidence_mismatch"), false);
 });
 test("a drop-off can't be matched until staff check it", async () => {
-  const item = await c.quickIntake({ category: "wallets", receivedLocationId: (await c.desks())[0].id, color: "Brown" });
-  const r = await c.createReport({ category: "wallets", description: "Brown leather wallet", color: "Brown", occurredAt: now() });
+  const item = await c.quickIntake({ category: "wallets", receivedLocationId: (await c.desks())[0].id, color: "Brown" }, crypto.randomUUID());
+  const r = await c.createReport({ category: "wallets", description: "Brown leather wallet", color: "Brown", occurredAt: now() }, crypto.randomUUID());
   assert.equal((await c.runMatches(r.id)).state, "no_match");
   await c.verifyDeposit(item.id, { description: "Leather wallet", privateEvidence: "Coffee stain", storageLocation: "Safe" });
   assert.equal((await c.runMatches(r.id)).state, "matched");

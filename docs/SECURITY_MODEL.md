@@ -17,3 +17,4 @@
 - A student's match photo is held in memory for one search and never stored. With `CF_AI_MATCHING=on`, it and the desk's first photo of each compared item are sent to Cohere. Students never receive desk photos or their paths.
 - Use synthetic items only while a Cohere trial key is configured. See [LIVE_AI_VALIDATION.md](LIVE_AI_VALIDATION.md).
 - There is no way yet to reject or dispose of a mistaken deposit. It stays `unverified`, which keeps it out of matching and collection.
+- One person cannot both write an item's hidden detail and decide alone that a claim matches it, except for bottles and stationery. The database enforces this. It does not stop two staff members working together, someone who registers a valuable item under a cheaper category, or someone who only took a drop-off in and saw it.
