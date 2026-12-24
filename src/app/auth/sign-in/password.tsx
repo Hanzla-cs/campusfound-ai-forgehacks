@@ -8,9 +8,10 @@ export function PasswordField() {
   return (
     <div className="field">
       <label htmlFor="password">Password</label>
-      <div className="secret">
-        <input id="password" name="password" required type={shown ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" spellCheck={false} className="input" />
-        <button type="button" aria-controls="password" aria-pressed={shown} onClick={() => setShown(!shown)}><Icon name="eye" size={20} />{shown ? "Hide" : "Show"}</button>
+      <div className="with-icon">
+        <Icon name="lock" size={20} />
+        <input id="password" name="password" required type={shown ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" spellCheck={false} placeholder="Enter your password" className="input" />
+        <button type="button" aria-controls="password" aria-label={shown ? "Hide password" : "Show password"} onClick={() => setShown(!shown)}><Icon name={shown ? "eyeOff" : "eye"} size={22} /></button>
       </div>
     </div>
   );

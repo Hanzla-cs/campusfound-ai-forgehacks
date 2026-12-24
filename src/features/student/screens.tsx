@@ -111,7 +111,7 @@ function PreparedPopup() {
     <dialog ref={ref} className="cf-popup" aria-labelledby="prepared-title" onClose={remember}>
       <div className="tag-wrap" style={{ color: "#fff" }}>
         <TagString />
-        <div className="tag" style={{ color: "#10182e" }} data-stage="reported">
+        <div className="tag" style={{ color: "var(--ink)" }} data-stage="reported">
           <span className="tag-hole" style={{ borderColor: "#b7a3ff" }} />
           <button type="button" className="close" aria-label="Close" onClick={() => ref.current?.close()}><Icon name="close" size={24} /></button>
           <div className="tag-body stack" style={{ gap: 18 }}>
@@ -415,7 +415,7 @@ export function Pickup({ id }: { id: string }) {
         stub={
           <div className="stack" style={{ gap: 12, paddingTop: 4 }}>
             <div className="pass">
-              <span className="qr" ref={showPass}><QRCodeSVG value={pass.code} size={208} level="M" fgColor="#10182e" title="Pickup code" /></span>
+              <span className="qr" ref={showPass}><QRCodeSVG value={pass.code} size={208} level="M" fgColor="#10172d" title="Pickup code" /></span>
               <div className="small"><strong style={{ fontSize: 16 }}>Show this at the desk</strong><p>Works once. <strong>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</strong> left</p></div>
             </div>
             <details className="small"><summary>Staff can’t scan it?</summary><p className="pass-code">{pass.code.match(/.{4}/g)!.join(" ")}</p></details>

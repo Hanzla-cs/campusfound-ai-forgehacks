@@ -33,8 +33,8 @@ const tokenOf = async (page) => readSession(await page.context().cookies()).valu
 export const sessionCases = {
   T01: async (t) => {
     const x = await team();
-    for (const who of [x.ana, x.s1]) for (const [way, send] of [["one press", (p, b) => b.click()], ["two presses", (p, b) => b.dblclick({ noWaitAfter: true })], ["held Enter", async (p) => { await p.getByLabel("Password").focus(); for (let n = 0; n < 15; n++) { await p.keyboard.down("Enter"); await L.delay(30); } await p.keyboard.up("Enter"); }]]) {
-      forget(who); const p = await view(null), n = watch(p); await p.go("/auth/sign-in"); await p.getByLabel("Email").fill(who.email); await p.getByLabel("Password").fill(who.password); await send(p, p.getByRole("button", { name: "Sign in securely" })).catch((e) => { if (!/detached|closed/i.test(e.message)) throw e; });
+    for (const who of [x.ana, x.s1]) for (const [way, send] of [["one press", (p, b) => b.click()], ["two presses", (p, b) => b.dblclick({ noWaitAfter: true })], ["held Enter", async (p) => { await p.getByLabel("Password", { exact: true }).focus(); for (let n = 0; n < 15; n++) { await p.keyboard.down("Enter"); await L.delay(30); } await p.keyboard.up("Enter"); }]]) {
+      forget(who); const p = await view(null), n = watch(p); await p.go("/auth/sign-in"); await p.getByLabel("Email").fill(who.email); await p.getByLabel("Password", { exact: true }).fill(who.password); await send(p, p.getByRole("button", { name: "Sign in", exact: true })).catch((e) => { if (!/detached|closed/i.test(e.message)) throw e; });
       await landed(p, who); await L.delay(1500); const made = sessions(who).length; t.expect(made === 1 && n.posts === 1, `${who.role}, ${way}: ${made} sessions, ${n.posts} sends`); t.expect(p.url() === L.base + home[who.role][0], `${who.role}, ${way}: ended at ${p.url()}`); await p.done();
     }
     t.note("6 sign-ins, each one send and one session");
@@ -56,7 +56,7 @@ export const sessionCases = {
     for (const [who, late] of [[x.ana, false], [x.s1, false], [x.ben, true], [x.s2, true]]) {
       const p = await signedIn(who); if (late) await expire(p); const cookie = (await p.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; "); forget(who);
       const r = await api(null, "/api/me", undefined, { cookie }); t.expect(r.status === 401 && !r.data, `${who.role} API answered ${r.status}`);
-      const n = watch(p); await p.go(home[who.role][0]); await p.getByRole("button", { name: "Sign in securely" }).waitFor(); await L.delay(1000); t.expect(p.url().includes("/auth/sign-in") && n.loads <= 3 && n.moves <= 3, `${who.role}: ${p.url()} after ${n.loads} loads`);
+      const n = watch(p); await p.go(home[who.role][0]); await p.getByRole("button", { name: "Sign in", exact: true }).waitFor(); await L.delay(1000); t.expect(p.url().includes("/auth/sign-in") && n.loads <= 3 && n.moves <= 3, `${who.role}: ${p.url()} after ${n.loads} loads`);
       await L.typeSignIn(p, who.email, who.password); await landed(p, who); t.expect(sessions(who).length === 1, "signing in again did not make one session"); await p.done();
     }
     t.note("4 ended sessions, each at sign-in without a loop, and each could sign in again");
@@ -65,7 +65,7 @@ export const sessionCases = {
     const x = await team(); for (const [who, page] of [[x.ana, "/student/profile"], [x.s1, "/staff/settings"]]) { const p = await signedIn(who), tab = await p.context().newPage(), n = watch(p); await tab.goto(L.base + page); await p.go(page); await p.getByRole("button", { name: "Sign out" }).dblclick({ noWaitAfter: true }).catch(() => {}); await p.waitForURL("**/auth/sign-in*"); await L.delay(600); t.expect(n.posts === 1, `${who.role}: ${n.posts} sends`); t.expect(!sessions(who).length, `${who.role}: session still on the server`); await tab.reload(); await tab.waitForURL("**/auth/sign-in*"); await p.done(); } t.note("One send each, session gone, second tab signed out");
   },
   T06: async (t) => {
-    const x = await team(); for (const who of [x.ana, x.s1, null]) { const p = await view(who), res = await p.go("/no/such/page"), n = watch(p); t.expect(res.status() === 404, "status " + res.status()); await p.getByRole("link", { name: "Go to my home page" }).click(); if (who) await landed(p, who); else await p.getByRole("button", { name: "Sign in securely" }).waitFor(); await L.delay(600); t.expect(n.loads <= 3 && n.moves <= 3 && !n.posts, `${n.loads} loads, ${n.moves} moves, ${n.posts} sends`); if (!who) await t.shot(p); await p.done(); } t.note("Student home, campus desk and sign-in");
+    const x = await team(); for (const who of [x.ana, x.s1, null]) { const p = await view(who), res = await p.go("/no/such/page"), n = watch(p); t.expect(res.status() === 404, "status " + res.status()); await p.getByRole("link", { name: "Go to my home page" }).click(); if (who) await landed(p, who); else await p.getByRole("button", { name: "Sign in", exact: true }).waitFor(); await L.delay(600); t.expect(n.loads <= 3 && n.moves <= 3 && !n.posts, `${n.loads} loads, ${n.moves} moves, ${n.posts} sends`); if (!who) await t.shot(p); await p.done(); } t.note("Student home, campus desk and sign-in");
   },
   T07: async (t) => {
     const { s1 } = await team(), p = await view(s1); let lost = 0; await p.go("/staff/dropoff"); await p.route("**/quick-intake", async (r) => { if (lost++) return r.continue(); await r.fetch(); await r.abort("connectionreset"); });

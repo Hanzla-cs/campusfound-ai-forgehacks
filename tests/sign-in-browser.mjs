@@ -51,7 +51,7 @@ async function open(path = "/auth/sign-in", cookies = []) {
   await page.goto(base + path, { waitUntil: "networkidle" });
   return page;
 }
-const fill = async (page, who, password = PASSWORD) => { await page.getByLabel("Email").fill(who + "@example.test"); await page.getByLabel("Password").fill(password); };
+const fill = async (page, who, password = PASSWORD) => { await page.getByLabel("Email").fill(who + "@example.test"); await page.getByLabel("Password", { exact: true }).fill(password); };
 const button = (page) => page.locator("form button:not([type=button])");
 /** Long enough for a queued second request to be sent, if there is one. */
 const settle = (page) => page.waitForTimeout(SLOW_MS * 2);
@@ -60,7 +60,7 @@ const WAYS = {
   "one click": (page) => button(page).click(),
   "a double click": (page) => button(page).dblclick(),
   "clicking again while waiting": async (page) => { for (let i = 0; i < 5; i++) { await button(page).click({ force: true, timeout: 200 }).catch(() => {}); await page.waitForTimeout(100); } },
-  "holding Enter": async (page) => { await page.getByLabel("Password").focus(); for (let i = 0; i < 20; i++) { await page.keyboard.down("Enter"); await page.waitForTimeout(30); } await page.keyboard.up("Enter"); },
+  "holding Enter": async (page) => { await page.getByLabel("Password", { exact: true }).focus(); for (let i = 0; i < 20; i++) { await page.keyboard.down("Enter"); await page.waitForTimeout(30); } await page.keyboard.up("Enter"); },
 };
 for (const who of ["student", "staff"]) for (const [way, press] of Object.entries(WAYS)) {
   test(`${who} sign-in by ${way} is sent once and opens the ${who} home`, async () => {
@@ -112,6 +112,35 @@ test("the page-not-found button leads home, signed in or not", async () => {
     await page.goto(base + "/nothing-here", { waitUntil: "networkidle" }); await page.getByRole("link", { name: "Go to my home page" }).click(); await page.waitForURL("**/" + who);
   }
   await page.context().close();
+});
+
+test("the keyboard reaches everything in order, and the password can be shown and hidden", async () => {
+  const page = await open(), focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id ?? ""), type = () => page.locator("#password").getAttribute("type");
+  const order = []; for (let i = 0; i < 5; i++) { await page.keyboard.press("Tab"); order.push(await focused() || await page.evaluate(() => document.activeElement.textContent.trim())); }
+  assert.deepEqual(order, ["CampusFound", "email", "password", "Show password", "Sign in"]);
+  await fill(page, "student"); await page.getByRole("button", { name: "Show password" }).focus(); await page.keyboard.press("Enter");
+  assert.deepEqual([await type(), await page.locator("#password").inputValue(), posts.length], ["text", PASSWORD, 0], "showing it sends nothing");
+  await page.getByRole("button", { name: "Hide password" }).click(); assert.equal(await type(), "password");
+  await page.locator("#password").press("Enter"); await page.waitForURL("**/student"); await page.context().close();
+});
+
+test("password managers recognize the form", async () => {
+  const page = await open(), field = (id) => page.locator("form #" + id).evaluate((e) => [e.name, e.type, e.autocomplete]);
+  assert.deepEqual([await field("email"), await field("password")], [["email", "email", "username"], ["password", "password", "current-password"]]);
+  // A manager writes into the page without typing. What it wrote must be what is sent, also when it wrote before the scripts ran.
+  await page.evaluate((password) => { for (const [id, value] of [["email", "student@example.test"], ["password", password]]) { const e = document.getElementById(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); } }, PASSWORD);
+  await button(page).click(); await page.waitForURL("**/student"); assert.equal(signIns, 1); await page.context().close();
+});
+
+test("the form fits a phone without scrolling, and the photo is only fetched where it is shown", async () => {
+  for (const [width, height, photo] of [[390, 844, false], [360, 640, false], [320, 568, false], [768, 1024, false], [1366, 768, true], [1440, 900, true]]) {
+    const context = await browser.newContext({ viewport: { width, height } }), page = await context.newPage(); let fetched = false;
+    page.on("request", (r) => { if (r.url().includes("/images/")) fetched = true; });
+    await page.goto(base + "/auth/sign-in", { waitUntil: "networkidle" });
+    const seen = await page.evaluate(() => ({ button: document.querySelector("form button:not([type=button])").getBoundingClientRect().bottom, wide: document.documentElement.scrollWidth, small: [...document.querySelectorAll("form input:not([type=hidden]), form button")].filter((e) => e.getBoundingClientRect().height < 44 || parseFloat(getComputedStyle(e).fontSize) < 13).length }));
+    assert.ok(seen.button <= height && seen.wide <= width && seen.small === 0, `${width}x${height} ${JSON.stringify(seen)}`); assert.equal(fetched, photo, `${width}x${height} photo`);
+    await context.close();
+  }
 });
 
 test("without scripts, the form still signs in", async () => {

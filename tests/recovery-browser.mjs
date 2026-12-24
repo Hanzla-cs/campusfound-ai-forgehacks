@@ -22,7 +22,7 @@ const tag = (id) => String(parseInt(id.replace(/-/g, "").slice(-6), 16) % 1000).
 async function signIn(name) {
   const { page, email, password } = people[name];
   await page.goto(base + "/auth/sign-in", { waitUntil: "networkidle" });
-  await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Email").fill(email); await page.getByLabel("Password", { exact: true }).fill(password);
   await page.locator("form button:not([type=button])").click();
   await page.waitForURL(/\/(student|staff)$/);
 }

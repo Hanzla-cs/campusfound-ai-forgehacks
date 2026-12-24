@@ -21,6 +21,12 @@ const ICONS = {
   camera: <><path d="M4 8h4l2-3h4l2 3h4v11H4z" /><circle cx="12" cy="13" r="3" /></>,
   people: <><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-8 12-8 12 0M16 5a3.5 3.5 0 0 1 0 7M18 14c2 1 3 3 3 6" /></>,
   eye: <><path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0z" /><circle cx="12" cy="12" r="3" /></>,
+  eyeOff: <><path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0z" /><circle cx="12" cy="12" r="3" /><path d="M4 20L20 4" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></>,
+  shield: <><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></>,
+  box: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></>,
+  arrow: <path d="M4 12h16M14 6l6 6-6 6" />,
   phone: <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.5" /></>,
@@ -49,7 +55,7 @@ export function ItemPicture({ category, size }: { category: CategoryName; size: 
 export function Brand({ href }: { href: string }) {
   return (
     <Link href={href} className="brand">
-      <svg aria-hidden width="22" height="28" viewBox="0 0 22 28"><path d="M6 0h10l6 6v22H0V6z" fill="#6236E8" /><circle cx="11" cy="8" r="3" fill="#fff" /><path d="M6 19l4 4 7-8" fill="none" stroke="#fff" strokeWidth="2.6" /></svg>
+      <svg aria-hidden width="22" height="28" viewBox="0 0 22 28"><path d="M6 0h10l6 6v22H0V6z" fill="var(--violet)" /><circle cx="11" cy="8" r="3" fill="#fff" /><path d="M6 19l4 4 7-8" fill="none" stroke="#fff" strokeWidth="2.6" /></svg>
       CampusFound
     </Link>
   );
