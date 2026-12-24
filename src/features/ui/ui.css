@@ -220,6 +220,10 @@
 .cf .facts .card { padding: 16px 18px; }
 .cf .facts dd { margin: 0 0 6px; font-size: 44px; white-space: nowrap; }
 .cf .facts dt { font-weight: 600; }
+.cf .facts button { font: inherit; font-weight: 600; color: var(--ink); text-align: left; border: 0; cursor: pointer; }
+.cf .facts button .code { display: block; margin: 0 0 6px; font-size: 44px; white-space: nowrap; }
+.cf .facts button:hover { box-shadow: inset 0 0 0 2px var(--violet); }
+.cf .facts button[aria-pressed="true"] { background: var(--violet); color: #fff; }
 .cf .tile .view { margin-top: 6px; display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 650; color: var(--violet); }
 .cf .segments { display: inline-flex; padding: 4px; gap: 4px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
 .cf .segments button { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--ink); cursor: pointer; }
@@ -255,6 +259,12 @@
 .cf .list { background: #fff; border-radius: 12px; }
 .cf .list li { flex-wrap: wrap; display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-top: 1px solid var(--line); }
 .cf .list li:first-child { border-top: 0; }
+/* The whole row opens the item. Other links in the row stay on top of it. */
+.cf .list .opens { position: relative; }
+.cf .list .opens a { position: relative; z-index: 1; font-weight: 650; }
+.cf .list .opens .grow > a { position: static; overflow-wrap: anywhere; }
+.cf .list .opens .grow > a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.cf .list .opens:hover { box-shadow: inset 0 0 0 2px var(--violet); border-radius: 12px; }
 .cf .status { font-size: 14px; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: var(--ground); white-space: nowrap; }
 .cf .status[data-s="unverified"] { background: var(--lilac); }
 .cf .status[data-s="reserved"], .cf .status[data-s="approved"] { background: var(--gold); }

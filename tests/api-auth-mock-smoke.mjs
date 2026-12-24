@@ -308,6 +308,8 @@ try{
  mode="membership_failure";await page("membership check fault","/auth/session",S,200,null,"We couldn’t check your access");mode="normal";
  await page("campus-wide matches are hidden until they exist","/staff/matches",F,307,"/staff");
  await page("campus-wide history is hidden until it exists","/staff/history",F,307,"/staff");
+ await page("staff can open one found item","/staff/items/"+I,F,200,null,"Found items");
+ await page("a student cannot open a found item page","/staff/items/"+I,S,200,null,"have access to this area");
  // An outage of the sign-in service is never reported as a wrong password or a lost session.
  mode="auth_busy";await signIn("too many sign-ins","staff@example.test","mock-password","/auth/sign-in?error=busy");
  for(mode of ["auth_down","auth_hangs"]){

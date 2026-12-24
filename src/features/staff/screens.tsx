@@ -152,7 +152,7 @@ export function Dashboard() {
           <ul className="minis">{ready.slice(0, 3).map((c) => <Mini key={c.id} href={`/staff/claims/${c.id}`} tag={tagNumber(c.reportId)} title={c.item.description} meta="Student makes the pass at the desk" />)}</ul>
         </Panel>
         <Panel title="Newest found items" href="/staff/items" more="Found items">
-          <ul className="minis">{items.data?.slice(0, 4).map((i) => <li key={i.id} className="mini"><ItemPicture category={i.category} size={30} /><span className="grow"><strong className="clamp">{i.description}</strong><span className="mute small">Handed in {when(i.received_at)}</span></span></li>)}</ul>
+          <ul className="minis">{items.data?.slice(0, 4).map((i) => <li key={i.id}><Link href={`/staff/items/${i.id}`} className="mini"><ItemPicture category={i.category} size={30} /><span className="grow"><strong className="clamp">{i.description}</strong><span className="mute small">Handed in {when(i.received_at)}</span></span><Icon name="next" size={18} /></Link></li>)}</ul>
         </Panel>
         {demo && <Panel title="Latest activity" href="/staff/history" more="History">
           <ul className="minis">{history?.slice(0, 4).map((e) => <li key={e.id} className="mini"><span className="grow"><strong>{e.text}</strong><span className="mute small clamp">{e.itemName}, {when(e.at)}</span></span></li>)}</ul>
@@ -169,33 +169,79 @@ export function Dashboard() {
 /** The list stops at 100, so any number counted from it does too. */
 const NewestOnly = ({ items }: { items?: InventorySummary[] }) => items && items.length >= 100 ? <p className="mute small">Counted from the newest 100 items.</p> : null;
 const ITEM_STATUS: Record<InventorySummary["status"], string> = { unverified: "Needs checking", available: "At the desk", reserved: "Reserved", returned: "Returned" };
+type Show = "today" | InventorySummary["status"];
+const SHOW: [Show, string][] = [["today", "Handed in today"], ["unverified", "Need checking"], ["available", "At the desk"], ["reserved", "Reserved for pickup"], ["returned", "Returned"]];
+const isShown = (i: InventoryRecord, show: Show) => show === "today" ? new Date(i.received_at).toDateString() === new Date().toDateString() : i.status === show;
 export function Items() {
   const when = useWhen();
   const { data, error, reload } = useLoad(allItems);
   const { data: locations } = useLoad(allLocations);
   const [query, setQuery] = useState("");
-  const shown = data?.filter((i) => `${i.description} ${i.reference} ${i.color ?? ""} ${CATEGORY_LABEL[i.category]}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const [show, setShow] = useState<Show | null>(null);
+  const shown = data?.filter((i) => (!show || isShown(i, show)) && `${i.description} ${i.reference} ${i.color ?? ""} ${CATEGORY_LABEL[i.category]}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <>
       <div className="between" style={{ flexWrap: "wrap" }}><h1>Found items</h1><Link className="btn" href="/staff/items/new">Add a found item</Link></div>
-      {data && <Facts items={[[data.filter((i) => new Date(i.received_at).toDateString() === new Date().toDateString()).length, "Handed in today"], [data.filter((i) => i.status === "unverified").length, "Need checking"], [data.filter((i) => i.status === "available").length, "At the desk"], [data.filter((i) => i.status === "reserved").length, "Reserved for pickup"], [data.filter((i) => i.status === "returned").length, "Returned"]]} />}
+      {data && <div className="facts" role="group" aria-label="Show only">{SHOW.map(([key, label]) => <button key={key} type="button" className="card" aria-pressed={show === key} onClick={() => setShow(show === key ? null : key)}><span className="code">{data.filter((i) => isShown(i, key)).length}</span>{label}</button>)}</div>}
       <label className="field" style={{ maxWidth: 420 }}>Search<input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
       {error && <ErrorNote message={error.message} retry={reload} />}
       {!data && !error && <Loading />}
-      {shown?.length === 0 && <p>{query ? "Nothing matches your search." : "No items yet. Add the first one when someone hands something in."}</p>}
+      {show && <div className="row" style={{ flexWrap: "wrap" }}><p role="status">Showing: <strong>{SHOW.find(([key]) => key === show)![1]}</strong></p><button type="button" className="btn quiet" onClick={() => setShow(null)}>Show all items</button></div>}
+      {shown?.length === 0 && <p>{query ? "Nothing matches your search." : show ? "No items here right now." : "No items yet. Add the first one when someone hands something in."}</p>}
       <NewestOnly items={data} />
       {!!shown?.length && (
         <ul className="list">
           {shown.map((i) => (
-            <li key={i.id}>
+            <li key={i.id} className="opens">
               <ItemPicture category={i.category} size={40} />
-              <div className="grow"><strong>{i.description}</strong><p className="mute small">{[i.reference, `handed in ${when(i.received_at)}`].join(", ")}</p><p className="mute small">Found {[locations?.find((l) => l.id === i.location_id)?.name, when(i.occurred_at)].filter(Boolean).join(", ")}</p></div>
+              <div className="grow"><Link href={`/staff/items/${i.id}`}>{i.description}</Link><p className="mute small">{[i.reference, `handed in ${when(i.received_at)}`].join(", ")}</p><p className="mute small">Found {[locations?.find((l) => l.id === i.location_id)?.name, when(i.occurred_at)].filter(Boolean).join(", ")}</p></div>
               {i.status === "unverified" && <Link href={`/staff/dropoff/${i.id}`} style={{ fontWeight: 650 }}>Check it</Link>}
               <span className="status" data-s={i.status}>{ITEM_STATUS[i.status]}</span>
             </li>
           ))}
         </ul>
       )}
+    </>
+  );
+}
+/** One item, however old. The hidden detail stays with the claim review, where it is compared with the proof. */
+export function FoundItem({ id }: { id: string }) {
+  const when = useWhen();
+  const { data: item, error, reload } = useLoad(useCallback((c: RecoveryClient) => c.item(id), [id]));
+  const photos = useLoad(useCallback((c: RecoveryClient) => c.photos(id), [id]));
+  const claims = useLoad(allClaims), { data: locations } = useLoad(allLocations), { data: desks } = useLoad(allDesks);
+  const back = <Link href="/staff/items" style={{ alignSelf: "flex-start", fontWeight: 650 }}>Back to found items</Link>;
+  if (!item) return !error ? <Loading /> : error.code === "NOT_FOUND" ? <><h1>Item not found</h1>{back}</> : <ErrorNote message={error.message} retry={reload} />;
+  const place = (at: string | null) => [...(locations ?? []), ...(desks ?? [])].find((l) => l.id === at)?.name;
+  const open = claims.data?.filter((c) => c.item.id === id) ?? [];
+  const facts: [string, string | null | undefined][] = [
+    ["Reference", item.reference], ["Type", CATEGORY_LABEL[item.category]], ["Color", item.color],
+    ["Found", [place(item.location_id), when(item.occurred_at)].filter(Boolean).join(", ")],
+    ["Handed in", [place(item.received_location_id), when(item.received_at)].filter(Boolean).join(", ")], ["Kept at", item.storage_location],
+  ];
+  return (
+    <>
+      {back}
+      <div className="row" style={{ flexWrap: "wrap", gap: 16 }}>
+        <ItemPicture category={item.category} size={64} />
+        <h1 className="grow" style={{ flexBasis: 240, overflowWrap: "anywhere" }}>{item.description}</h1>
+        <span className="status" data-s={item.status} style={item.status === "available" ? { background: "#fff" } : undefined}>{ITEM_STATUS[item.status]}</span>
+      </div>
+      {item.status === "unverified" && <div className="note" style={{ alignItems: "center", flexWrap: "wrap" }}><Icon name="alert" /><p className="grow"><strong>This item needs checking.</strong> Students can’t find it until you do.</p><Link className="btn" href={`/staff/dropoff/${id}`}>Check this item</Link></div>}
+      {item.status === "reserved" && <div className="note" style={{ alignItems: "center", flexWrap: "wrap" }}><Icon name="check" /><p className="grow"><strong>Reserved for its owner.</strong> The student shows a pickup pass at the desk.</p><Link className="btn" href="/staff/handover">Hand it over</Link></div>}
+      <div className="two">
+        <section className="card"><h2>Details</h2><dl className="stack" style={{ marginTop: 12 }}>{facts.filter(([, text]) => text).map(([label, text]) => <div key={label}><dt className="mute small">{label}</dt><dd style={{ margin: 0, fontSize: 18, overflowWrap: "anywhere" }}>{text}</dd></div>)}</dl></section>
+        <section className="card stack">
+          <div><h2>Photos</h2><p className="mute small">Students never see these.</p></div>
+          {photos.error && <ErrorNote message={photos.error.message} retry={photos.reload} />}
+          {!photos.data && !photos.error && <Loading />}
+          {photos.data?.length === 0 && <p>No photos were added.</p>}
+          {/* eslint-disable-next-line @next/next/no-img-element -- short-lived private links must not go through the image cache */}
+          {!!photos.data?.length && <div className="photos">{photos.data.map((p, n) => <img key={p.id} src={p.url} alt={`Photo ${n + 1} of the item`} />)}</div>}
+        </section>
+      </div>
+      {claims.error && <ErrorNote message={claims.error.message} retry={claims.reload} />}
+      {open.length > 0 && <section className="card panel"><h2>{open.length === 1 ? "Open claim" : "Open claims"}</h2><ul className="minis">{open.map((c) => <Mini key={c.id} href={`/staff/claims/${c.id}`} tag={tagNumber(c.reportId)} title={c.status === "approved" ? "Approved, waiting for pickup" : "Waiting for a decision"} meta={`Claimed ${when(c.submittedAt)}`} />)}</ul></section>}
     </>
   );
 }
