@@ -1,6 +1,6 @@
 # Acceptance suite
 
-100 scenarios for the whole app. `scenarios.mjs` and `fixtures.mjs` hold the steps, expected results and invented items. They were committed in `15c0e6f` before the first run. Don't change an expected result to get a PASS.
+100 frozen scenarios for the whole app, plus seven corrections and seven session scenarios. `scenarios.mjs` and `fixtures.mjs` hold the steps, expected results and invented items. They were committed in `15c0e6f` before the first run. Don't change an expected result to get a PASS.
 
 - `run.mjs` runs all scenarios, or only the ids you name, and writes one new file per run to `results/`. It never overwrites a file.
 - It only works against a **disposable** local Supabase stack. It creates accounts and stops containers. Never point it at the hosted project.
@@ -26,3 +26,13 @@ The candidate changed the handover page, so `cases-b.mjs` now checks the code be
 To unlock a browser after looking into the cause, the project lead runs `localStorage.removeItem("campusfound-direct-calls-halt")` in its console on the test site and reloads the page.
 
 `count-records.mjs` walks through Part 2 of the manual tests once in a disposable copy and counts the records it leaves. It needs the same settings as `run-photo.mjs`.
+
+## Integrated candidate (PR 13, 14 and 15 with the CF-B001 fix)
+
+Run on `f0b6981`: the 107 earlier scenarios gave 101 PASS, 4 FAIL, 2 BLOCKED, the same totals as `4a93273`. The seven new ones in `cases-session.mjs` (T01 to T07) all pass. Photo search 11 of 11, phone emulation 15 of 15, WebKitGTK 15 of 15.
+
+- The first full run (`4379985`) also failed A01 and R13. A01 looked for the old home heading, which PR 15 changed on purpose. R13 sent the same photo four times, and since PR 14 a repeated photo counts once. Both tests were corrected and their expected results are unchanged.
+- M02, M03 and M05 still fail without AI, and M18 and P04 are still blocked.
+- F03 still fails its frozen wording. The page now says to send the form again and that it won't be saved twice. T07 proves that.
+- T01 and T05 fail on `1ab15aa`, the same code without the fix. That file is kept in `results/`.
+- Three result files from short diagnostic runs were deleted: two of A01 with the old heading, and one where T03 counted address changes as page loads.
