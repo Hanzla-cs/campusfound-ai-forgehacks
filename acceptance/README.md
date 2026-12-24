@@ -67,3 +67,7 @@ Not run for this candidate: live Cohere (no key and no network access to it here
 All 116 scenarios on a local database with every migration: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). The same as on `2d5cb71`. Photo search 11 of 11 and phone emulation 15 of 15 on `30401a6`, which changes only documents, with a stand-in for the AI. No expected result changed. The setup now closes the safety tips for each new student through the database, because the browser no longer remembers them.
 
 Not run for this candidate: live Cohere, WebKitGTK and real phones.
+
+## Results on `9a03152` (fixes after the independent review)
+
+The same: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). Photo search 11 of 11 and phone emulation 15 of 15, with a stand-in for the AI. No expected result changed.
