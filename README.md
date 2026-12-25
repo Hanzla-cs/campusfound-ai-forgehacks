@@ -129,14 +129,37 @@ ChatGPT has no commits, because it was used outside the repository. Its part is 
   - **ChatGPT** helped with product strategy, architecture, workflow design, security requirements, development planning, testing strategy, analysis of the defects our mentor found, checks of the GitHub work and preparation for this competition.
   - **The sign-in page** follows a mockup that ChatGPT generated: its layout and most of its wording. The page was then written as code. The mockup picture and the library scene in it are not in this repository.
 - **AI in the product:** Cohere `embed-v4.0`, pre-trained.
-- **Work before the event:** submissions opened on December 20, 2026 at 12:00 PM ET.
-  - **Done before:** research, architecture, product design, roadmaps and team planning. The code credits its starting weights for matching to a team planning document, the "ForgeHacks Blueprint". The test database project was created at 9:48 AM ET that morning.
-  - **Done during the event, by our records:** all code in this repository. GitHub created the original repository at 12:39 PM ET, with a two-line README. The first application code was committed at 1:34 PM ET, and the first database migration is dated 1:37 PM ET.
-  - **What the records can't show:** whether any of that first code or database design was drafted elsewhere before 12:00 PM ET. **TO CONFIRM** by the project lead.
 - **This repository** is a copy of the team's private repository, made for judging. Commit authors, dates and order are unchanged. We changed the following in every commit, so the commit IDs are different:
   - Removed the files about running our own test site: release, backup and migration notes, tester instructions, account setup scripts, and records of the hosted tests.
   - Replaced personal email addresses, test site addresses, test account names and internal project names with neutral ones.
   - Removed links to private AI sessions from commit messages. The lines that credit Claude as a co-author are unchanged.
   - Replaced the sign-in page's background photo with a plain color picture. Its Adobe Stock license doesn't cover passing on the file.
 - **The app's source code and database migrations are identical** to our final release, apart from that picture. In the documents, `635913b` means that release. Some documents and commit messages mention files that this copy leaves out.
+- **Work before the event:** an HTML mockup, two planning documents and a database project came first. The next two sections separate them from the work done during the event.
 - **License:** none is given yet. You may read the code, but reuse needs the team's permission.
+
+### Work before the event
+
+Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already prepared the idea, the design and an early HTML mockup. The project lead described the first three items below. Their files are not in this repository.
+
+| Made before the event | What it was |
+| --- | --- |
+| Standalone HTML workflow mockup | A clickable demonstration of lost and found forms, basic rules-based matching, ownership verification, staff approval and handover. It kept temporary data in memory and used a fixed demonstration token. It had no real AI, no shared storage, no staff sign-in and no secure handover on a server |
+| Build-Ready Packet, December 16 | Product requirements, screen specifications, a conceptual database schema, permission boundaries, matching strategy, architecture and acceptance criteria |
+| Product and Execution Blueprint, December 19 | Further technical planning, research, security design and implementation strategy. The code credits its starting weights for matching to a "ForgeHacks Blueprint" |
+| Supabase test project, December 20 at 9:48 AM ET | The database project, created before submissions opened. Its first recorded migration is dated 1:37 PM ET |
+
+### Work during the event
+
+The working application was built during the event, on top of that design:
+
+- live AI matching with Cohere
+- a persistent PostgreSQL database with row-level security
+- sign-in, and separate rights for students, staff and campuses
+- private claims, and approval by two staff members for valuable items
+- single-use pickup passes and a history of every step
+- deployment to a protected test site, and the tests
+
+**What the records show:** GitHub created the original repository at 12:39 PM ET on December 20, with a two-line README. The first application code was committed at 1:34 PM ET. It held the project setup, sign-in, the first API routes, a database migration, tests and design documents.
+
+**What we checked:** the full commit history, GitHub's own times, the database's migration list and the project folder on the lead's computer, which was cloned from GitHub that afternoon. None of them shows application code from before 12:00 PM ET. These records can't show whether parts of the first commit were drafted elsewhere before then.
