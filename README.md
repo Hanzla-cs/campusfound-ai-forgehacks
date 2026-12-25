@@ -135,17 +135,18 @@ ChatGPT has no commits, because it was used outside the repository. Its part is 
   - Removed links to private AI sessions from commit messages. The lines that credit Claude as a co-author are unchanged.
   - Replaced the sign-in page's background photo with a plain color picture. Its Adobe Stock license doesn't cover passing on the file.
 - **The app's source code and database migrations are identical** to our final release, apart from that picture. In the documents, `635913b` means that release. Some documents and commit messages mention files that this copy leaves out.
-- **Work before the event:** an HTML mockup, two planning documents and a database project came first. The next two sections separate them from the work done during the event.
+- **Work before the event:** an HTML mockup, three planning documents and a database project came first. The next two sections separate them from the work done during the event.
 - **License:** none is given yet. You may read the code, but reuse needs the team's permission.
 
 ### Work before the event
 
-Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already prepared the idea, the design and an early HTML mockup. The project lead described the first three items below. Their files are not in this repository.
+Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already prepared the idea, the design and an early HTML mockup. The project lead described the first four items below. Their files are not in this repository.
 
 | Made before the event | What it was |
 | --- | --- |
 | Standalone HTML workflow mockup | A clickable demonstration of lost and found forms, basic rules-based matching, ownership verification, staff approval and handover. It kept temporary data in memory and used a fixed demonstration token. It had no real AI, no shared storage, no staff sign-in and no secure handover on a server |
 | Build-Ready Packet, December 16 | Product requirements, screen specifications, a conceptual database schema, permission boundaries, matching strategy, architecture and acceptance criteria |
+| Day 1 Build Handoff, December 16 | Instructions for the first day. By the project lead's account, it told the team not to write or set up application code before the event started |
 | Product and Execution Blueprint, December 19 | Further technical planning, research, security design and implementation strategy. The code credits its starting weights for matching to a "ForgeHacks Blueprint" |
 | Supabase test project, December 20 at 9:48 AM ET | The database project, created before submissions opened. Its first recorded migration is dated 1:37 PM ET |
 
@@ -162,4 +163,6 @@ The working application was built during the event, on top of that design:
 
 **What the records show:** GitHub created the original repository at 12:39 PM ET on December 20, with a two-line README. The first application code was committed at 1:34 PM ET. It held the project setup, sign-in, the first API routes, a database migration, tests and design documents.
 
-**What we checked:** the full commit history, GitHub's own times, the database's migration list, the project folder on the lead's computer, which was cloned from GitHub that afternoon, and the lead's Codex sessions on that computer from December 16 to 20. None of them shows application code from before 12:00 PM ET. These records can't show whether parts of the first commit were drafted elsewhere before then, for example in a ChatGPT chat.
+**No evidence of earlier application code:** the available records contain no evidence that the application itself was implemented before the event. We checked the full commit history, GitHub's own times, the database's migration list, the project folder and Codex sessions on the lead's computer, and the lead's ChatGPT history.
+
+**What this doesn't prove:** the exact time when the first application code was drafted. The records show when it was committed.
