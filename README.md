@@ -162,4 +162,4 @@ The working application was built during the event, on top of that design:
 
 **What the records show:** GitHub created the original repository at 12:39 PM ET on December 20, with a two-line README. The first application code was committed at 1:34 PM ET. It held the project setup, sign-in, the first API routes, a database migration, tests and design documents.
 
-**What we checked:** the full commit history, GitHub's own times, the database's migration list and the project folder on the lead's computer, which was cloned from GitHub that afternoon. None of them shows application code from before 12:00 PM ET. These records can't show whether parts of the first commit were drafted elsewhere before then.
+**What we checked:** the full commit history, GitHub's own times, the database's migration list, the project folder on the lead's computer, which was cloned from GitHub that afternoon, and the lead's Codex sessions on that computer from December 16 to 20. None of them shows application code from before 12:00 PM ET. These records can't show whether parts of the first commit were drafted elsewhere before then, for example in a ChatGPT chat.
