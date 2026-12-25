@@ -2,7 +2,7 @@
 // what a student or desk worker would reasonably expect, not from what the code happens to do.
 // This file is committed before the first run. A failing scenario stays FAIL: fix the product and
 // add a retest, or record why the expectation was wrong. Never edit an expectation to get a PASS.
-// The one exception so far is in `changedExpectations` at the end, with the old words and who approved it.
+// The two exceptions so far are in `changedExpectations` at the end, with the old words and who approved them.
 //
 // where: "local"  = runs fully on a disposable copy of the database
 //        "both"   = runs locally, and must be repeated on the hosted deployment
@@ -82,7 +82,7 @@ export const scenarios = [
   s("C14", CLAIM, "Rejecting a claim", "Submitted claim", "Staff reject it with a reason, the student opens the report", "The student sees it was not approved, sees no staff reason or hidden detail, and the report is open", "both"),
   s("C15", CLAIM, "A rejected claim cannot simply be repeated", "Claim rejected because the proof did not match", "The same student claims the same item again through a new report", "Refused"),
   s("C16", CLAIM, "Student withdraws a claim", "Submitted claim", "Withdraw it, then another student tries to withdraw one that is not theirs", "Own claim is withdrawn and the report reopens. The other attempt is refused"),
-  s("C17", CLAIM, "Taking back an approval", "Approved claim with a live pass and a rejected rival", "Staff revoke the approval, then try the pass, then the rival claims again", "The item is available, the pass is refused, and the rival can claim again"),
+  s("C17", CLAIM, "Taking back an approval", "Approved claim with a live pass and a rejected rival", "Staff revoke the approval, then try the pass, then the rival claims again", "The item is available, the pass is refused, and the rival's claim is back in review by itself without being approved. A second claim from the rival is refused"),
   s("C18", CLAIM, "Daily limit of 5 claims holds", "Student with six matched reports", "Send all six claims at the same moment", "Five are saved and the sixth is refused as over the limit"),
   s("C19", CLAIM, "Staff cannot decide their own claim", "Student who claimed an item and then became staff", "They try to check, approve and reject their own claim", "All refused"),
   s("C20", CLAIM, "The history is complete and cannot be changed", "Item that went from drop-off to return", "Read its history as staff, then try to edit and delete entries, even with database owner rights", "Every step is listed in order with who did it, and every change is refused"),
@@ -127,5 +127,10 @@ export const changedExpectations = {
     was: "The page does not claim success and says to reload before trying again. After a reload the item is listed once",
     why: "PR 15 made saving retry-safe. A reload starts a new form with a new key, so telling staff to reload and try again would be the riskier advice",
     approvedBy: "Project owner", on: "2026-12-24", failedUntil: "2026-12-24T01-18-32-572Z-f0b6981.json",
+  },
+  C17: {
+    was: "The item is available, the pass is refused, and the rival can claim again",
+    why: "Since 20261226000000, taking back an approval returns the claims it closed to the queue, so the rightful claimant doesn't have to notice and start over",
+    approvedBy: "Project owner", on: "2026-12-25", failedUntil: "2026-12-25T23-47-19-260Z-e11ae11.json",
   },
 };
