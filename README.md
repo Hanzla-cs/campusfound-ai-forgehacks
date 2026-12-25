@@ -27,7 +27,7 @@ A campus lost-and-found has two jobs: finding the item, and proving whose it is.
 - The server sends item descriptions and photos to Cohere's pre-trained `embed-v4.0` model and compares the results. We did not train a model.
 - It combines photo, words, place, time and color with starting weights of 40, 30, 15, 10 and 5 percent. When a signal is missing, the others are rescaled.
 - Fixed minimum scores must be passed before anything is suggested.
-- Word rules then reject contradictions. If the student names a listed brand and the desk recorded a different one, the item isn't suggested, however high the score.
+- Word rules then look for contradictions. If both descriptions name a brand on the list for that type of item, and the brands differ, the item isn't suggested, however high the score. A clearly different color holds an item back unless the rest matches closely.
 - If a text search can't reach the AI, a rules matcher in the database takes over, and the screen says so.
 - The matching code can store suggestions. It has no path to approve a claim or release an item, and proof and hidden details are never sent to the AI.
 
@@ -86,14 +86,18 @@ All rows are for the final release, `635913b`, unless the row names another vers
 - **The hosted check** used invented items, drawn photos and simulated phone sizes. A first attempt stopped early because one test account's password was refused. It had 13 passes and 2 failures. The full run followed the same evening.
 - **The 3 failures** are reworded reports that rules matching misses. The other blocked scenario needs a real Android phone.
 - **The held-out descriptions** were written by our team. That row is not campus accuracy, and it was measured before the brand and color rules were added.
-- **An outside mentor** tested an earlier version, `00d1919`, and found defects. We fixed the confirmed ones. The mentor has not retested them yet.
+- **An outside mentor** tested an earlier version, `00d1919`, and found defects. We fixed the confirmed ones. The mentor has since tested part of the final release.
+  - **Reported as passed, and the saved records agree:** wrong proof wasn't approved, a claim could be rejected and reopened, and the history was kept.
+  - **Only partly proven:** the block on repeat claims, hiding items that staff haven't checked, and the daily report limit.
+  - **Still open:** a report from the mentor about AI text matching, and the tests of privacy and competing claims.
+- **Testing by our own team** on the final release isn't finished, so it isn't counted here.
 
 ## Known limitations
 
 - No real phone has been tested, and nobody has been timed using Quick Drop-off.
 - Item descriptions and photos go to Cohere. The training opt-out isn't available on our trial account, so don't use real student data.
 - AI can suggest a lookalike. A match score doesn't show who the owner is.
-- The brand and color rules use fixed word lists. A report that names only another object's brand, such as "headphones left next to a Dell monitor", can hide the right item.
+- The brand and color rules use fixed word lists. A report that names only another object's brand, such as "headphones left next to a Dell monitor", can hide the right item. The lists also depend on the type of item. Dell isn't on the list for bags, so a report of a Dell backpack can still bring up a Samsonite bag.
 - AI usage limits are kept in each server's memory, so they aren't a firm spending cap.
 - Staff can't correct an item's description or found date after saving it.
 
