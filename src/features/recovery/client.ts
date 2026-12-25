@@ -166,7 +166,7 @@ export function neededChecks(risk: Risk, flags: Flag[]): Check[] {
   return checks;
 }
 export const needsTwoPeople = (risk: Risk, flags: Flag[], recordedByMe: boolean) =>
-  risk === "high" || flags.includes("duplicate_evidence") || (risk === "medium" && recordedByMe);
+  risk === "high" || flags.length > 0 || (risk === "medium" && recordedByMe);
 
 /** Pickup codes are 64 characters, so people may type or paste them with spaces. */
 export const cleanCode = (raw: string) => raw.replace(/[\s-]/g, "").toLowerCase();

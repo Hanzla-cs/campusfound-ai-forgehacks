@@ -15,14 +15,14 @@ const observed = [
   { version: "20261224072631", sha256: "50eb56ef5276d429db60d87579faf2651636a4ddb7f115ea7505490944c728f2" },
   { version: "20261225003356", sha256: "f06a3c98238add92ae3f071f4fae1188b47f9dd0af51af0e931cddf9d2c643db" },
 ];
-// Tested locally only. It needs the project owner's own approval once the new app is stable. It waits outside supabase/migrations, where no
-// migration command can find it.
-const waiting = "20261224080000_require_request_key.sql";
+// Tested locally only. Each needs the project owner's own approval. They wait outside supabase/migrations, where no migration command can
+// find them.
+const waiting = ["20261224080000_require_request_key.sql", "20261226000000_contested_claims_need_two.sql"];
 const release = ["20261224072429", "20261224072544", "20261224072631", "20261225003356"];
 test("every migration of this release has a way back", async () => {
   const reversible = (await readdir("supabase/migrations")).filter((x) => release.some((v) => x.startsWith(v))).sort();
-  assert.deepEqual((await readdir("supabase/rollback")).sort(), [...reversible, waiting].sort());
-  assert.deepEqual(await readdir("supabase/pending"), [waiting]);
+  assert.deepEqual((await readdir("supabase/rollback")).sort(), [...reversible, ...waiting].sort());
+  assert.deepEqual((await readdir("supabase/pending")).sort(), waiting);
 });
 test("the nine hosted migrations are unchanged, and no other can be applied by accident", async () => {
   const dir="supabase/migrations";

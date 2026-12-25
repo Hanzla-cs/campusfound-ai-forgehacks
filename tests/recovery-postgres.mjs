@@ -171,9 +171,9 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
   const run = async (path) => { const result = await capture(connection(), await readFile("supabase/" + path + ".sql", "utf8")); assert.equal(result.code, 0, path + result.errors); };
   for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) await run("migrations/" + name);
-  // The state before this release, then its five migrations forward, back and forward again. test-database has the first four. The last one waits in supabase/pending.
-  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261225003356_mentor_corrections", "20261224080000_require_request_key"];
-  const forward = (name) => run((name === release.at(-1) ? "pending/" : "migrations/") + name);
+  // The state before this release, then its six migrations forward, back and forward again. test-database has the first four. The last two wait in supabase/pending.
+  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261225003356_mentor_corrections", "20261226000000_contested_claims_need_two", "20261224080000_require_request_key"];
+  const forward = (name) => run((release.indexOf(name) > 3 ? "pending/" : "migrations/") + name);
   const shapes = [await shape()];
   for (const name of release) { await forward(name); shapes.push(await shape()); }
   assert.equal(new Set(shapes).size, release.length + 1, "each migration changes something the comparison can see");
@@ -234,6 +234,9 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
 
   await t.test("two approval attempts produce exactly one reservation and reject the other", async () => {
     await fails(call("cf_review_claim", campus, literal(primary.id), "'approve'", "array['details_match']"), staff, "CF409");
+    // Each claim has a colleague's check, so either approval is allowed on its own.
+    await sql(allChecks(primary.id, "verify"), secondStaff);
+    await sql(allChecks(competing.id, "verify"), staff);
     const outcomes = await race([approve(primary.id), staff], [approve(competing.id), secondStaff]);
     assert.equal(oneWinner(outcomes), "approved");
     winner = outcomes[0].code === 0 ? { ...primary, owner: student } : { ...competing, owner: otherStudent };
@@ -326,7 +329,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.equal(await sql(call("cf_cancel_claim", campus, literal(claim), "'revoke'"), staff), "rejected");
     await fails(redeem(issued), staff, "CF409");
     assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "available");
-    assert.equal(await sql("select status from public.claims where id=" + literal(secondClaim)), "rejected");
+    assert.equal(await sql("select status from public.claims where id=" + literal(secondClaim)), "submitted", "the claim closed by this approval is in the queue again");
     assert.equal(await sql(call("cf_close_report", campus, literal(first.report)), student), "closed");
   });
 
@@ -369,7 +372,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.equal(await sql("select count(*) from public.case_events where event_kind='claim_approved' and entity_id=" + literal(claim)), "1");
   });
 
-  await t.test("a new rival voids earlier attestations, and revocation lets the bypassed rival claim again", async () => {
+  await t.test("a new rival voids earlier attestations, and revocation puts the bypassed rival back in the queue", async () => {
     const label = "Graphite tablet folio sleeve";
     const itemId = await makeItem("electronics", label);
     const first = await makeReport(student, "electronics", label);
@@ -391,7 +394,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     assert.deepEqual([await seen(second.report, otherStudent), await seen(second.report, staff), await seen(first.report, student)], ["0", "1", "1"]);
     await newDay();
     assert.match(await sql(submit(first.report, first.candidate), student), /^[a-f0-9-]{36}$/);
-    assert.match(await sql(submit(third.report, third.candidate, "Third account of the item"), thirdStudent), /^[a-f0-9-]{36}$/);
+    assert.equal(await sql("select status from public.claims where id=" + literal(newcomer)), "submitted", "the bypassed claim came back by itself");
     await fails(submit(third.report, third.candidate), thirdStudent, "CF409");
     assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "available");
   });
@@ -657,6 +660,107 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     await sql(allChecks(console_, "verify"), staff);
     assert.equal(await sql(approve(console_), secondStaff), "approved");
     await fails("select cf_recovery.recorded_by(c, c.claimant_id) from public.claims c", staff, "42501");
+  });
+
+  const contested = async (category, label) => {
+    await newDay();
+    const itemId = await makeItem(category, label);
+    const wrong = await makeReport(otherStudent, category, label), right = await makeReport(student, category, label);
+    return { itemId, wrong: { ...wrong, id: await sql(submit(wrong.report, wrong.candidate, "A green dinosaur sticker inside the front pocket"), otherStudent) },
+      right: { ...right, id: await sql(submit(right.report, right.candidate, "Small yellow star sticker inside the front pocket"), student) } };
+  };
+  const state = (claim) => sql("select c.status || ':' || r.status || ':' || f.status from public.claims c join public.lost_reports r on r.id=c.report_id "
+    + "join public.found_items f on f.id=c.found_item_id where c.id=" + literal(claim));
+  const reasons = (claim) => sql("select string_agg(reason_code || '@' || case actor_id when " + literal(staff) + " then '1' else '2' end, ' ' order by created_at) "
+    + "from public.verification_events where claim_id=" + literal(claim));
+
+  await t.test("incident of 25 December: one person can't approve the wrong rival, whatever they do to the other claim", async () => {
+    const { wrong, right } = await contested("bags", "Black knapsack with brown leather straps");
+    await sql(allChecks(right.id, "verify"), staff);
+    await fails(approve(wrong.id), secondStaff, "CF409");
+    assert.deepEqual([await state(wrong.id), await state(right.id)], ["submitted:claim_pending:available", "submitted:claim_pending:available"]);
+    // Rejecting the rival first is no way around it.
+    await sql(reject(right.id), secondStaff);
+    await fails(approve(wrong.id), secondStaff, "CF409");
+    await sql(allChecks(wrong.id, "verify"), secondStaff);
+    await fails(approve(wrong.id), secondStaff, "CF409");
+    await sql(reopen(right.id), staff);
+    await sql(allChecks(right.id, "verify"), staff);
+    assert.equal(await sql(approve(right.id), secondStaff), "approved");
+    assert.equal(await reasons(right.id), "checks_verified:competing_claim@1 evidence_mismatch@2 claim_reopened@1 checks_verified:competing_claim@1 checks_approved:competing_claim@2");
+    assert.equal(await state(wrong.id), "rejected:open:reserved");
+  });
+
+  await t.test("cheap items need two people too once they are contested, and a claim its student took back stops counting", async () => {
+    const { wrong, right } = await contested("bottles", "Hammered flask with pelican stamp");
+    await fails(approve(right.id), secondStaff, "CF409");
+    await sql(call("cf_cancel_claim", campus, literal(wrong.id), "'withdraw'"), otherStudent);
+    assert.equal(await sql(approve(right.id), secondStaff), "approved");
+  });
+
+  await t.test("nobody vouches for two owners: only a person's latest check of an item counts", async () => {
+    const { wrong, right } = await contested("clothing", "Mohair cardigan with acorn buttons");
+    await sql(allChecks(wrong.id, "verify"), staff);
+    await sql(allChecks(right.id, "verify"), staff);
+    await fails(approve(wrong.id), secondStaff, "CF409");
+    await sql(allChecks(wrong.id, "verify"), staff); // And back again.
+    await fails(approve(right.id), secondStaff, "CF409");
+    await sql(allChecks(right.id, "verify"), staff);
+    assert.equal(await sql(approve(right.id), secondStaff), "approved");
+  });
+
+  await t.test("taking back a wrong approval returns the bypassed claims to the queue and approves nobody", async () => {
+    const { itemId, wrong, right } = await contested("bags", "Suede duffel with heron clasp");
+    const third = await makeReport(thirdStudent, "bags", "Suede duffel with heron clasp");
+    const judged = await sql(submit(third.report, third.candidate, "A blue ribbon on the handle"), thirdStudent);
+    await sql(reject(judged), staff);
+    await sql(allChecks(wrong.id, "verify"), staff);
+    assert.equal(await sql(approve(wrong.id), secondStaff), "approved");
+    const pass = await sql("select token from public.cf_issue_pickup(" + campus + "," + literal(wrong.id) + ")", otherStudent);
+    const revoke = [call("cf_cancel_claim", campus, literal(wrong.id), "'revoke'"), staff];
+    assert.equal(oneWinner(await race(revoke, [revoke[0], secondStaff])), "rejected");
+    await fails(redeem(pass), staff, "CF409");
+    assert.equal(await state(right.id), "submitted:claim_pending:available");
+    assert.equal(await sql("select coalesce(decision_by::text,'none') from public.claims where id=" + literal(right.id)), "none");
+    assert.equal(await state(judged), "rejected:open:available", "a claim whose proof was judged stays closed");
+    assert.equal(await state(wrong.id), "rejected:open:available");
+    assert.equal(await sql("select count(*) from public.case_events where event_kind='claim_reopened' and entity_id=" + literal(right.id)), "1");
+    await fails(approve(right.id), staff, "CF409");
+    await sql(allChecks(right.id, "verify"), staff);
+    assert.equal(await sql(approve(right.id), secondStaff), "approved");
+    assert.ok((await sql(redeem(await issue(right.id)), staff)).includes(right.id));
+    assert.equal(await sql("select status from public.found_items where id=" + literal(itemId)), "returned");
+
+    // A student who closed the report since is left alone.
+    const next = await contested("bags", "Wicker pannier with magpie buckle");
+    await sql(allChecks(next.wrong.id, "verify"), staff);
+    await sql(approve(next.wrong.id), secondStaff);
+    await sql(call("cf_close_report", campus, literal(next.right.report)), student);
+    await sql(call("cf_cancel_claim", campus, literal(next.wrong.id), "'revoke'"), staff);
+    assert.equal(await state(next.right.id), "rejected:closed:available");
+  });
+
+  await t.test("no pass and no handover on an approval that lacks its second person, however it came about", async () => {
+    const { itemId, wrong, right } = await contested("bags", "Tweed holdall with lobster hook");
+    // An approval as the rules allowed it before this migration.
+    const old = (claim) => sql("update public.claims set status='approved',decision_by=" + literal(secondStaff) + ",decided_at=clock_timestamp() where id=" + literal(claim)
+      + "; update public.found_items set status='reserved' where id=" + literal(itemId));
+    await sql(reject(right.id), staff);
+    await old(wrong.id);
+    const ask = "select token from public.cf_issue_pickup(" + campus + "," + literal(wrong.id) + ")";
+    await fails(ask, otherStudent, "CF409");
+    const secret = "c".repeat(64);
+    const forge = "insert into public.handover_authorizations(institution_id,claim_id,found_item_id,token_digest,expires_at) values ("
+      + [campus, literal(wrong.id), literal(itemId), "encode(sha256(convert_to(" + literal(secret) + ",'UTF8')),'hex')", "now()+interval '10 minutes'"].join(",") + ")";
+    await fails(forge, undefined, "CF409");
+    // A pass that was already out when the rule arrived.
+    await sql("alter table public.handover_authorizations disable trigger cf_pass_needs_approval");
+    try { await sql(forge); } finally { await sql("alter table public.handover_authorizations enable trigger cf_pass_needs_approval"); }
+    await fails(redeem(secret), staff, "CF409");
+    assert.equal(await state(wrong.id), "approved:claim_pending:reserved", "a refused handover leaves nothing half done");
+    assert.equal(await sql("select count(*) from public.handover_authorizations where consumed_at is not null and claim_id=" + literal(wrong.id)), "0");
+    await sql(call("cf_cancel_claim", campus, literal(wrong.id), "'revoke'"), staff);
+    for (const name of ["needs_two(c, c.claimant_id)", "standing_checks(c)"]) await fails("select cf_recovery." + name + " from public.claims c", staff, "42501");
   });
 
   await t.test("one key saves one record, also when the copies arrive together", async () => {
