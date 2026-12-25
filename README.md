@@ -89,8 +89,10 @@ All rows are for the final release, `635913b`, unless the row names another vers
 - **An outside mentor** tested an earlier version, `00d1919`, and found defects. We fixed the confirmed ones. The mentor has since tested part of the final release.
   - **Reported as passed, and the saved records agree:** wrong proof wasn't approved, a claim could be rejected and reopened, and the history was kept.
   - **Only partly proven:** the block on repeat claims, hiding items that staff haven't checked, and the daily report limit.
-  - **Still open:** a report from the mentor about AI text matching, and the tests of privacy and competing claims.
-- **Testing by our own team** on the final release isn't finished, so it isn't counted here.
+  - **Reported as passed, not confirmed by us:** staff saw a warning about competing claims, compared the proof side by side and opened the other claim. The records show the two claims and a first staff check, but not what was on the screen. The mentor also reported that one account couldn't open another's pages. A refused visit leaves no record.
+  - **Not run by the mentor:** the automatic rejection of the losing claim. The saved records show it working once for a member of our team, on another item.
+  - **Still open:** the mentor's reports about AI matching. In one, a photo of an unrelated item was reported to show "Strong visual similarity" to a backpack. We haven't reproduced it or found the cause. In a second try, the mentor reported no match, and the server logs show a finished photo comparison.
+- **Testing by our own team** on the final release isn't finished, so it isn't counted in the table.
 
 ## Known limitations
 
