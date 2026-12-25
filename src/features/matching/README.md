@@ -15,7 +15,7 @@ Server-only item matching and ranking engine implementing `MatchingEngine` from 
 | `rate-limit.ts` | In-memory sliding-window `ProviderRateLimiter` + `RateLimitedEmbeddingProvider` placed beneath `CachedEmbeddingProvider` so cache hits stay free while outbound HTTP requests are capped (default 30/min, 200/hr per provider). |
 | `provider-chain.ts` | Builds the ordered Cohere then OpenAI chain with a separate call budget for each. |
 | `scoring.ts` | Strict `MatchInput` pre-filter, cosine similarity, color alias/family scoring, dynamic weight renormalization over available signals, multimodal contradiction + anti-fishing content floor, top-3 cap, and factual `reasons[]`. |
-| `attributes.ts` | Makers and colors named in a description, and whether two descriptions contradict each other. The same lists are in `20261224075000`; `tests/attributes.test.ts` compares them. |
+| `attributes.ts` | Makers and colors named in a description, and whether two descriptions contradict each other. The same lists are in `20261225003356`; `tests/attributes.test.ts` compares them. |
 | `rules.ts` | Deterministic `rules_only` baseline (`rules-v1` / `rules-v1-fallback`) aligned with `rules-v2` specificity (excludes stopwords, color adjectives, and bare category-echo words; requires >=2 shared specific words or 1 + color/location). |
 | `engine.ts` | `CampusFoundMatchingEngine` orchestrating `Cohere -> OpenAI -> rules_only` (or explicit `unavailable`), withholding any pair with photos on both sides that could not be compared. |
 | `integration.ts` | Safe DB-row projection adapters (`buildMatchingRequestFromRows`, `toMatchCandidatePersistenceRows`) that strip non-available items, user IDs, and private evidence without performing DB writes. |
@@ -135,7 +135,7 @@ The 100 synthetic cases give the same result before and after, by rules: 62 of 6
 
 The search without AI, on a local PostgreSQL 17 with near-identical bags, in seconds per search:
 
-| Report | Items | Before `20261224075000` | With it |
+| Report | Items | Before `20261225003356` | With it |
 | --- | --- | --- | --- |
 | Names a maker and a part color | 300 | 0.28 | 0.65 |
 | | 900 | 0.73 | 1.9 |

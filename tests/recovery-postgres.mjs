@@ -171,13 +171,14 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
   const run = async (path) => { const result = await capture(connection(), await readFile("supabase/" + path + ".sql", "utf8")); assert.equal(result.code, 0, path + result.errors); };
   for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) await run("migrations/" + name);
-  // The state before this release, then its five migrations forward, back and forward again. test-database has the first three.
-  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261224075000_mentor_corrections", "20261224080000_require_request_key"];
+  // The state before this release, then its five migrations forward, back and forward again. test-database has the first four. The last one waits in supabase/pending.
+  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261225003356_mentor_corrections", "20261224080000_require_request_key"];
+  const forward = (name) => run((name === release.at(-1) ? "pending/" : "migrations/") + name);
   const shapes = [await shape()];
-  for (const name of release) { await run("migrations/" + name); shapes.push(await shape()); }
+  for (const name of release) { await forward(name); shapes.push(await shape()); }
   assert.equal(new Set(shapes).size, release.length + 1, "each migration changes something the comparison can see");
   for (let n = release.length; n-- > 0;) { await run("rollback/" + release[n]); assert.equal(await shape(), shapes[n], "rollback of " + release[n]); }
-  for (const name of release) await run("migrations/" + name);
+  for (const name of release) await forward(name);
   assert.equal(await shape(), shapes.at(-1));
   // The last one waits until the new app is live. Until its own test, everything runs as during the changeover.
   await run("rollback/" + release.at(-1));
@@ -1009,7 +1010,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
   await t.test("after the changeover nothing can be saved without a key, and the way back works", async () => {
     await newDay();
     const last = "20261224080000_require_request_key", key = (n) => literal("abcdabcd-0000-4000-8002-" + String(n).padStart(12, "0")), before = await shape();
-    const refused = async (why) => { const r = await capture(connection(), await readFile("supabase/migrations/" + last + ".sql", "utf8")); assert.notEqual(r.code, 0); assert.match(r.errors, why); assert.equal(await shape(), before); };
+    const refused = async (why) => { const r = await capture(connection(), await readFile("supabase/pending/" + last + ".sql", "utf8")); assert.notEqual(r.code, 0); assert.match(r.errors, why); assert.equal(await shape(), before); };
     const report = (...k) => [call("cf_create_lost_report", campus, "'bags'", "'Jute satchel'", "null", "null", "now()", ...k), thirdStudent];
     const found = (...k) => [call("cf_register_found_item", campus, "'bags'", "'Jute satchel'", "null", "null", "now()", "'Bead inside'", "null", ...k), staff];
     const intake = (...k) => [call("cf_quick_intake", campus, "'bags'", literal(desk), "true", "null", "null", "null", "null", "null", ...k), staff];
@@ -1021,7 +1022,7 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     await sql(...intake()); // Both are in use, and the old one is newer.
     await refused(/\b55000\b/);
     await sql(...report(key(2)));
-    await run("migrations/" + last);
+    await run("pending/" + last);
     const saves = [report, found, intake, claim];
     for (const [n, save] of saves.entries()) {
       const [statement, user] = save();

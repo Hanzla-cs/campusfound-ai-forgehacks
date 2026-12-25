@@ -1,4 +1,4 @@
--- Takes back 20261224075000_mentor_corrections. Roll the app back first. Needs the project owner's approval, like a migration.
+-- Takes back 20261225003356_mentor_corrections. Roll the app back first. Needs the project owner's approval, like a migration.
 -- Loses which suggestions students ruled out, so they can come back, and who has seen the safety tips, so they show once more. Claims, items, reports and their history stay as they are.
 begin;
 set local lock_timeout = '5s';
