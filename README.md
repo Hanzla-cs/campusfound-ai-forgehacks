@@ -135,12 +135,12 @@ ChatGPT has no commits, because it was used outside the repository. Its part is 
   - Removed links to private AI sessions from commit messages. The lines that credit Claude as a co-author are unchanged.
   - Replaced the sign-in page's background photo with a plain color picture. Its Adobe Stock license doesn't cover passing on the file.
 - **The app's source code and database migrations are identical** to our final release, apart from that picture. In the documents, `635913b` means that release. Some documents and commit messages mention files that this copy leaves out.
-- **Work before the event:** an HTML mockup, three planning documents and a database project came first. The next two sections separate them from the work done during the event.
+- **Work before the event:** an HTML mockup, three planning documents and a database project came first. The next sections separate them from the work done during the event.
 - **License:** none is given yet. You may read the code, but reuse needs the team's permission.
 
 ### Work before the event
 
-Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already prepared the idea, the design and an early HTML mockup. The project lead described the first four items below. Their files are not in this repository.
+Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already prepared the idea, the design and an early HTML mockup. We read the source of the HTML mockup. The three planning documents are described by the project lead. None of these files is in this repository.
 
 | Made before the event | What it was |
 | --- | --- |
@@ -149,6 +149,17 @@ Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already pre
 | Day 1 Build Handoff, December 16 | Instructions for the first day. By the project lead's account, it told the team not to write or set up application code before the event started |
 | Product and Execution Blueprint, December 19 | Further technical planning, research, security design and implementation strategy. The code credits its starting weights for matching to a "ForgeHacks Blueprint" |
 | Supabase test project, December 20 at 9:48 AM ET | The database project, created before submissions opened. Its first recorded migration is dated 1:37 PM ET |
+
+### What carried over from the mockup
+
+We compared the mockup's source (6,453 bytes, dated December 16 by the project lead) with the first application commit, the final release and the file versions in the history between them.
+
+- **Code:** we found no copied functions, markup or screen text. The only matching code is common patterns, such as sorting by score or a three-column grid.
+- **Colors: three were reused exactly.** `#6236e8` (purple), `#19182e` (dark ink) and `#f6f5fc` (pale background) are in `src/app/globals.css` from the first application commit to the final release. They style the home page. The student and staff screens use their own palette, with a similar purple.
+- **Name:** "CampusFound AI" is the same. The mockup's tagline was different.
+- **Workflow: the same basic design.** Both go from a report to a suggested match, a private detail, staff approval and handover, and both keep a log of events. The mockup and the app's API document both say that a match score is not the probability of ownership. In the first application commit, only lost reports, found items and the event log worked. It had database tables and documents for the later steps, which were built in later commits.
+- **Matching rules: the same idea, written again.** The mockup gave 50 points for the same name, 30 for the category and 20 for the place, and needed 70. The app's rules use word overlap, color, place and time, with other weights and another minimum. The AI matching has no counterpart in the mockup.
+- **Not carried over:** the fixed pickup code, the sample "blue sticker" detail and the automatic check of that detail. In the app, staff compare the proof, and each pickup pass is random and works once.
 
 ### Work during the event
 
