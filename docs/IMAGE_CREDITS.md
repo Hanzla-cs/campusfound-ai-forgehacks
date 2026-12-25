@@ -1,7 +1,13 @@
 # Image credits
 
-| File | Source | License |
-|---|---|---|
-| `public/images/campus-library.webp`, on the sign-in page | Adobe Stock 522722898, "Young students studying inside university library", from the free collection. Cropped and compressed. | Adobe Stock standard license, taken on December 24, 2026 through the project owner's connected Adobe account. It covers use on the site. It doesn't cover passing on the photo by itself, so replace it before the repository is made public. |
+Every image file in this repository was made by the team and may be passed on with it.
 
-The students in it are seen from behind, and it doesn't show a campus that uses CampusFound.
+| File | Source | Third-party rights |
+|---|---|---|
+| `public/icons/icon-192.png`, `public/icons/icon-512.png`, `src/app/apple-icon.png` | The CampusFound tag logo. The same shape is drawn as code in `src/features/ui/parts.tsx` | None known |
+| `public/images/campus-library.webp`, on the sign-in page | A plain color gradient made for this copy. The team's own site uses an Adobe Stock photo here, which can't be passed on as a file | None |
+
+- **Drawings in the app** are SVG shapes written in `src/features/ui/parts.tsx`.
+- **The font** is Archivo, under the SIL Open Font License. The build downloads it from Google Fonts, and it isn't stored here.
+- **Test photos** are drawn by the test code. No photograph is stored here.
+- **The demo video** shows two photos by Justin See (koalazymonkey) under CC BY 2.0, resized. They are not in this repository.

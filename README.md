@@ -2,75 +2,131 @@
 
 **Find. Verify. Recover.**
 
-> ForgeHacks December 2026 | Four-person team | Development in progress
+ForgeHacks December 2026, Open Innovation track, team of four.
 
-## Overview
-CampusFound AI is an intelligent institutional property recovery, ownership verification and fraud prevention platform. A student-facing mobile PWA connects with a university-facing staff dashboard through one secure backend. AI ranks possible matches, private evidence supports verification, authorized staff approves recovery, and deterministic backend rules enforce release.
+CampusFound helps a campus desk return lost property to the right person. AI suggests which found item matches a student's report. Private proof and staff approval decide who gets it, and a single-use pass controls the handover.
 
-## Mission
-Make lost-property recovery faster, safer and more accountable through artificial intelligence, verified ownership and trusted institutional workflows.
+It is a working prototype on synthetic data. No campus has used it or endorsed it.
 
-## Positioning
-CampusFound AI is not a conventional lost-and-found noticeboard. It is a planned end-to-end institutional recovery platform for students, campus security and student services. Initial validation uses synthetic data and does not imply university endorsement or pilot authorization.
+## The problem
 
-## Planned core features
-- Lost and found reporting; staff-confirmed physical custody.
-- Multimodal image and text matching with contextual location, time and item characteristics; explainable ranking and no-match handling.
-- Private ownership evidence; conflicting and duplicate claim review; human approval.
-- Deterministic authorization, atomic reservation and single-use expiring QR handover (manual staff confirmation if QR is not safely ready).
-- Digital chain of custody, restricted audit logs and institutional data isolation.
-- Mobile-first student PWA and desktop-first staff command center.
+A campus lost-and-found has two jobs: finding the item, and proving whose it is. A public noticeboard helps with the first and hurts the second. Once everyone can read "black backpack, library", anyone can claim it.
 
-## Planned technology stack
-| Layer | Technology |
-| --- | --- |
-| Application | Next.js, TypeScript, Tailwind CSS, responsive PWA |
-| Data and identity | Supabase PostgreSQL, Auth, private Storage, RLS |
-| Matching | Server-side multimodal embeddings, contextual scoring and honest semantic/rules fallback |
-| Security | Deterministic database transitions, scoped roles, role/campus authorization |
-| Deployment | Vercel; GitHub feature branches and pull requests |
+## How a recovery works
 
-AI suggests. Evidence verifies. Authorized staff decides. The backend enforces. No model may approve claims or release items.
+1. Staff receive the item and record a hidden detail that students never see.
+2. The student describes the loss in their own words and can add a photo for one search.
+3. The system suggests up to three items, or says there is no match.
+4. The student claims an item and sends proof that only desk staff can read.
+5. Staff compare the proof with the hidden detail. Electronics, wallets, keys and "something else" need two different staff members. For bags and clothing, whoever recorded the item can't approve the claim alone.
+6. The approved student gets a pickup pass that lasts ten minutes and works once.
+7. Staff check identity in person and confirm. The case history records each step.
 
-## Team workstreams
-| Owner | Branch | Responsibilities |
-| --- | --- | --- |
-| Hanzla — Project Lead | feat/core-backend | Architecture, database, authentication, claims, security, integration, business strategy, presentation |
-| Member 2 — AI Engineer | feat/ai-matching | Multimodal matching, context/ranking, fallback and evaluation |
-| Member 3 — UI Engineer | feat/mobile-web-ui | Student mobile PWA, staff web dashboard, API integration and responsive UX |
-| Member 4 — QA Support | docs/qa-support | Synthetic item photos, assigned manual tests, bug notes and demo materials |
+## How AI is used
 
-## Development workflow
-1. Clone the repository and switch to your assigned branch. Never make routine feature commits directly to main.
-2. Keep changes scoped to your workstream. Coordinate schema and shared API contracts with Hanzla before changing them.
-3. Push feature branches and open pull requests targeting main. Include what changed, verification evidence and known limitations.
-4. The project lead reviews and merges after integration/security checks. Communicate blockers immediately; daily 15-minute check-in.
-5. Never commit secrets, real student data, identity documents or private ownership evidence. Copy .env.example to a local .env.local and configure only approved credentials.
+- The server sends item descriptions and photos to Cohere's pre-trained `embed-v4.0` model and compares the results. We did not train a model.
+- It combines photo, words, place, time and color with starting weights of 40, 30, 15, 10 and 5 percent. When a signal is missing, the others are rescaled.
+- Fixed minimum scores must be passed before anything is suggested.
+- Word rules then reject contradictions. If the student names a listed brand and the desk recorded a different one, the item isn't suggested, however high the score.
+- If a text search can't reach the AI, a rules matcher in the database takes over, and the screen says so.
+- The matching code can store suggestions. It has no path to approve a claim or release an item, and proof and hidden details are never sent to the AI.
 
-## Delivery milestones (MST)
-- Dec 20: Working foundation and initial integration; six-hour checkpoint.
-- Dec 22: Complete recovery workflow.
-- Dec 23: Security, AI evaluation and integration testing.
-- Dec 24: Stable release and feature freeze.
-- Dec 25–26: Final regression, pitch and demo.
-- Dec 27: Submit before 10 AM MST.
+## Try it without any keys
 
-## Status and disclosure
-Repository initialized during the event. See Phase 1 development foundation below for the current status; deployment, live database integration, AI metrics and institutional adoption are not yet verified. Pre-event research and design must be disclosed accurately; preserve event-period commit history. Production data requires institutional approval and privacy/security review.
+You need Node.js 24.
 
-## Phase 1 development foundation
-The feature branch now contains a Next.js scaffold, shared typed contracts, SQL migration, development sign-in, identity API, student report and staff custody-intake APIs. Full AI ranking, UI/PWA, claims and secure handover are reserved for the next phase. No actual recovery/AI metrics are claimed.
+1. Run `npm ci`.
+2. Create a file named `.env.local` in the project folder with this one line:
+
+   ```
+   NEXT_PUBLIC_CF_DEMO=1
+   ```
+
+3. Run `npm run dev`.
+
+Open http://localhost:3000/student for the student side and http://localhost:3000/staff for the campus desk. The sign-in page doesn't work in this mode, because there is no database. This demo mode uses invented data and simple rules, **not** live AI, and the data stays in your browser.
+
+## Run the full app
+
+Start with an empty Supabase project of your own.
+
+1. Run the nine files in `supabase/migrations` in filename order. Leave out the file in `supabase/pending`.
+2. Create test accounts and data by following [Supabase setup](docs/SUPABASE_SETUP.md).
+3. Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Remove `NEXT_PUBLIC_CF_DEMO` if you set it.
+4. For live AI matching, also set `COHERE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `CF_AI_MATCHING=on`. Without them the app uses rules matching.
+5. Run `npm run dev`.
+
+Never commit keys or real student data.
+
+## Checks
 
 ```sh
-npm ci
-# Copy .env.example to .env.local; configure dedicated test project locally.
-npm run dev
 npm run typecheck
 npm run lint
 npm test
 npm run build
 ```
 
-See [Supabase setup](docs/SUPABASE_SETUP.md), [API contracts](docs/API_CONTRACTS.md), [team handoff](docs/TEAM_HANDOFF.md), [architecture](docs/ARCHITECTURE.md), [database schema](docs/DATABASE_SCHEMA.md), [security model](docs/SECURITY_MODEL.md), [recovery workflow](docs/RECOVERY_WORKFLOW.md), and [QA checklist](docs/QA_CHECKLIST.md).
+GitHub Actions also runs the PostgreSQL recovery and race tests.
 
-Local embedded PostgreSQL tests validate migration/role behavior with a synthetic auth adapter. They do not replace actual Supabase login, hosted storage and independent device tests. Keep all demo data synthetic and all credential files untracked.
+## Results so far
+
+All rows are for the final release, `635913b`, unless the row names another version.
+
+| Test | Where | Result |
+| --- | --- | --- |
+| Unit tests | Release code | 172 of 172 passed |
+| Database and race tests | Local PostgreSQL | 34 of 34 passed |
+| 116 acceptance scenarios | Local copy, rules matching without AI | 111 passed, 3 failed, 2 blocked |
+| Hosted check | Protected test site, live Cohere | 56 of 56 passed, in one run |
+| The 3 failed scenarios and 1 blocked one, with live Cohere | Script on an earlier version, `ebc2bed` | 4 of 4 passed, one try each |
+| Held-out descriptions, live Cohere | Script on an earlier version, `93146f5` | 52 of 52 found, 0 of 28 wrong suggestions |
+
+- **An AI coding assistant wrote and ran these tests.** They are not independent.
+- **The hosted check** used invented items, drawn photos and simulated phone sizes. A first attempt stopped early because one test account's password was refused. It had 13 passes and 2 failures. The full run followed the same evening.
+- **The 3 failures** are reworded reports that rules matching misses. The other blocked scenario needs a real Android phone.
+- **The held-out descriptions** were written by our team. That row is not campus accuracy, and it was measured before the brand and color rules were added.
+- **An outside mentor** tested an earlier version, `00d1919`, and found defects. We fixed the confirmed ones. The mentor has not retested them yet.
+
+## Known limitations
+
+- No real phone has been tested, and nobody has been timed using Quick Drop-off.
+- Item descriptions and photos go to Cohere. The training opt-out isn't available on our trial account, so don't use real student data.
+- AI can suggest a lookalike. A match score doesn't show who the owner is.
+- The brand and color rules use fixed word lists. A report that names only another object's brand, such as "headphones left next to a Dell monitor", can hide the right item.
+- AI usage limits are kept in each server's memory, so they aren't a firm spending cap.
+- Staff can't correct an item's description or found date after saving it.
+
+## Built with
+
+Next.js 16, React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, sign-in and private storage), Cohere and Vercel.
+
+Images and fonts: [image credits](docs/IMAGE_CREDITS.md).
+
+More detail: [architecture](docs/ARCHITECTURE.md), [security model](docs/SECURITY_MODEL.md), [recovery workflow](docs/RECOVERY_WORKFLOW.md), [database schema](docs/DATABASE_SCHEMA.md), [live AI validation](docs/LIVE_AI_VALIDATION.md).
+
+## Team contributions
+
+| GitHub name | Commits here | What the commits cover |
+| --- | --- | --- |
+| Hanzla-Ali | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
+| Rg9906 | 3 | AI matching engine, fallback, evaluation cases and threshold checks |
+| ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
+| BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
+| Claude | 76 | AI coding assistant, working at the team's direction |
+| Codex | 1 | AI coding assistant. First version of the recovery engine |
+
+Real names: **TO CONFIRM.**
+
+## Disclosures
+
+- **AI-assisted development:** Claude and Codex wrote most of the commits, 77 of 107, at the team's direction. Other commits also name Claude as a co-author where it helped. Claude also wrote and ran the automated tests and most of the documentation. Any other tool: **TO CONFIRM.**
+- **AI in the product:** Cohere `embed-v4.0`, pre-trained.
+- **Work before the event:** the team did research, design and planning before the event. What was made and when: **TO CONFIRM.** The first commit in this repository was made on December 20, 2026 at 12:39 PM ET, and no code from before then is in the history. Whether any code was written earlier: **TO CONFIRM.**
+- **This repository** is a copy of the team's private repository, made for judging. Commit authors, dates and order are unchanged. We changed the following in every commit, so the commit IDs are different:
+  - Removed the files about running our own test site: release, backup and migration notes, tester instructions, account setup scripts, and records of the hosted tests.
+  - Replaced personal email addresses, test site addresses, test account names and internal project names with neutral ones.
+  - Removed links to private AI sessions from commit messages. The lines that credit Claude as a co-author are unchanged.
+  - Replaced the sign-in page's background photo with a plain color picture. Its Adobe Stock license doesn't cover passing on the file.
+- **The app's source code and database migrations are identical** to our final release, apart from that picture. In the documents, `635913b` means that release. Some documents and commit messages mention files that this copy leaves out.
+- **License:** none is given yet. You may read the code, but reuse needs the team's permission.

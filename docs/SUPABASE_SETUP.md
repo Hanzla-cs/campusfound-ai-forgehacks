@@ -1,6 +1,6 @@
 # Dedicated development database setup
 Do not use an unrelated project. Create/reuse CampusFound-specific free Supabase development project from your authenticated account. Use a unique DB password in your password manager, never commit/share it.
-1. For an empty **local** database, run the migrations in filename order. For the shared `test-database` project, STOP: the foundation is already recorded under the different timestamp `20261220183702`. Do not replay it or run an unreviewed linked CLI push/reset. The local reconciliation proposal names `20261220183702_campusfound_foundation.sql` and `20261220183703_rules_matching.sql`. See `MIGRATION_RECONCILIATION.md` for the read-only reconciliation findings and proposed steps. No hosted changes have been authorized.
+1. For an empty **local** database, run the migrations in filename order.
 2. In Authentication > Users, provision synthetic test accounts (students at A, staff in A and B). Keep credentials private and test accounts in the development environment only. Do not give staff access through self-registration.
 3. Prefer `supabase/seed/demo_seed.sql` (idempotent; adds campus locations, 7 fictional found items with private evidence, and one open report for student A that matches the headphones). Replace the four placeholders in its DECLARE block once. Or run the seed SQL below after replacing UUID placeholders with the actual synthetic auth user IDs. Never run on an unrelated or production DB. Repeat only after checking existing rows:
 ```sql

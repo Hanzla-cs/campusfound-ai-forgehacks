@@ -2,7 +2,7 @@
 
 What each teammate needs to connect to the backend on `feat/core-recovery-engine`. The recovery endpoints are described in [CORE_RECOVERY_API.md](CORE_RECOVERY_API.md). Shared types are in [contracts.ts](../src/types/contracts.ts) and [recovery.ts](../src/types/recovery.ts).
 
-All four migrations are on the hosted development database since 2026-12-21. The API is not deployed. Records kept from hosted testing are listed in [HOSTED_TEST_RECORDS.md](HOSTED_TEST_RECORDS.md).
+All four migrations are on the hosted development database since 2026-12-21. The API is not deployed.
 
 ## Before merging
 
@@ -97,4 +97,4 @@ This is static text. Load the desk list from `GET /api/dropoff-locations`, which
 
 ## Member 4: QA
 
-Follow [QA_CHECKLIST.md](QA_CHECKLIST.md).
+The manual test plan is not part of this copy.
