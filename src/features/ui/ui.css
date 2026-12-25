@@ -199,7 +199,7 @@
 .cf .staff > nav { background: #fff; border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100dvh; box-sizing: border-box; }
 .cf .staff > nav .brand { padding: 0 12px 24px; }
 .cf .staff > nav a:not(.brand) { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 14px; border-radius: 10px; text-decoration: none; font-weight: 500; }
-.cf .staff > nav a:not(.brand):hover { background: var(--ground); }
+.cf .staff > nav a:not(.brand):not([aria-current]):hover { background: var(--ground); }
 .cf .staff > nav a[aria-current="page"] { background: var(--violet); color: #fff; font-weight: 700; }
 .cf .staff > nav .demo { margin: auto 12px 0; align-self: flex-start; }
 .cf .staff > main { padding: 32px 28px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
@@ -262,6 +262,7 @@
 /* The whole row opens the item. Other links in the row stay on top of it. */
 .cf .list .opens { position: relative; }
 .cf .list .opens a { position: relative; z-index: 1; font-weight: 650; }
+.cf .list .opens .grow { flex-basis: 160px; }
 .cf .list .opens .grow > a { position: static; overflow-wrap: anywhere; }
 .cf .list .opens .grow > a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
 .cf .list .opens:hover { box-shadow: inset 0 0 0 2px var(--violet); border-radius: 12px; }

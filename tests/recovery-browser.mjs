@@ -2,6 +2,7 @@
 // Runs only against a local Supabase stack and creates synthetic accounts there. Same settings as tests/recovery-e2e.mjs.
 // Matching here is the rules matcher, not live AI. Uses Chrome, or the browser named in CF_BROWSER.
 import assert from "node:assert/strict";
+import sharp from "sharp";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
@@ -209,4 +210,49 @@ test("one drop-off is saved once by a double click or after a lost answer, and a
   await page.route("**/api/inventory/quick-intake", async (route) => { await route.fetch(); cut++; await route.abort(); }, { times: 1 });
   await send.click(); await page.locator("form [role=alert]").waitFor(); assert.equal(cut, 1); assert.equal(await count(), 2, "saved, but the page never heard");
   await send.click(); await saved.waitFor(); assert.equal(await count(), 2, "sending it again finds the same item");
+});
+
+test("a found item opens from the list and the dashboard, and only for staff of its campus", async () => {
+  const text = "Enamel lantern with fern etching", detail = "Scratch under the lantern base", kept = await found(text, "other", detail);
+  await found("Wicker basket with plum ribbon", "other", "Loose handle");
+  const { page } = people.staff1, picture = await sharp({ create: { width: 640, height: 480, channels: 3, background: "#7a5230" } }).jpeg().toBuffer();
+  assert.equal((await page.context().request.post(`${base}/api/inventory/${kept.id}/images${q}`, { data: picture, headers: { "content-type": "image/jpeg" } })).status(), 201);
+  const deposit = await call("staff1", "/api/inventory/quick-intake", { category: "other", receivedLocationId: desk, custodyConfirmed: true }, 201);
+
+  // The box on the dashboard and the boxes above the list. Each shows as many items as its number says.
+  await go("staff1", "/staff"); await page.locator(".tile", { hasText: "Handed in today" }).click(); await page.waitForURL("**/staff/items?show=today"); await page.locator(".facts [aria-pressed=true]", { hasText: "Handed in today" }).waitFor();
+  await page.getByRole("link", { name: "Found items" }).first().click(); await page.waitForURL("**/staff/items"); await page.locator(".facts [aria-pressed=true]").waitFor({ state: "detached" });
+  const here = page.locator("nav a[aria-current=page]"); await here.hover(); assert.equal(await here.evaluate((e) => getComputedStyle(e).backgroundColor === getComputedStyle(document.querySelector("main .btn")).backgroundColor), true, "its name stays readable under the mouse");
+  await page.locator(".list li", { hasText: text }).waitFor(); const all = await page.locator(".list li").count(); assert.equal(await page.locator(".facts button").count(), 5);
+  for (const box of await page.locator(".facts button").all()) {
+    await box.focus(); await page.keyboard.press("Enter"); assert.equal(await box.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".list li").count(), Number(await box.locator(".code").innerText()), await box.innerText());
+  }
+  await page.getByRole("button", { name: "Show all items" }).focus(); await page.keyboard.press("Enter"); assert.equal(await page.locator(".list li").count(), all);
+  assert.equal(await page.evaluate(() => document.activeElement.closest(".facts") !== null), true, "the keyboard stays with the boxes");
+
+  // By keyboard, and by a click anywhere in the row. "Check it" keeps its own place.
+  await page.getByRole("link", { name: text }).focus(); await page.keyboard.press("Enter"); await page.waitForURL("**/staff/items/" + kept.id); await h1(page, text);
+  await page.locator(".photos img").waitFor(); await page.waitForFunction(() => document.querySelector(".photos img").naturalWidth > 0);
+  assert.ok(!(await page.content()).includes(detail), "the hidden detail is not on this page"); await shot(page, "item");
+  await go("staff1", "/staff/items"); await page.locator(".list li", { hasText: text }).click({ position: { x: 8, y: 8 } }); await page.waitForURL("**/staff/items/" + kept.id);
+  await go("staff1", "/staff/items"); await page.locator(`a[href="/staff/dropoff/${deposit.id}"]`).click(); await page.waitForURL("**/staff/dropoff/" + deposit.id);
+  await go("staff1", "/staff/items/" + deposit.id); await page.getByText("This item needs checking.").waitFor();
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ["/staff/items", "/staff/items/" + kept.id]) { await go("staff1", path); await page.getByText(text).first().waitFor(); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, width + path); await shot(page, `item-${width}${path.length > 20 ? "" : "-list"}`); }
+    await go("staff1", "/staff/items"); assert.ok((await page.locator(".list li", { hasText: "Check it" }).first().locator(".grow").boundingBox()).width >= 160, "an unchecked item stays readable");
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // A student, and staff of another campus.
+  const student = await go("ana", "/staff/items/" + kept.id); assert.equal(await student.getByText(text).count(), 0); await call("ana", "/api/inventory/" + kept.id, undefined, 403); await call("ana", `/api/inventory/${kept.id}/images`, undefined, 403);
+  const other = randomUUID(), email = `other-${other.slice(0, 8)}@example.test`, password = randomUUID();
+  assert.ifError((await admin.from("institutions").insert({ id: other, name: "Another browser campus" })).error);
+  const made = await admin.auth.admin.createUser({ email, password, email_confirm: true }); assert.ifError(made.error);
+  assert.ifError((await admin.from("memberships").insert({ institution_id: other, user_id: made.data.user.id, role: "staff" })).error);
+  const context = await browser.newContext(); people.other = { page: await context.newPage(), email, password }; await signIn("other");
+  const outside = await go("other", "/staff/items/" + kept.id); await h1(outside, "Item not found"); assert.equal(await outside.getByText(text).count(), 0);
+  for (const path of ["", "/images"]) await call("other", `/api/inventory/${kept.id}${path}`, undefined, 403);
+  await context.close();
 });

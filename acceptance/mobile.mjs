@@ -62,7 +62,7 @@ async function fillReport(page, text) {
 }
 const pages = {
   student: (c) => ["/student", "/student/report/lost", "/student/report/found", "/student/reports", `/student/reports/${c.report}`, `/student/reports/${c.report}/matches`, `/student/activity`, "/student/profile", "/student/protect"],
-  staff: (c) => ["/staff", "/staff/items", "/staff/items/new", "/staff/dropoff", `/staff/dropoff/${c.deposit}`, "/staff/claims", "/staff/claims/history", `/staff/claims/${c.claim}`, "/staff/handover", "/staff/analytics", "/staff/settings", "/staff/history", "/staff/matches"],
+  staff: (c) => ["/staff", "/staff/items", "/staff/items/new", `/staff/items/${c.deposit}`, "/staff/dropoff", `/staff/dropoff/${c.deposit}`, "/staff/claims", "/staff/claims/history", `/staff/claims/${c.claim}`, "/staff/handover", "/staff/analytics", "/staff/settings", "/staff/history", "/staff/matches"],
 };
 
 const cases = {

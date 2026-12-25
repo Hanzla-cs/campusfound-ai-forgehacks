@@ -114,7 +114,7 @@ export function Dashboard() {
   const tiles: [string, string, string][] = [
     [claims.data ? String(open.length) : "–", "Claims to review", "/staff/claims"],
     [claims.data ? String(ready.length) : "–", "Ready for pickup", "/staff/handover"],
-    [String(count((i) => new Date(i.received_at).toDateString() === today) ?? "–"), "Handed in today", "/staff/items"],
+    [String(count((i) => new Date(i.received_at).toDateString() === today) ?? "–"), "Handed in today", "/staff/items?show=today"],
     [stats.data ? span(stats.data.medianHours) : "–", "Median time from intake to pickup", "/staff/analytics"],
   ];
   const twice = [...new Map(open.filter((c) => c.competing > 0).map((c) => [c.item.id, c])).values()];
@@ -172,12 +172,12 @@ const ITEM_STATUS: Record<InventorySummary["status"], string> = { unverified: "N
 type Show = "today" | InventorySummary["status"];
 const SHOW: [Show, string][] = [["today", "Handed in today"], ["unverified", "Need checking"], ["available", "At the desk"], ["reserved", "Reserved for pickup"], ["returned", "Returned"]];
 const isShown = (i: InventoryRecord, show: Show) => show === "today" ? new Date(i.received_at).toDateString() === new Date().toDateString() : i.status === show;
-export function Items() {
+export function Items({ today = false }: { today?: boolean }) {
   const when = useWhen();
   const { data, error, reload } = useLoad(allItems);
   const { data: locations } = useLoad(allLocations);
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState<Show | null>(null);
+  const [show, setShow] = useState<Show | null>(today ? "today" : null);
   const shown = data?.filter((i) => (!show || isShown(i, show)) && `${i.description} ${i.reference} ${i.color ?? ""} ${CATEGORY_LABEL[i.category]}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <>
@@ -186,7 +186,7 @@ export function Items() {
       <label className="field" style={{ maxWidth: 420 }}>Search<input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
       {error && <ErrorNote message={error.message} retry={reload} />}
       {!data && !error && <Loading />}
-      {show && <div className="row" style={{ flexWrap: "wrap" }}><p role="status">Showing: <strong>{SHOW.find(([key]) => key === show)![1]}</strong></p><button type="button" className="btn quiet" onClick={() => setShow(null)}>Show all items</button></div>}
+      {show && <div className="row" style={{ flexWrap: "wrap" }}><p role="status">Showing: <strong>{SHOW.find(([key]) => key === show)![1]}</strong></p><button type="button" className="btn quiet" onClick={() => { document.querySelector<HTMLElement>(".facts [aria-pressed=true]")?.focus(); setShow(null); }}>Show all items</button></div>}
       {shown?.length === 0 && <p>{query ? "Nothing matches your search." : show ? "No items here right now." : "No items yet. Add the first one when someone hands something in."}</p>}
       <NewestOnly items={data} />
       {!!shown?.length && (
