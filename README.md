@@ -107,22 +107,32 @@ More detail: [architecture](docs/ARCHITECTURE.md), [security model](docs/SECURIT
 
 ## Team contributions
 
-| GitHub name | Commits here | What the commits cover |
+Hanzla Ali, a university student, leads a team of four. The other three names: **TO CONFIRM.**
+
+The table counts the 106 commits up to the final release. Later commits only edit documents for judges.
+
+| GitHub name | Commits | What the commits cover |
 | --- | --- | --- |
 | Hanzla-Ali | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
 | Rg9906 | 3 | AI matching engine, fallback, evaluation cases and threshold checks |
 | ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
 | BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
-| Claude | 76 | AI coding assistant, working at the team's direction |
+| Claude | 75 | AI coding assistant, working at the team's direction |
 | Codex | 1 | AI coding assistant. First version of the recovery engine |
 
-Real names: **TO CONFIRM.**
+ChatGPT has no commits, because it was used outside the repository. Its part is described below.
 
 ## Disclosures
 
-- **AI-assisted development:** Claude and Codex wrote most of the commits, 77 of 107, at the team's direction. Other commits also name Claude as a co-author where it helped. Claude also wrote and ran the automated tests and most of the documentation. Any other tool: **TO CONFIRM.**
+- **AI-assisted development:** the team used Claude, Codex and ChatGPT.
+  - **Claude and Codex** wrote 76 of the 106 commits, at the team's direction. Other commits also name Claude as a co-author where it helped. Claude also wrote and ran the automated tests and most of the documentation.
+  - **ChatGPT** helped with product strategy, architecture, workflow design, security requirements, development planning, testing strategy, analysis of the defects our mentor found, checks of the GitHub work and preparation for this competition.
+  - **The sign-in page** follows a mockup that ChatGPT generated: its layout and most of its wording. The page was then written as code. The mockup picture and the library scene in it are not in this repository.
 - **AI in the product:** Cohere `embed-v4.0`, pre-trained.
-- **Work before the event:** the team did research, design and planning before the event. What was made and when: **TO CONFIRM.** The first commit in this repository was made on December 20, 2026 at 12:39 PM ET, and no code from before then is in the history. Whether any code was written earlier: **TO CONFIRM.**
+- **Work before the event:** submissions opened on December 20, 2026 at 12:00 PM ET.
+  - **Done before:** research, architecture, product design, roadmaps and team planning. The code credits its starting weights for matching to a team planning document, the "ForgeHacks Blueprint". The test database project was created at 9:48 AM ET that morning.
+  - **Done during the event, by our records:** all code in this repository. GitHub created the original repository at 12:39 PM ET, with a two-line README. The first application code was committed at 1:34 PM ET, and the first database migration is dated 1:37 PM ET.
+  - **What the records can't show:** whether any of that first code or database design was drafted elsewhere before 12:00 PM ET. **TO CONFIRM** by the project lead.
 - **This repository** is a copy of the team's private repository, made for judging. Commit authors, dates and order are unchanged. We changed the following in every commit, so the commit IDs are different:
   - Removed the files about running our own test site: release, backup and migration notes, tester instructions, account setup scripts, and records of the hosted tests.
   - Replaced personal email addresses, test site addresses, test account names and internal project names with neutral ones.

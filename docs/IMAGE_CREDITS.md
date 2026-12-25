@@ -11,3 +11,4 @@ Every image file in this repository was made by the team and may be passed on wi
 - **The font** is Archivo, under the SIL Open Font License. The build downloads it from Google Fonts, and it isn't stored here.
 - **Test photos** are drawn by the test code. No photograph is stored here.
 - **The demo video** shows two photos by Justin See (koalazymonkey) under CC BY 2.0, resized. They are not in this repository.
+- **The sign-in page** follows the layout and wording of a mockup generated with ChatGPT. The mockup picture is not stored here, and no part of it was copied into an image file.
