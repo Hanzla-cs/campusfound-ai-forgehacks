@@ -39,19 +39,21 @@ The project lead signed in to each account, and Claude ran the checks in the bro
 | --- | --- |
 | One staff member approves either of two rival claims alone | Refused |
 | A first check without confirming the conflict, or a second check by the same person | Refused |
-| Two staff members approve rival claims in the same hundredth of a second | One accepted, one refused, item reserved once |
+| Two staff members send rival approvals in the same hundredth of a second. They did not overlap in the database, see below | One accepted, one refused, item reserved once |
 | Old checks reused after an approval was taken back | Refused |
 | Rejecting the rival first, then approving alone | Refused |
 | New first check, then a second person | Approved |
 | Replaced pass, used pass, pass without the identity check, student redeeming | Refused |
-| One pass sent four times at once | One handover, three refusals |
+| One pass sent four times together. Three requests overlapped in the database | One handover, three refusals |
 | Direct calls while signed out | 36 of 36 refused |
 | Direct calls as a student to staff functions | 19 of 19 refused |
 | Direct calls as staff of another campus | 36 of 36 refused. 18 more with real record numbers of the first campus returned no data |
 | Matching with the right photo or words, live AI | Right bag suggested each time |
 | **Matching with a photo of a different bag, live AI** | **The wrong photo was accepted.** See [live AI validation](LIVE_AI_VALIDATION.md) |
 
-- The two simultaneous tests ran once each. The four handover requests came from one staff session. The local race tests repeat such cases with separate staff sessions. None of this is a load test.
+- **Rival approvals:** ran once. The server logs show that the second request reached the database about 0.08 seconds after the first had finished. It was refused, but the two did not compete for the lock.
+- **Handover:** ran once, with four requests from one staff session. Three overlapped and one won. The fourth arrived after the winner.
+- **Approvals that truly overlap** are proven only by the local PostgreSQL race tests, which hold both requests at the database lock and release them together. None of this is a load test.
 - The records from before the test, 27 claims and 27 passes, were unchanged after it.
 
 ## Local results

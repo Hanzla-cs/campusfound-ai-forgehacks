@@ -99,11 +99,11 @@ An outside mentor tested the release before this one and set up two rival claims
 The final release requires two staff members for every contested item. On the test site we then checked that:
 
 - one person can't approve either claim alone, and rejecting the rival first doesn't help
-- when two staff members approved rival claims in the same hundredth of a second, one was accepted, one refused, and the item was reserved once
+- when two staff members sent rival approvals in the same hundredth of a second, one was accepted, one refused, and the item was reserved once
 - after an approval is taken back, the other claim returns to the queue and old checks don't count
-- one pickup pass sent four times at once gave one handover and three refusals
+- one pickup pass sent four times together gave one handover and three refusals
 
-These two simultaneous tests ran once each on the test site. The local race tests repeat them.
+These two tests ran once each on the test site. **The two approvals did not overlap there:** the second reached the database about 0.08 seconds after the first had finished. Three of the four handover requests did overlap. For approvals that truly overlap, the proof is the local PostgreSQL race tests, which hold both requests and release them together.
 
 ### What we measured about the AI
 
