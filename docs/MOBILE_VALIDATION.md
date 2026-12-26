@@ -2,6 +2,8 @@
 
 Part of the release acceptance criteria. Tested code: `9df2fc9d50d38c076b3b987e97cdc97c4897aa95`, which is `39728e7` plus the phone fixes. Date: 2026-12-23 UTC.
 
+The 15 emulated checks were repeated on the final application code (`ce446ad`) on December 25 and passed. WebKit was not repeated.
+
 **No physical phone has been used yet.** Every PASS below comes from software on a computer. The release is not proven on a phone until the last section is filled in.
 
 | Label | What it means |
@@ -62,7 +64,7 @@ Write down the phone model, the system version, the browser version, the site's 
 | # | Do this | Expected |
 | --- | --- | --- |
 | P1 | Open the site address. If Vercel asks, sign in with the account that owns the project | The CampusFound page appears and nothing is cut off |
-| P2 | Sign in as `student-demo` | The student home page |
+| P2 | Sign in with a student test account | The student home page |
 | P3 | Close the browser completely, wait a minute and open the site again | Still signed in |
 | P4 | Report a lost item | "Your report is open" |
 | P5 | Tap Find possible matches, then **Take a photo** | The camera opens. After the photo it says "Photo added" |

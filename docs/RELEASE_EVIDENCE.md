@@ -1,0 +1,90 @@
+# Release evidence
+
+What was checked on the final release, by whom, and what is still open. Status on December 26, 2026.
+
+## The release
+
+| Part | Value |
+| --- | --- |
+| Final source | `c8c7ab1` in the team's private repository |
+| Running on the test site | `ce446ad`. Same application code, packages and settings |
+| Difference between them | The tenth migration got its final file name. Documents and tests follow. The SQL is byte for byte the same |
+| Database | Ten migrations applied to our test database |
+| AI | Cohere `embed-v4.0`, 512 dimensions. Limits and weights unchanged since December 22 |
+
+The commit IDs in this copy are different, because we removed private material from every commit. See "Disclosures" in the [README](../README.md).
+
+## The ten applied migrations
+
+| Version | Name | What it adds |
+| --- | --- | --- |
+| `20261220183702` | campusfound_foundation | Campuses, members, reports, items, private evidence, history |
+| `20261220183703` | rules_matching | Matching by rules, report limits |
+| `20261221072112` | core_recovery_engine | Claims, reviews, pickup passes, handover |
+| `20261221210000` | recovery_hardening_and_dropoff | Quick Drop-off, private photos, AI suggestions |
+| `20261223180027` | recovery_corrections | Fixes from the release audit |
+| `20261224072429` | wider_ai_search | More items compared per AI search |
+| `20261224072544` | retry_safe_saves | A repeated save is stored once |
+| `20261224072631` | recorder_cannot_approve_alone | Whoever recorded a bag or clothing can't approve its claim alone |
+| `20261225003356` | mentor_corrections | Dismissals, reopening, claim history, brand and color rules |
+| `20261226022935` | contested_claims_need_two | Two staff members for every contested item. An approval taken back returns the claims it closed |
+
+`supabase/pending` holds one more file. It would make the database refuse a save without a request key. The app already sends the key. The file is **not applied**, so leave it out.
+
+## Hosted acceptance of `ce446ad`, December 26
+
+The project lead signed in to each account, and Claude ran the checks in the browser with invented items.
+
+| Check | Result |
+| --- | --- |
+| One staff member approves either of two rival claims alone | Refused |
+| A first check without confirming the conflict, or a second check by the same person | Refused |
+| Two staff members approve rival claims in the same hundredth of a second | One accepted, one refused, item reserved once |
+| Old checks reused after an approval was taken back | Refused |
+| Rejecting the rival first, then approving alone | Refused |
+| New first check, then a second person | Approved |
+| Replaced pass, used pass, pass without the identity check, student redeeming | Refused |
+| One pass sent four times at once | One handover, three refusals |
+| Direct calls while signed out | 36 of 36 refused |
+| Direct calls as a student to staff functions | 19 of 19 refused |
+| Direct calls as staff of another campus | 36 of 36 refused. 18 more with real record numbers of the first campus returned no data |
+| Matching with the right photo or words, live AI | Right bag suggested each time |
+| **Matching with a photo of a different bag, live AI** | **The wrong photo was accepted.** See [live AI validation](LIVE_AI_VALIDATION.md) |
+
+- The two simultaneous tests ran once each. The four handover requests came from one staff session. The local race tests repeat such cases with separate staff sessions. None of this is a load test.
+- The records from before the test, 27 claims and 27 passes, were unchanged after it.
+
+## Local results
+
+| Suite | Commit | Result |
+| --- | --- | --- |
+| Unit | `c8c7ab1` | 173 of 173 |
+| PostgreSQL and races | `c8c7ab1` | 39 of 39 |
+| End to end | `ce446ad` | 17 of 17 |
+| Browser | `ce446ad` | 26 of 26 |
+| Acceptance scenarios | `ce446ad` | 111 passed, 3 failed, 2 blocked, of 116 |
+| Photo search, with a stand-in for Cohere | `ce446ad` | 11 of 11 |
+| Phone emulation | `ce446ad` | 15 of 15 |
+
+The result files are in `acceptance/results`. The five scenarios that didn't pass:
+
+| Scenario | Why | Other evidence |
+| --- | --- | --- |
+| M02, M03, M05: reworded reports | Rules need shared words | Passed once with live Cohere, on `ebc2bed` |
+| M18: a contradicting photo | Needs live AI | Passed once with live Cohere, for that pair only |
+| P04: scan a pass with a real Android phone | Needs a phone | **None yet** |
+
+C17 has a new expected result, approved by the project owner. The old words, the reason and the failing run are kept in `acceptance/scenarios.mjs`.
+
+## Testing by an outside mentor
+
+The mentor tested `00d1919` and part of `635913b`, both before the final release. Not every report left a record that we could check.
+
+- **Defect found and fixed:** one staff member could approve the wrong one of two rival claims for a bag.
+- **Reported as passed, and the saved records agree:** wrong proof wasn't approved in a claim without a rival, a claim could be rejected and reopened, and the history was kept.
+- **Only partly proven:** the block on repeat claims, hiding items that staff haven't checked, and the daily report limit.
+- **Reported as passed, not confirmed by us:** one account couldn't open another's pages. A refused visit leaves no record.
+- **Explained in part:** a boot was reported to show "Strong visual similarity" to a backpack. "Bring back" shows an earlier reason without a new search, which we reproduced. The two original photos are missing, so the first search stays unexplained.
+- **Not investigated:** a duplicate sign-in message after a session expired.
+
+Tests by our own team members are not counted in these tables.

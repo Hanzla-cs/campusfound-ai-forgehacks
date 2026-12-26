@@ -71,3 +71,9 @@ All 116 scenarios on a local database with `20261226022935`: 110 PASS, 4 FAIL, 2
 
 - C17 failed its frozen words "the rival can claim again". Now the rival's own claim goes back to review by itself, so a second one is refused with 409. **The project owner approved new words on 25 December 2026.** The old ones and the reason are in `changedExpectations`. The FAIL in that file stays as it is. C17 needs `20261226022935`: without it the rival's claim stays rejected and the scenario fails.
 - C11 checked both rival claims with one person. Its frozen setup says "one checked", and one person's check now counts for one claim only, so the test checks one. The expected result is unchanged.
+
+## Results on `ce446ad` (the final application code)
+
+All 116 scenarios on a local database with all ten migrations: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). C17 passes with its new expected result. Photo search 11 of 11 and phone emulation 15 of 15, with a stand-in for the AI.
+
+These files name the tenth migration by its first number, `20261226000000`. The final release `c8c7ab1` renames it and changes no application code.

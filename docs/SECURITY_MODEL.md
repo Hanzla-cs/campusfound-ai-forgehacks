@@ -1,4 +1,7 @@
-# Security model (Phase 1)
+# Security model
+The first section describes the foundation of December 20. The second one describes the final release and applies where the two differ.
+
+## Foundation (Phase 1)
 - Authentication is not ownership or privilege. Supabase getUser verifies signed-in identity; active database membership checks scope.
 - Student can create/see own lost reports; staff/admin can register and view institutional inventory. Staff-only private evidence; no unrestricted public listing. Read policies are narrowly scoped; direct client writes denied. The session API returns own UUID and active memberships, not secrets.
 - Security-definer RPCs hard-code actor from auth.uid, validate role and input constraints, and create audit events atomically. No arbitrary SQL/model actions.
@@ -7,7 +10,7 @@
 - Secure private storage bucket has no object access granted yet. Deployment must verify existing policies do not make objects public.
 - Tests run with embedded PostgreSQL + synthetic auth stub, not live Supabase. Live independent sessions, direct REST/RPC requests, revocation, two institutions, storage permissions and concurrent release still required.
 
-## Recovery engine and drop-off (local, pending deployment)
+## Recovery engine and drop-off (final release)
 - Claims, reviews, pickup codes and handover are now exposed only through transactional RPCs. This supersedes the Phase 1 statement above.
 - `SUPABASE_SERVICE_ROLE_KEY` is optional, server-only, and used for two matching RPCs. It bypasses RLS, so it must not be used elsewhere.
 - Staff see the claimant's account email only with a working pickup code, at handover. The database holds no names, so the desk still has to compare the ID with that account.
