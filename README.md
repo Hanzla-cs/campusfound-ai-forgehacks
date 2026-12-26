@@ -71,7 +71,7 @@ Staff decide who owns an item, and the database enforces the rules, whatever the
 
 - **Matching:** Cohere's pre-trained `embed-v4.0` compares descriptions and photos. The score combines photo, words, place, time and color with weights of 40, 30, 15, 10 and 5 percent. We did not train a model.
 - **Limits:** a suggestion must pass fixed minimum scores. Listed brands that contradict each other rule an item out, however high its score.
-- **Rules fallback:** if a text search can't reach the AI, a rules matcher in the database takes over and the screen says so. If a photo can't be compared, nothing is suggested.
+- **Rules fallback:** if a text search can't reach the AI, a rules matcher in the database takes over and the screen says so. If a student's photo should be compared with a desk photo and that fails, nothing is suggested, because rules can't see photos.
 - **What the AI never gets:** hidden details, claim proof or identities. It can't approve a claim or release an item.
 
 ## Security and ownership safeguards
@@ -108,7 +108,7 @@ Versions, dates and every open point are in the [release evidence](docs/RELEASE_
 
 - **Lookalikes can fool the AI.** On the hosted site, a drawing of a square burgundy bag was accepted for a round yellow one because the words matched. Staff still have to compare the proof.
 - **Two people can be wrong together.** The database asks for a second person, but it doesn't judge the proof.
-- **A photo can go unchecked.** If the desk has no photo of an item, a student's photo has nothing to be compared with, and only the words count.
+- **A photo that contradicts the words isn't flagged.** An independent test sent a red shoe photo with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone, because the desk had no photos of them.
 - **Small samples.** Ten real objects and invented descriptions don't predict results on a real campus.
 - **Not ready for real student data.** Our AI account is a trial, some hardening is open, and pickup hasn't been tested on a real Android phone.
 

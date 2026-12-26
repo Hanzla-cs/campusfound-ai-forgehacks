@@ -188,6 +188,12 @@ Run on the protected test site with live Cohere and the final application code (
 
 Also checked there: fake, damaged, empty and oversized photos were refused (400), a vague report was refused (422), the fourth photo search in a minute was refused (429), and a search by words past the limit was answered by the rules and labeled `rules_only`. A real Cohere outage was tested only locally, with a stand-in.
 
+## Two tests after the release
+
+- **AI-01, partial failure:** an independent tester sent a photo of a red shoe with the words "Blue Adidas sports bag" to the test site. The app suggested two navy backpacks on words alone and noted that desk photos were missing. It did not flag that the photo contradicted the words.
+  - **Cause:** a student's photo is compared only with desk photos, and neither backpack had one. Nothing checks the photo against the student's own description. This is not corrected in the release, and it is separate from the wrong bag above.
+- **AI-02, pass:** a search with the same description as a returned backpack did not suggest it. Only items marked available are searched. The hosted logs don't name the report, so the search was linked to it by student account and time. A local comparison used a stand-in for Cohere.
+
 ## Other checks
 
 The app's own photo route was also run against the real Cohere API, with drawings and a stand-in for Supabase (`node --env-file=.env.local tests/photo-match-smoke.mjs --live`). A drawn wallet matched the same wallet drawn at another angle (`multimodal`), and the same words with a drawn bottle gave `no_match`. The first search took 1.3 s and the next 0.3 s. This shows the path works. It is not an accuracy result.
@@ -200,7 +206,7 @@ Checked against the real Cohere and OpenAI endpoints with a deliberately invalid
 2. The server checks the session, campus, report owner, size (4 MB) and file type. The photo is held in memory for that search. **It is never written to storage, the database or the logs**, so there is no stored student photo to protect or delete.
 3. The server looks up desk photos only for the items `cf_ai_match_context` returned, in that campus. It uses the first readable photo of each item, and at most four items per search, closest descriptions first.
 4. Those photos go to Cohere. Students never receive a desk photo, its path or a link. Desk photos stay in the private bucket, readable by staff of the same campus.
-5. A photo sent with a report that names nothing specific gives `REPORT_TOO_VAGUE` (HTTP 422). If nothing at the desk could be the item, the answer is an ordinary no match. If any other step fails, the answer is `PHOTO_NOT_COMPARED` (HTTP 503). Nothing is saved and the rules matcher does not run, because it cannot see photos.
+5. A photo sent with a report that names nothing specific gives `REPORT_TOO_VAGUE` (HTTP 422). If nothing at the desk could be the item, the answer is an ordinary no match. If any other step fails, the answer is `PHOTO_NOT_COMPARED` (HTTP 503). Nothing is saved and the rules matcher does not run, because it cannot see photos. The exception is a search where no possible item has a desk photo: there is nothing to compare, so if the AI fails, the rules run.
 
 `npm run test:http-photos` checks all of this over HTTP after a build.
 
