@@ -106,14 +106,15 @@ More in the [security model](docs/SECURITY_MODEL.md).
 
 <img src="docs/images/engineering-validation.png" alt="Independently Tested, Conditional Acceptance. Automated: 172 of 172 unit cases and 38 of 38 PostgreSQL cases. Local: 111 of 116 acceptance scenarios, with 3 failed and 2 blocked. Hosted: 91 of 91 unauthorized requests refused. Mocked: 11 of 11 photo search scenarios. Independent: five clear passes, two qualified passes and one partial failure. Open issues include contradictory photos, lookalikes, old photo reasons after 'Bring back', and untested Android scanning." width="100%">
 
-Each result says how it was obtained. The suites overlap, so don't add them up. The test tool prints 173 and 39 for the first two, because it also counts one enclosing group in each.
+Each result says how it was obtained. The suites overlap, so don't add them up. The test tool prints 173 and 39 for the first two rows, because it also counts one enclosing group in each.
 
 | How it was tested | Check | Result |
 | --- | --- | --- |
-| **Automated**, no AI | Unit tests | 172 of 172 cases passed |
+| **Automated**, run by GitHub, no AI | Unit tests | 172 of 172 cases passed |
 | | PostgreSQL and race tests | 38 of 38 cases passed |
-| | End-to-end tests, and browser tests of sign-in and recovery | 17 of 17, 18 of 18 and 8 of 8 passed |
-| **Local copy**, scripted, no live AI | Acceptance scenarios | 111 of 116 passed, 3 failed, 2 blocked |
+| | Browser tests of sign-in | 18 of 18 passed |
+| **Local copy**, scripted, no live AI | End-to-end tests, and browser tests of recovery | 17 of 17 and 8 of 8 passed |
+| | Acceptance scenarios | 111 of 116 passed, 3 failed, 2 blocked |
 | **Mocked AI**, a stand-in for Cohere | Photo search privacy and failures | 11 of 11 passed. Proves access rules, not accuracy |
 | **Live AI**, real Cohere | Photographs of 10 real objects, earlier version | 9 of 10 found, 0 of 10 wrong photos accepted |
 | | Drawing of a different bag, hosted test site | **Wrongly accepted** |
