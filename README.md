@@ -96,7 +96,8 @@ Staff decide who owns an item, and the database enforces the rules, whatever the
 - **Two staff members** must agree when an item is valuable, when several students claim it, or when two claims carry the same proof. PostgreSQL enforces this.
 - **Rival approvals:** the item can be reserved only once. An approval that is taken back returns the other claims to the queue.
 - **Pickup passes** are random, last ten minutes and work once. Staff also check identity in person.
-- **Access** is checked by role and campus in the API, the database functions and row-level security.
+- **Two different database safeguards:** PostgreSQL functions make every change to claims, approvals and passes, and check the rules. Row-level security policies separately limit which rows a signed-in user can read.
+- **Access** is checked by role and campus in the API, in those functions and in those policies.
 - **Photos:** desk photos are private, and a student's search photo is never stored.
 
 More in the [security model](docs/SECURITY_MODEL.md).

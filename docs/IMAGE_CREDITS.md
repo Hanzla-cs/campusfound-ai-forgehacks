@@ -8,10 +8,10 @@ The team made every image file in this repository, with AI assistance. Two of th
 | `public/images/campus-library.webp`, on the sign-in page | A plain color gradient made for this copy. The team's own site uses an Adobe Stock photo here, which can't be passed on as a file | None |
 | `docs/images/banner.png` | The logo, name and tagline, drawn as code and saved as a picture | None known |
 | `docs/ai-validation.png` | Layout, icons and logo drawn as code. The six object photos are from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html), used as illustrative examples. They are not the original test photographs | Photos © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Dataset by Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng, Himanshu Arora, Jasmine Collins and Jitendra Malik. Changed as listed below |
-| `docs/images/problem-and-solution.png` | Layout drawn as code. AI-generated people and campus scenes, and two app screens in demo mode | None known |
-| `docs/images/technical-architecture.png` | Layout drawn as code. Two app screens in demo mode, and an AI-generated building in the header | None known |
-| `docs/images/recovery-journey.png` | Layout drawn as code. AI-generated people, six app screens in demo mode, and one backpack photo from Amazon Berkeley Objects in step 2, used as an illustration | Photo © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Same dataset authors as above. Changed as listed below |
-| `docs/images/engineering-validation.png` | Layout drawn as code, with an AI-generated building in the header | None known |
+| `docs/images/problem-and-solution.png` | Layout drawn as code. AI-generated people and campus scenes, and two app screens in demo mode | Pictures supplied by the mentor, permission to confirm |
+| `docs/images/technical-architecture.png` | Layout drawn as code. Two app screens in demo mode, and an AI-generated building in the header | Picture supplied by the mentor, permission to confirm |
+| `docs/images/recovery-journey.png` | Layout drawn as code. AI-generated people, six app screens in demo mode, and one backpack photo from Amazon Berkeley Objects in step 2, used as an illustration | AI-generated pictures supplied by the mentor, permission to confirm. Photo © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Same dataset authors as above. Changed as listed below |
+| `docs/images/engineering-validation.png` | Layout drawn as code, with an AI-generated building in the header | Picture supplied by the mentor, permission to confirm |
 | The other files in `docs/images` | Screenshots of this app in demo mode, with invented data. Desk pictures are cropped, and the pickup code in `student-pass.png` is hidden | None known |
 
 - **Drawings in the app** are SVG shapes written in `src/features/ui/parts.tsx`.
@@ -39,7 +39,7 @@ The font in this image is Inter, under the SIL Open Font License.
 
 These are the four files above, from `problem-and-solution.png` to `engineering-validation.png`.
 
-- **AI-generated pictures:** the people, the campus scenes and the faint building in the headers. They are crops of reference pictures supplied by the project lead. The tool that made them is not confirmed yet. They don't show real users or a real campus. We cropped, enlarged and sharpened them, mirrored one, and removed banners, a crest and lettering on a vest.
+- **AI-generated pictures:** the people, the campus scenes and the faint building in the headers. They are crops of reference pictures supplied by the team's mentor. The tool that made them is not confirmed. **TO CONFIRM BEFORE SUBMISSION:** the mentor's permission to publish them. They don't show real users or a real campus. We cropped, enlarged and sharpened them, mirrored one, and removed banners, a crest and lettering on a vest.
 - **App screens:** real screens of the final release in demo mode, with simple rules instead of live AI. The invented demo records were edited so that one yellow backpack appears throughout. The application code wasn't changed. The screens are cropped, and the pickup code is hidden.
 - **Backpack photo in `recovery-journey.png`, step 2:**
 
