@@ -63,7 +63,7 @@ flowchart LR
   API --> F[("Private photo storage")]
 ```
 
-The database makes every ownership decision, not the screens and not the AI. The matching engine can only store suggestions. More in [architecture](docs/ARCHITECTURE.md).
+Staff decide who owns an item, and the database enforces the rules, whatever the screens or the AI say. The matching engine can only store suggestions. More in [architecture](docs/ARCHITECTURE.md).
 
 **Built with:** Next.js 16, React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, sign-in, private storage), Cohere `embed-v4.0` and Vercel.
 
