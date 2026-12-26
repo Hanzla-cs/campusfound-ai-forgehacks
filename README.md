@@ -114,6 +114,10 @@ Versions, dates and every open point are in the [release evidence](docs/RELEASE_
 
 On December 26, 2026 our mentor ran eight scenarios on the hosted prototype with invented records and live AI.
 
+<img src="docs/ai-validation.png" alt="Independent AI testing results for the CampusFound AI ForgeHacks 2026 prototype, tested December 26, 2026 on hosted release ce446ad with synthetic records. Of 8 scenarios, 5 were clear passes (AI-02, 03, 04, 06, 08), 2 were qualified passes (AI-05, 07) and 1 was a partial failure (AI-01). These are shares of 8 scenarios, not AI accuracy. AI-05 and AI-06 passed the sequences tested, but a stale photo evidence defect remains unresolved. In AI-08 staff rejected the incorrect claim, no pickup pass was issued and the student's report stayed open. Conclusion: independently tested, conditional acceptance. Object photos are illustrative examples." width="100%">
+
+**[Read the engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf).** The object pictures are illustrative examples, not the original test photographs ([credits](docs/IMAGE_CREDITS.md)).
+
 | Result | Scenarios |
 | --- | --- |
 | **5 clear passes** (62.5%) | AI-02 returned item left out. AI-03 wrong photo refused. AI-04 correct photo matched. AI-06 photo removed. AI-08 wrong ownership claim rejected |
@@ -125,7 +129,7 @@ On December 26, 2026 our mentor ran eight scenarios on the hosted prototype with
 - **AI-08:** staff rejected the claim because the private proof was wrong, although the match score was 0.94. No pickup pass was issued, and the student's report stayed open.
 - **Still unresolved:** AI-05 and AI-06 passed their tested sequences, but they did not cover the old photo evidence defect described under known limitations.
 
-What we checked ourselves is listed separately in [live AI validation](docs/LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release). Full details are in the [engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf).
+What we checked ourselves is listed separately in [live AI validation](docs/LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release).
 
 ## Known limitations
 
