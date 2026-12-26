@@ -8,7 +8,7 @@ ForgeHacks December 2026, Open Innovation track. An independent project by a tea
 
 | Watch | Try | Read |
 | --- | --- | --- |
-| The demo video is on our Devpost page. Its matching is simulated. The [live AI results](#independent-ai-validation) come from separate tests | **[Open the interactive demo](https://campusfound-demo.vercel.app)**. No account needed. It uses synthetic records, and fixed matching and workflow rules that run in your browser. The full hosted prototype uses Cohere and enforces its rules in the database. You can also [run it locally](#run-it-locally) without keys | [Engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf) |
+| **[Watch the demo video](https://youtu.be/GvnaMXi9mVQ)** (2:58). Its matching is simulated. The [live AI results](#independent-ai-validation) come from separate tests | **[Open the interactive demo](https://campusfound-demo.vercel.app)**. No account needed. It uses synthetic records, and fixed matching and workflow rules that run in your browser. The full hosted prototype uses Cohere and enforces its rules in the database. You can also [run it locally](#run-it-locally) without keys | [Engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf) |
 
 ## The problem
 
