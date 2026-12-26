@@ -10,7 +10,7 @@
 
 Claude wrote and ran these tests, so they are not independent testing. Scenarios with `where: "both"` also need a check on the hosted site.
 
-The results that count were made on `93146f5`. The final release is `ce138ced77ef0ffc42e7fe4bde29a1969b13e5c1`. The release work compared the two with `git diff` and found identical files, so the results carry over.
+The latest full run was made on `ce446ad`: 111 PASS, 3 FAIL, 2 BLOCKED of 116. The final release, `c8c7ab1`, has the same application code. The sections below describe earlier runs, in order.
 
 ## Candidate `4a93273`
 

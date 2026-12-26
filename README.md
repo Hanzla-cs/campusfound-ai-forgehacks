@@ -91,7 +91,7 @@ An AI coding assistant wrote and ran most of these tests, so they are not indepe
 | Check | Result |
 | --- | --- |
 | Unit tests | 173 of 173 passed |
-| PostgreSQL and race tests | 39 of 39 passed |
+| PostgreSQL and race tests | 38 of 38 cases passed |
 | End-to-end and browser tests, local copy | 17 of 17 and 26 of 26 passed |
 | Acceptance scenarios, local copy without AI | 111 of 116 passed, 3 failed, 2 blocked |
 | Unauthorized requests, hosted test site | 91 of 91 refused. 18 separate isolation checks returned no unauthorized data |
@@ -108,6 +108,7 @@ Versions, dates and every open point are in the [release evidence](docs/RELEASE_
 
 - **Lookalikes can fool the AI.** On the hosted site, a drawing of a square burgundy bag was accepted for a round yellow one because the words matched. Staff still have to compare the proof.
 - **Two people can be wrong together.** The database asks for a second person, but it doesn't judge the proof.
+- **A photo can go unchecked.** If the desk has no photo of an item, a student's photo has nothing to be compared with, and only the words count.
 - **Small samples.** Ten real objects and invented descriptions don't predict results on a real campus.
 - **Not ready for real student data.** Our AI account is a trial, some hardening is open, and pickup hasn't been tested on a real Android phone.
 
