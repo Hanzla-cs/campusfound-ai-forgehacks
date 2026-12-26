@@ -51,7 +51,7 @@ These screenshots follow a black backpack in the same demo mode.
 
 | One person can't decide a contested item alone | A used pass is refused |
 | --- | --- |
-| <img src="docs/images/desk-second-check.png" alt="Desk screen: the first check is saved and the claim waits for a second staff member" width="400"> | <img src="docs/images/desk-used-pass.png" alt="Desk screen: this pass was already used, don't hand anything over" width="400"> |
+| <img src="docs/images/desk-second-check.png" alt="Desk screen: the first check is saved and the claim waits for a second staff member" width="400"> | <img src="docs/images/desk-used-pass.png" alt="Desk screen: this pass was already used, don't hand anything over. The code is hidden in this picture" width="400"> |
 
 **The case history after the handover**
 
@@ -82,7 +82,7 @@ flowchart LR
 
 Staff decide who owns an item, and the database enforces the rules, whatever the screens or the AI say. The matching engine can only store suggestions. More in [architecture](docs/ARCHITECTURE.md).
 
-**Built with:** Next.js 16, React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, sign-in, private storage), Cohere `embed-v4.0` and Vercel.
+**Built with:** Next.js 16, React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, sign-in, private storage), Cohere `embed-v4.0` and Vercel. Zod checks input, sharp rewrites photos and qrcode.react draws the pickup code. Tests use the Node.js test runner, PGlite, PostgreSQL 17 and Playwright, and run on GitHub Actions.
 
 ## How the AI works
 
@@ -163,6 +163,15 @@ What we checked ourselves is listed separately in [live AI validation](docs/LIVE
 
 [All known limitations](docs/KNOWN_LIMITATIONS.md)
 
+## What could come next
+
+**None of this is built.** No school has agreed to a pilot, and these are plans, not promises.
+
+1. **Fix the open defects:** flag a photo that contradicts the words, stop old photo reasons from returning, and show the shelf on the item's page. The team has drafted a partial fix for the second and a fix for the third. Neither is in this release, and nothing has been written yet for the first.
+2. **Get ready for real data:** test pickup on real Android phones, add the remaining security hardening, commission an outside security review, and use an AI account with suitable data terms.
+3. **Try it with one campus:** measure matching on real reports, agree how long data is kept, and check accessibility with students and staff.
+4. **Connect to campus systems:** sign-in with a school's own accounts, and links to the lost-and-found tools a campus already uses.
+
 ## Run it locally
 
 You need Node.js 24. This starts demo mode, with invented data, simple rules and no live AI:
@@ -215,4 +224,11 @@ During the event we built the application: the student app and campus desk, the 
 
 ## License
 
-All rights reserved. This is not an open-source project. ForgeHacks organizers and judges may read and run the code to judge this entry. Any other use needs the team's written permission. Packages, fonts and images keep their own terms: see [image credits](docs/IMAGE_CREDITS.md).
+All rights reserved. This is not an open-source project. ForgeHacks organizers and judges may read and run the code to judge this entry. Any other use needs the team's written permission.
+
+**Third-party work** keeps its own terms:
+
+- **Photos** in the infographics are from Amazon Berkeley Objects, © Amazon.com, under CC BY 4.0. Each one is listed in the [image credits](docs/IMAGE_CREDITS.md).
+- **Fonts** are Inter and Archivo, under the SIL Open Font License.
+- **Open-source packages** are listed in `package.json`, and each keeps its own license.
+- **Services:** Cohere, Supabase and Vercel run under their own terms. All product names belong to their owners, and none of these companies endorses this project.
