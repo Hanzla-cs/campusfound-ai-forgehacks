@@ -16,7 +16,7 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 
 ## Our answer
 
-<img src="docs/images/problem-and-solution.png" alt="The problem: two students both say a black backpack on a found-items shelf is theirs. The solution: CampusFound AI suggests possible matches, the student sends private proof, staff compare it with a hidden desk record, and a one-time pass completes the pickup. Object photos are illustrative." width="100%">
+<img src="docs/images/problem-and-solution.png" alt="The problem: reports, desk shelves and messages sit in different places, and anyone who reads 'yellow backpack, library' can say 'That's mine.' The solution in four steps: a student reports the loss, AI recommends possible matches, private evidence is compared with a hidden desk record, and staff decide. People are AI-generated pictures. App screens are real, in demo mode." width="100%">
 
 **AI recommends. Evidence verifies. Staff decide.**
 
@@ -29,13 +29,15 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 
 ## See it work
 
-<img src="docs/images/recovery-journey.png" alt="Eight app screens follow one black backpack: report the loss, record the found item, see matches, send private proof, compare rival claims, second staff check, pickup pass, and recorded handover. Screens use demo mode, invented records and simple rules instead of live AI." width="100%">
+<img src="docs/images/recovery-journey.png" alt="One yellow backpack in six steps: report the loss, staff intake, matching, private proof, approval by two staff members, and pickup with a one-time pass. Each step shows a real app screen in demo mode. People are AI-generated pictures. The pickup code is hidden. Scanning with a real Android phone is not tested yet." width="100%">
 
-Two students claim the same black backpack. These are screenshots of the real app in demo mode: the data is invented, and simple rules stand in for live AI.
+Two students claim the same backpack. The app screens are real and in demo mode: the data is invented, and simple rules stand in for live AI. The people are AI-generated pictures.
 
 <details>
 <summary>Each screen on its own, with the rival claim and a used pass that is refused</summary>
 <br>
+
+These screenshots follow a black backpack in the same demo mode.
 
 | 1. Possible matches | 2. Private proof | 3. Pickup pass |
 | --- | --- | --- |
@@ -59,7 +61,7 @@ Two students claim the same black backpack. These are screenshots of the real ap
 
 ## Architecture
 
-<img src="docs/images/technical-architecture.png" alt="Technical architecture. The student app and campus desk call Next.js API routes. A separate matching engine uses Cohere embed-v4.0 to suggest items and cannot approve a claim. PostgreSQL functions enforce two staff approvals, one-time passes, campus separation and recorded history. Tests passed: 172 of 172 unit cases and 38 of 38 PostgreSQL cases." width="100%">
+<img src="docs/images/technical-architecture.png" alt="Technical architecture. The student app and campus desk use Next.js API routes on Vercel. The AI matching layer uses Cohere embed-v4.0 and only suggests items. There is no path from a match score to an approval. PostgreSQL functions enforce independent approvals, one decision at a time, private evidence, campus isolation, one-time pickup passes and recorded history." width="100%">
 
 <details>
 <summary>The same structure as a text diagram</summary>
@@ -100,6 +102,8 @@ Staff decide who owns an item, and the database enforces the rules, whatever the
 More in the [security model](docs/SECURITY_MODEL.md).
 
 ## What we tested
+
+<img src="docs/images/engineering-validation.png" alt="Independently Tested, Conditional Acceptance. Automated: 172 of 172 unit cases and 38 of 38 PostgreSQL cases. Local: 111 of 116 acceptance scenarios, with 3 failed and 2 blocked. Hosted: 91 of 91 unauthorized requests refused. Mocked: 11 of 11 photo search scenarios. Independent: five clear passes, two qualified passes and one partial failure. Open issues include contradictory photos, lookalikes, old photo reasons after 'Bring back', and untested Android scanning." width="100%">
 
 Each result says how it was obtained. The suites overlap, so don't add them up. The test tool prints 173 and 39 for the first two, because it also counts one enclosing group in each.
 
@@ -203,7 +207,7 @@ During the event we built the application: the student app and campus desk, the 
 | | Submitted by ImmortalBobik, with the author name BeagelDars | 4 | Sign-in redesign, date checks, found item filters. **Author to confirm** |
 | **NAME TO CONFIRM** | yillx | 0 | No commits. **Contribution to confirm** |
 
-**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
+**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures, and the people and campus scenes in the README images, are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
 
 ## License
 
