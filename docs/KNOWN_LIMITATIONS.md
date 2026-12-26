@@ -12,6 +12,8 @@ Status on December 26, 2026, for the final release. The most important ones are 
 - **Shelf:** a shelf typed when registering a found item isn't shown on the item's page. A fix is written (PR 19 in the team's private repository), but it needs a database change and isn't in this release.
 - **Privacy:** item descriptions and photos go to Cohere. The training opt-out isn't available on our trial account, so don't use real student data.
 - **Still to harden before real use:** a Content Security Policy header and the check for leaked passwords in Supabase.
+- **No outside penetration test and no load test** have been done.
+- **Expired sign-in:** a tester reported a duplicate message after a session expired. We haven't investigated it.
 - The brand and color rules use fixed word lists. A report that names only another object's brand, such as "headphones left next to a Dell monitor", can hide the right item. The lists also depend on the type of item. Dell isn't on the list for bags, so a report of a Dell backpack can still bring up a Samsonite bag.
 - AI usage limits are kept in each server's memory, so they aren't a firm spending cap.
 - Staff can't correct an item's description or found date after saving it.

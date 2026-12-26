@@ -27,6 +27,12 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 | The first person to ask may get it | Rival claims are flagged, and two staff members must agree |
 | Nobody can show who collected it | A pickup pass works once, and each step is recorded |
 
+**What it does**
+
+- **For students:** report a loss, add an optional photo, see possible matches with their reasons, send private proof, and show a pickup pass.
+- **For finders:** hand an item in at the desk. They need no account, and the app stores no personal details about them.
+- **For the desk:** quick drop-off now with details later, checks on new items, claim review, approval by two people when the rules require it, handover, and a history of every case.
+
 ## See it work
 
 <img src="docs/images/recovery-journey.png" alt="One yellow backpack in six steps: report the loss, staff intake, matching, private proof, approval by two staff members, and pickup with a one-time pass. Each step shows a real app screen in demo mode. The pickup code is hidden. Scanning with a real Android phone is not tested yet." width="100%">
@@ -159,7 +165,7 @@ What we checked ourselves is listed separately in [live AI validation](docs/LIVE
 - **A photo that contradicts the words isn't flagged.** An independent test sent a red shoe photo with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone, because the desk had no photos of them.
 - **Old photo evidence can come back.** If a student rules out a photo match and brings it back without a new search, its earlier photo reason returns, also after a refresh or a new sign-in. The mentor's tests didn't cover these steps, and it isn't fixed.
 - **Small samples.** Ten real objects and invented descriptions don't predict results on a real campus.
-- **Not ready for real student data.** Our AI account is a trial, some hardening is open, and pickup hasn't been tested on a real Android phone.
+- **Not ready for real student data.** Our AI account is a trial, some hardening is open, nobody outside the team has run a penetration test, there has been no load test, and pickup hasn't been tested on a real Android phone.
 
 [All known limitations](docs/KNOWN_LIMITATIONS.md)
 
