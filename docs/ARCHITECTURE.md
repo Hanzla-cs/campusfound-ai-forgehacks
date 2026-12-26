@@ -2,11 +2,16 @@
 
 One Next.js and TypeScript codebase serves a phone-first student app, a desktop-first campus desk and the API routes behind both. Supabase provides PostgreSQL, sign-in and private photo storage. Cohere provides the embeddings for matching. Vercel hosts the app.
 
-```text
-Student app (/student) ─┐
-                        ├─ API routes (/api) ─┬─ PostgreSQL functions: every rule, status change and audit entry
-Campus desk (/staff) ───┘   session, origin   ├─ Private photo storage
-                            and input checks  └─ Matching engine ── Cohere embed-v4.0
+```mermaid
+flowchart LR
+  S["Student app<br/>phone first"] --> API
+  D["Campus desk<br/>desktop first"] --> API
+  API["Next.js API routes<br/>session, origin and input checks"]
+  API -->|"item details and photos,<br/>never proof"| M["Matching engine<br/>up to 3 suggestions"]
+  M --> C["Cohere embed-v4.0"]
+  API -->|"signed-in user"| DB[("PostgreSQL<br/>claims, approvals, passes,<br/>history, rules matching")]
+  M -->|"suggestions only"| DB
+  API --> F[("Private photo storage")]
 ```
 
 - **The database decides.** Claims, approvals, pickup passes and handovers change only through PostgreSQL functions. Each one takes the actor from the session, checks the role and the campus, and writes the change and its history entry in one transaction. Clients can't write to the tables.

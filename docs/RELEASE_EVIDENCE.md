@@ -12,7 +12,7 @@ What was checked on the final release, by whom, and what is still open. Status o
 | Database | Ten migrations applied to our test database |
 | AI | Cohere `embed-v4.0`, 512 dimensions. Limits and weights unchanged since December 22 |
 
-The commit IDs in this copy are different, because we removed private material from every commit. See "Disclosures" in the [README](../README.md).
+The commit IDs in this copy are different, because we removed private material from every commit. See [disclosures](DISCLOSURES.md).
 
 ## The ten applied migrations
 
