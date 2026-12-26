@@ -179,7 +179,7 @@ Run on the protected test site with live Cohere and the final application code (
 | **Words for the round yellow bag, photo of a square burgundy bag** | `multimodal` | **0.7553** | **Yellow bag suggested, with "Visual similarity between item photos"** |
 | The report of the row above, searched without the photo | `semantic` | 0.9552 | Right bag suggested |
 
-- The photo score isn't stored. Calculated from the totals, it was between 0.455 and 0.480, just above the limit of 0.45.
+- The photo score isn't stored. Calculated from the totals, it was about 0.4555, just above the limit of 0.45: (0.7553 - 0.6 × 0.9552) / 0.4. Every signal counted in this search, so the photo made up 40 percent of the total.
 - The app followed its rules, and the limit was too weak for this pair. Shared type and drawing style may have raised the score, but that isn't proven.
 - The color rules compare words with words. Nothing compares the word "yellow" with what a photo shows.
 - The reason text calls any photo score from 0.45 to 0.70 "Visual similarity", so a photo that lowered the total was shown as support.
