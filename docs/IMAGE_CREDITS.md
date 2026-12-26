@@ -12,7 +12,7 @@ The team made every image file in this repository, with AI assistance. Three of 
 | `docs/images/technical-architecture.png` | Layout and icons drawn as code. Two app screens in demo mode | None known |
 | `docs/images/recovery-journey.png` | Layout and icons drawn as code. Six app screens in demo mode, and one of the same object photos in step 2, used as an illustration | Photos © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Same dataset authors as above. Changed as listed below |
 | `docs/images/engineering-validation.png` | Drawn as code. No photos | None known |
-| The other files in `docs/images` | Screenshots of this app in demo mode, with invented data. Desk pictures are cropped, and the pickup code in `student-pass.png` is hidden | None known |
+| The other files in `docs/images` | Screenshots of this app in demo mode, with invented data. Desk pictures are cropped, and the pickup codes in `student-pass.png` and `desk-used-pass.png` are hidden | None known |
 
 - **Drawings in the app** are SVG shapes written in `src/features/ui/parts.tsx`.
 - **The font** is Archivo, under the SIL Open Font License. The build downloads it from Google Fonts, and it isn't stored here.
