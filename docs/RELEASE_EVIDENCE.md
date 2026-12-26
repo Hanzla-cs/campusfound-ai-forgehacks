@@ -90,8 +90,8 @@ The project lead signed in to each account, and Claude ran the checks in the bro
 
 | Suite | Commit | Result |
 | --- | --- | --- |
-| Unit | `c8c7ab1` | 173 of 173 |
-| PostgreSQL and races | `c8c7ab1` | 38 of 38 cases. The test tool prints 39, because it also counts the group that holds them |
+| Unit | `c8c7ab1` | 172 of 172 cases. The test tool prints 173, because it also counts one group, "embedded database foundation" |
+| PostgreSQL and races | `c8c7ab1` | 38 of 38 cases. The test tool prints 39, because it also counts the group that holds them, "recovery engine on isolated PostgreSQL 17" |
 | End to end | `ce446ad` | 17 of 17 |
 | Browser | `ce446ad` | 26 of 26 |
 | Acceptance scenarios | `ce446ad` | 111 passed, 3 failed, 2 blocked, of 116 |

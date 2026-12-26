@@ -86,14 +86,14 @@ More in the [security model](docs/SECURITY_MODEL.md).
 
 ## What we tested
 
-Each result says how it was obtained. The suites overlap, so don't add them up.
+Each result says how it was obtained. The suites overlap, so don't add them up. The test tool prints 173 and 39 for the first two, because it also counts one enclosing group in each.
 
 | How it was tested | Check | Result |
 | --- | --- | --- |
-| **Automated**, no AI | Unit tests | 173 of 173 passed |
+| **Automated**, no AI | Unit tests | 172 of 172 cases passed |
 | | PostgreSQL and race tests | 38 of 38 cases passed |
 | | End-to-end tests, and browser tests of sign-in and recovery | 17 of 17, 18 of 18 and 8 of 8 passed |
-| | Acceptance scenarios on a local copy | 111 of 116 passed, 3 failed, 2 blocked |
+| **Local copy**, scripted, no live AI | Acceptance scenarios | 111 of 116 passed, 3 failed, 2 blocked |
 | **Mocked AI**, a stand-in for Cohere | Photo search privacy and failures | 11 of 11 passed. Proves access rules, not accuracy |
 | **Live AI**, real Cohere | Photographs of 10 real objects, earlier version | 9 of 10 found, 0 of 10 wrong photos accepted |
 | | Drawing of a different bag, hosted test site | **Wrongly accepted** |
@@ -187,7 +187,7 @@ During the event we built the application: the student app and campus desk, the 
 | **NAME TO CONFIRM** | ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
 | **NAME TO CONFIRM** | BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
 
-**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. See the [disclosures](docs/DISCLOSURES.md).
+**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
 
 ## License
 
