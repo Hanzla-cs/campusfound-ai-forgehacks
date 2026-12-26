@@ -42,7 +42,22 @@ The commit IDs in this copy are different, because we removed private material f
 | Independent | Done by an outside tester, with a record or a cause that we could check |
 | Reported | A tester told us the result, and we could not confirm it |
 
-Claude wrote and ran the first four kinds. AI-01 and AI-02, the two independent tests after the release, are in [live AI validation](LIVE_AI_VALIDATION.md#two-tests-after-the-release).
+Claude wrote and ran the first four kinds.
+
+## Independent AI tests by the mentor, December 26
+
+Five passes, some of them qualified, and one partial failure. The full table, with what we verified ourselves, is in [live AI validation](LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release).
+
+| Test | Scenario | Result |
+| --- | --- | --- |
+| AI-01 | A photo that contradicts the words, no desk photo | **Partial failure.** Cause verified, fix deferred until after the competition |
+| AI-02 | A returned item is no longer suggested | Provisional pass by the mentor, then confirmed by us |
+| AI-03 | Wrong photo, and the desk has a photo | Pass |
+| AI-04 | Correct photo | Pass |
+| AI-05 | Old photo evidence in a later search | Pass for the tested sequence only |
+| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only |
+
+The "Bring back" defect, where an earlier photo reason returns after a refresh, navigation or a new sign-in, is **not fixed**. We confirmed it in our own local tests.
 
 ## Hosted acceptance of `ce446ad`, December 26
 
@@ -93,7 +108,7 @@ C17 has a new expected result, approved by the project owner. The old words, the
 
 ## Testing by an outside mentor
 
-The mentor tested `00d1919` and part of `635913b`, both before the final release. Not every report left a record that we could check.
+This section covers the earlier rounds. The mentor tested `00d1919` and part of `635913b`, both before the final release. Not every report left a record that we could check.
 
 - **Defect found and fixed:** one staff member could approve the wrong one of two rival claims for a bag.
 - **Reported as passed, and the saved records agree:** wrong proof wasn't approved in a claim without a rival, a claim could be rejected and reopened, and the history was kept.

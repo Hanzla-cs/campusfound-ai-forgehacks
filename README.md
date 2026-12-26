@@ -100,13 +100,13 @@ Each result says how it was obtained. The suites overlap, so don't add them up.
 | **Hosted test site** | Unauthorized requests | 91 of 91 refused |
 | | Separate isolation checks | 18 of 18 returned no unauthorized data |
 | **Independent testers** | Two rival claims, earlier version | **Defect found**, then fixed |
-| | AI-01: a photo that contradicts the words | **Partly failed.** The fix waits until after the competition |
-| | AI-02: a returned item is no longer suggested | Passed, with [limits on the evidence](docs/LIVE_AI_VALIDATION.md#two-tests-after-the-release) |
+| | Six AI scenarios on December 26, AI-01 to AI-06 | 5 passed, some with [qualifications](docs/LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release), and **1 partly failed** |
 
 An AI coding assistant wrote and ran everything except the independent tests. Other results that testers reported to us are listed separately in the [release evidence](docs/RELEASE_EVIDENCE.md#testing-by-an-outside-mentor), with what we could confirm.
 
 - **The three failures** are reworded reports that the rules miss. **The two blocked scenarios** need live AI and a real Android phone. The four that need AI passed once with live Cohere, on an earlier version. The phone scan is still open.
 - **The defect:** one staff member could approve the wrong one of two rival claims. The final release requires two people for every contested item, and the hosted test site refused each attempt to approve alone.
+- **The mentor's six AI scenarios:** correct photo, wrong photo with a desk photo, and a returned item passed. So did two checks for leftover photo evidence, but only for the steps tested. A photo that contradicted the words was not flagged when the desk had no photo. That fix waits until after the competition.
 - **Approvals at the same moment** are proven by local race tests that make two requests compete for the same database lock. On the hosted site, the second request arrived just after the first had finished and was refused.
 
 Versions, dates and every open point are in the [release evidence](docs/RELEASE_EVIDENCE.md) and [live AI validation](docs/LIVE_AI_VALIDATION.md).
@@ -116,6 +116,7 @@ Versions, dates and every open point are in the [release evidence](docs/RELEASE_
 - **Lookalikes can fool the AI.** On the hosted site, a drawing of a square burgundy bag was accepted for a round yellow one because the words matched. Staff still have to compare the proof.
 - **Two people can be wrong together.** The database asks for a second person, but it doesn't judge the proof.
 - **A photo that contradicts the words isn't flagged.** An independent test sent a red shoe photo with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone, because the desk had no photos of them.
+- **Old photo evidence can come back.** If a student restores a suggestion they had ruled out, its earlier photo reason returns without a new comparison, also after a refresh or a new sign-in.
 - **Small samples.** Ten real objects and invented descriptions don't predict results on a real campus.
 - **Not ready for real student data.** Our AI account is a trial, some hardening is open, and pickup hasn't been tested on a real Android phone.
 

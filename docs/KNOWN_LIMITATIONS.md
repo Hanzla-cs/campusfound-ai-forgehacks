@@ -7,7 +7,7 @@ Status on December 26, 2026, for the final release. The most important ones are 
 - **A campus with one staff member** can't release a contested or valuable item.
 - **AI can suggest a lookalike,** and a wrong photo can pass the photo limit. Real photographs of lookalike items are unmeasured. A match score doesn't show who the owner is.
 - **A photo that contradicts the words isn't flagged.** Nothing checks a photo against the student's own description. If the desk has no photo of an item, a student's photo has nothing to be compared with. The result then rests on words, and the screen says so. See test AI-01 in [live AI validation](LIVE_AI_VALIDATION.md).
-- **"Bring back":** a suggestion that a student ruled out and then brings back shows its earlier reason, such as "Strong visual similarity". No new comparison is made, even if a new photo is attached. The old reason also stays after a refresh.
+- **"Bring back":** a suggestion that a student ruled out and then brings back shows its earlier reason, such as "Strong visual similarity". No new comparison is made, even if a new photo is attached. The old reason also stays after a refresh, after leaving the page and after signing in again. The mentor's tests AI-05 and AI-06 passed for the steps they covered, but this defect is not fixed.
 - **Transparent PNG and WebP pictures** get a black background before they are compared. The effect on the score hasn't been measured.
 - **Shelf:** a shelf typed when registering a found item isn't shown on the item's page.
 - **Privacy:** item descriptions and photos go to Cohere. The training opt-out isn't available on our trial account, so don't use real student data.
