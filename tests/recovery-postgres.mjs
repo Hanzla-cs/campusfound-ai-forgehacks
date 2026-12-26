@@ -171,9 +171,9 @@ test("recovery engine on isolated PostgreSQL 17", async (t) => {
     + "alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
   const run = async (path) => { const result = await capture(connection(), await readFile("supabase/" + path + ".sql", "utf8")); assert.equal(result.code, 0, path + result.errors); };
   for (const name of ["20261220183702_campusfound_foundation", "20261220183703_rules_matching", "20261221072112_core_recovery_engine", "20261221210000_recovery_hardening_and_dropoff", "20261223180027_recovery_corrections"]) await run("migrations/" + name);
-  // The state before this release, then its six migrations forward, back and forward again. test-database has the first four. The last two wait in supabase/pending.
-  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261225003356_mentor_corrections", "20261226000000_contested_claims_need_two", "20261224080000_require_request_key"];
-  const forward = (name) => run((release.indexOf(name) > 3 ? "pending/" : "migrations/") + name);
+  // The state before this release, then its six migrations forward, back and forward again. test-database has the first five. The last one waits in supabase/pending.
+  const release = ["20261224072429_wider_ai_search", "20261224072544_retry_safe_saves", "20261224072631_recorder_cannot_approve_alone", "20261225003356_mentor_corrections", "20261226022935_contested_claims_need_two", "20261224080000_require_request_key"];
+  const forward = (name) => run((name === release.at(-1) ? "pending/" : "migrations/") + name);
   const shapes = [await shape()];
   for (const name of release) { await forward(name); shapes.push(await shape()); }
   assert.equal(new Set(shapes).size, release.length + 1, "each migration changes something the comparison can see");

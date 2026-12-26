@@ -1,4 +1,4 @@
--- Takes back 20261226000000_contested_claims_need_two. The app can stay. Needs the project owner's approval, like a migration.
+-- Takes back 20261226022935_contested_claims_need_two. The app can stay. Needs the project owner's approval, like a migration.
 -- Loses no data. One staff member can approve a contested bag, coat, bottle or notebook alone again.
 begin;
 set local lock_timeout = '5s';

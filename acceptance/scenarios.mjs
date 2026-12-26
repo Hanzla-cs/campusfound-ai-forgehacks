@@ -130,7 +130,7 @@ export const changedExpectations = {
   },
   C17: {
     was: "The item is available, the pass is refused, and the rival can claim again",
-    why: "Since 20261226000000, taking back an approval returns the claims it closed to the queue, so the rightful claimant doesn't have to notice and start over",
+    why: "Since 20261226022935, taking back an approval returns the claims it closed to the queue, so the rightful claimant doesn't have to notice and start over",
     approvedBy: "Project owner", on: "2026-12-25", failedUntil: "2026-12-25T23-47-19-260Z-e11ae11.json",
   },
 };
