@@ -1,5 +1,7 @@
 # Integration contracts
 
+> **Working note from December 20 to 23, kept for the record.** Its status and migration lists are out of date. For the final release, see [release evidence](RELEASE_EVIDENCE.md).
+
 What each teammate needs to connect to the backend on `feat/core-recovery-engine`. The recovery endpoints are described in [CORE_RECOVERY_API.md](CORE_RECOVERY_API.md). Shared types are in [contracts.ts](../src/types/contracts.ts) and [recovery.ts](../src/types/recovery.ts).
 
 All four migrations are on the hosted development database since 2026-12-21. The API is not deployed.

@@ -1,6 +1,6 @@
 # Acceptance suite
 
-100 frozen scenarios for the whole app, plus seven corrections and nine session scenarios. `scenarios.mjs` and `fixtures.mjs` hold the steps, expected results and invented items. They were committed in `15c0e6f` before the first run. Don't change an expected result to get a PASS. One was changed with the project owner's approval: see F03 below.
+100 frozen scenarios for the whole app, plus seven corrections and nine session scenarios. `scenarios.mjs` and `fixtures.mjs` hold the steps, expected results and invented items. They were committed in `15c0e6f` before the first run. Don't change an expected result to get a PASS. Two were changed with the project owner's approval: see F03 and C17 below.
 
 - `run.mjs` runs all scenarios, or only the ids you name, and writes one new file per run to `results/`. It never overwrites a file.
 - It only works against a **disposable** local Supabase stack. It creates accounts and stops containers. Never point it at the hosted project.
@@ -10,7 +10,7 @@
 
 Claude wrote and ran these tests, so they are not independent testing. Scenarios with `where: "both"` also need a check on the hosted site.
 
-The results that count were made on `93146f5`. The final release is `ce138ced77ef0ffc42e7fe4bde29a1969b13e5c1`. The release work compared the two with `git diff` and found identical files, so the results carry over.
+The latest full run was made on `ce446ad`: 111 PASS, 3 FAIL, 2 BLOCKED of 116. The final release, `c8c7ab1`, has the same application code. The sections below describe earlier runs, in order.
 
 ## Candidate `4a93273`
 
@@ -64,3 +64,16 @@ Not run for this candidate: live Cohere, WebKitGTK and real phones.
 ## Results on `9a03152` (fixes after the independent review)
 
 The same: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). Photo search 11 of 11 and phone emulation 15 of 15, with a stand-in for the AI. No expected result changed.
+
+## Results on `e11ae11` (two people for contested items)
+
+All 116 scenarios on a local database with `20261226022935`: 110 PASS, 4 FAIL, 2 BLOCKED. M02, M03, M05, M18 and P04 are as before.
+
+- C17 failed its frozen words "the rival can claim again". Now the rival's own claim goes back to review by itself, so a second one is refused with 409. **The project owner approved new words on 25 December 2026.** The old ones and the reason are in `changedExpectations`. The FAIL in that file stays as it is. C17 needs `20261226022935`: without it the rival's claim stays rejected and the scenario fails.
+- C11 checked both rival claims with one person. Its frozen setup says "one checked", and one person's check now counts for one claim only, so the test checks one. The expected result is unchanged.
+
+## Results on `ce446ad` (the final application code)
+
+All 116 scenarios on a local database with all ten migrations: 111 PASS, 3 FAIL (M02, M03, M05, without AI), 2 BLOCKED (M18, P04). C17 passes with its new expected result. Photo search 11 of 11 and phone emulation 15 of 15, with a stand-in for the AI.
+
+These files name the tenth migration by its first number, `20261226000000`. The final release `c8c7ab1` renames it and changes no application code.

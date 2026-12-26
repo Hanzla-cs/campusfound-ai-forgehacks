@@ -1,5 +1,7 @@
 # Recovery integration handoff
 
+> **Working note from December 20 to 23, kept for the record.** Its status and migration lists are out of date. For the final release, see [release evidence](RELEASE_EVIDENCE.md).
+
 Built from integration commit `5b743763281f29ca50293c7cdba2c99a85e36705` on `feat/core-recovery-engine`. The proposed migration is [20261221072112_core_recovery_engine.sql](../supabase/migrations/20261221072112_core_recovery_engine.sql). The hosted development ledger contains foundation and rules matching. The later [hardening and drop-off migration](../supabase/migrations/20261221210000_recovery_hardening_and_dropoff.sql) is also pending. Integration steps for each teammate are in [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md). Both migrations require separate approval and a fresh hosted migration list and dry-run before deployment.
 
 The migration reuses the existing claims, evidence, handover, and audit tables. It adds constraints for duplicate claims and outstanding collection authorizations. Existing rows are retained. Check for legacy duplicates before deploy if another environment has already written directly to those tables. The hosted two-account fixture has one reviewer. A hosted high-risk approval test will need a second synthetic authorized reviewer.

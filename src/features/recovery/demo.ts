@@ -152,8 +152,10 @@ function safe(i: DemoItem): InventoryRecord {
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 function flagsOf(s: DemoState, c: DemoClaim): Flag[] {
   const others = s.claims.filter((o) => o.itemId === c.itemId && o.id !== c.id);
+  const mine = (o: DemoClaim) => s.reports.find((r) => r.id === o.reportId)?.owner === "me";
   const flags: Flag[] = [];
-  if (others.some((o) => o.status === "submitted")) flags.push("competing_claim");
+  // A rejected rival still counts. Only a claim its own student took back doesn't.
+  if (others.some((o) => o.status !== "withdrawn" && !(mine(o) && mine(c)))) flags.push("competing_claim");
   if (c.evidence.details.trim().length >= 15 && others.some((o) => plain(o.evidence.details) === plain(c.evidence.details))) flags.push("duplicate_evidence");
   return flags;
 }
@@ -360,10 +362,16 @@ export function demoClient(): RecoveryClient {
     revoke: async (id) => {
       const s = read(), c = claimIn(s, id);
       if (c.status !== "approved") fail("CONFLICT", "This approval can’t be taken back. The item may already be with its owner.");
+      // Claims closed only because of this approval return to the queue. Nobody is approved in their place.
+      const back = s.claims.filter((o) => o.itemId === c.itemId && o.id !== id && o.status === "rejected" && o.rejectReason === "item_reserved_elsewhere"
+        && s.reports.find((r) => r.id === o.reportId)?.status === "open");
       write({
-        ...s, claims: s.claims.map((o) => o.id === id ? change(o, { status: "rejected", rejectReason: "approval_revoked", firstCheck: null }) : o),
-        items: s.items.map((i) => i.id === c.itemId ? { ...i, status: "available" } : i), reports: reportsWith(s, [c.reportId], "open"),
-        passes: s.passes.filter((p) => p.claimId !== id), events: [...s.events, event(c.itemId, "Approval taken back", s.staff, id)],
+        ...s, claims: s.claims.map((o) => o.id === id ? change(o, { status: "rejected", rejectReason: "approval_revoked", firstCheck: null })
+          : back.includes(o) ? change(o, { status: "submitted", rejectReason: null, firstCheck: null }) : o),
+        items: s.items.map((i) => i.id === c.itemId ? { ...i, status: "available" } : i),
+        reports: reportsWith({ ...s, reports: reportsWith(s, [c.reportId], "open") }, back.map((o) => o.reportId), "claim_pending"),
+        passes: s.passes.filter((p) => p.claimId !== id),
+        events: [...s.events, event(c.itemId, "Approval taken back", s.staff, id), ...back.map((o) => event(c.itemId, "Claim reopened", s.staff, o.id))],
       });
     },
     reopen: async (id) => {

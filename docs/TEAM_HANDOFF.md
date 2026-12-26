@@ -1,4 +1,7 @@
 # Team handoff
+
+> **Working note from December 20 to 23, kept for the record.** Its status and migration lists are out of date. For the final release, see [release evidence](RELEASE_EVIDENCE.md).
+
 Base: feat/core-backend, pending review into main. Fetch the latest remote before editing; never reset, force-push or overwrite teammate work.
 - AI: own src/features/matching implementation and fixtures/tests. Read matching contract and shared type schemas. No database writes, private evidence or role changes; document actual provider and measured results.
 - UI: own student and staff route groups, components and PWA assets. Use shared types and contracts. Routes must not conflict: /student/*, /staff/*; auth is under /auth. Work from clearly labeled synthetic fixtures until backend endpoints exist. Do not edit shared migrations or replace actual API calls with mocks in deployment.

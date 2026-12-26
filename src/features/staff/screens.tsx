@@ -501,7 +501,7 @@ function Decide({ c }: { c: ClaimDetail }) {
     <>
       <section className="card stack">
         <div><h2>{step === "wait" ? "Waiting for a second staff member" : two ? (step === "verify" ? "First check" : "Second check") : "Your check"}</h2>
-          {two && step !== "wait" && <p className="mute small">{c.risk === "high" ? "Valuable items need two different staff members." : c.flags.includes("duplicate_evidence") ? "Matching proof from two people needs two different staff members." : "You recorded this item, so another staff member has to check this claim too."}{c.firstCheck && ` The first check was done ${when(c.firstCheck.at)}.`}</p>}</div>
+          {two && step !== "wait" && <p className="mute small">{c.risk === "high" ? "Valuable items need two different staff members." : c.flags.includes("duplicate_evidence") ? "Matching proof from two people needs two different staff members." : c.flags.length ? "An item that several people claimed needs two different staff members." : "You recorded this item, so another staff member has to check this claim too."}{c.firstCheck && ` The first check was done ${when(c.firstCheck.at)}.`}</p>}</div>
         {step === "wait" ? <p>You did the first check {when(c.firstCheck!.at)}. Someone else has to sign in and approve it. You can still reject the claim.</p> : (
           <form className="stack" key={step} onSubmit={confirm}>
             {checks.map((check) => <label key={check} className="check"><input type="checkbox" required />{CHECK_TEXT[check]}</label>)}
@@ -525,7 +525,7 @@ export function ClaimReview({ id }: { id: string }) {
   const when = useWhen();
   const { data: c, error, reload } = useLoad(useCallback((x: RecoveryClient) => x.claimById(id), [id]));
   const { busy, error: failed, run } = useAction();
-  const revoke = () => { if (!busy && window.confirm("Take back this approval? The student’s pickup pass stops working and the item can be claimed again.")) void run(() => client.revoke(id)); };
+  const revoke = () => { if (!busy && window.confirm("Take back this approval? The student’s pickup pass stops working, and other claims it closed go back to review.")) void run(() => client.revoke(id)); };
   if (!c) return error ? <ErrorNote message={error.message} retry={reload} /> : <Loading />;
   const proof: [string, string | null | undefined][] = [["Only they know", c.evidence?.details], ["Where and when they had it", c.evidence?.context], ["How they can show it’s theirs", c.evidence?.provenance]];
   return (

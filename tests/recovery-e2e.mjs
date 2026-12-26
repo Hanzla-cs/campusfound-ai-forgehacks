@@ -194,7 +194,7 @@ test("high-risk approval needs a second reviewer and only one concurrent approva
   await ok(403, "ana", ...act(claims.ana.id, "approve", all));
   await ok(400, "staff1", ...act(claims.ana.id, "approve", { ...all, risk: "low" }));
   await ok(409, "staff1", ...act(claims.ana.id, "approve", all));
-  for (const id of [claims.ana.id, claims.ben.id]) await ok(200, "staff1", ...act(id, "verify", all));
+  await ok(200, "staff1", ...act(claims.ana.id, "verify", all));
   await ok(409, "staff1", ...act(claims.ana.id, "approve", all));
   await ok(200, "staff2", ...act(claims.ben.id, "verify", all));
   const both = await Promise.all([api("staff2", ...act(claims.ana.id, "approve", all)), api("staff1", ...act(claims.ben.id, "approve", all))]);
@@ -332,6 +332,125 @@ test("the same form or photo sent again is saved once", async () => {
   assert.ok(direct.error, "what was sent before is not readable");
 });
 
+/** ben claims with the wrong sticker, ana with the right one, for an item that staff1 recorded. */
+async function rivals(category, name, color) {
+  const now = new Date().toISOString();
+  const found = await ok(201, "staff1", "/api/inventory", { institutionId: A, category, description: name, color, occurredAt: now, privateEvidence: "Small yellow star sticker inside the front pocket" });
+  const claim = async (who, details) => {
+    const lost = await report(who, category, name, color), candidate = (await match(who, lost.id)).candidates.find((c) => c.description === name).id;
+    return { report: lost.id, id: (await ok(201, who, "/api/recovery/claims", claimBody(lost.id, candidate, details))).id };
+  };
+  return { item: found.id, wrong: await claim("ben", "A green dinosaur sticker inside the front pocket"), right: await claim("ana", "Small yellow star sticker inside the front pocket") };
+}
+const contestedChecks = { checks: ["details_match", "context_match", "conflict_resolved"] };
+/** What the database holds, read past the app. */
+async function stored(...ids) {
+  const rows = (await admin.from("claims").select("id,status,decision_by").in("id", ids)).data;
+  return ids.map((id) => rows.find((r) => r.id === id).status);
+}
+const trail = async (id) => (await admin.from("verification_events").select("reason_code,actor_id").eq("claim_id", id).order("created_at")).data
+  .map((e) => [e.reason_code, Object.keys(people).find((n) => people[n].id === e.actor_id)]);
+const newDay = async () => assert.ifError((await admin.from("claims").update({ created_at: new Date(Date.now() - 2 * 86400_000).toISOString() }).eq("institution_id", A)).error);
+
+test("the incident of 25 December: a wrong claimant can't be approved by one person, and the right one recovers", async () => {
+  await newDay();
+  const { item: bag, wrong, right } = await rivals("bags", "Obsidian knapsack with tan leather straps", "black");
+  await ok(200, "staff1", ...act(right.id, "verify", contestedChecks));
+  await ok(409, "staff2", ...act(wrong.id, "approve", contestedChecks));
+  assert.deepEqual(await stored(wrong.id, right.id), ["submitted", "submitted"]);
+  assert.deepEqual(await trail(wrong.id), []);
+  await ok(409, "ben", ...act(wrong.id, "issue_pickup"));
+  // Rejecting the rival first is no way around it.
+  await ok(200, "staff2", ...act(right.id, "reject", { reason: "evidence_mismatch" }));
+  await ok(409, "staff2", ...act(wrong.id, "approve", contestedChecks));
+  await ok(200, "staff2", ...act(right.id, "reopen"));
+  // Two people can still be wrong together. Taking it back has to be safe.
+  await ok(200, "staff1", ...act(wrong.id, "verify", contestedChecks));
+  await ok(200, "staff2", ...act(wrong.id, "approve", contestedChecks));
+  assert.deepEqual(await stored(wrong.id, right.id), ["approved", "rejected"]);
+  const pass = (await ok(201, "ben", ...act(wrong.id, "issue_pickup"))).token;
+  await ok(200, "staff1", ...act(wrong.id, "revoke"));
+  assert.equal((await api("staff1", "/api/recovery/pickup/redeem", { institutionId: A, token: pass, identityChecked: true })).status, 409);
+  assert.deepEqual(await stored(wrong.id, right.id), ["rejected", "submitted"], "back in the queue, approved by nobody");
+  assert.ok((await ok(200, "staff2", "/api/recovery/claims/queue" + q)).some((c) => c.id === right.id));
+  await ok(409, "ana", ...act(right.id, "issue_pickup"));
+  await ok(409, "staff2", ...act(right.id, "approve", contestedChecks));
+  await ok(200, "staff1", ...act(right.id, "verify", contestedChecks));
+  await ok(200, "staff2", ...act(right.id, "approve", contestedChecks));
+  const good = (await ok(201, "ana", ...act(right.id, "issue_pickup"))).token;
+  assert.equal((await api("staff1", "/api/recovery/pickup/redeem", { institutionId: A, token: good, identityChecked: true })).status, 200);
+  assert.equal((await admin.from("found_items").select("status").eq("id", bag).single()).data.status, "returned");
+  const seen = "checks_verified:competing_claim";
+  assert.deepEqual(await trail(right.id), [[seen, "staff1"], ["evidence_mismatch", "staff2"], ["claim_reopened", "staff2"], ["item_reserved_elsewhere", "staff2"], ["claim_reopened", "staff1"],
+    [seen, "staff1"], ["checks_approved:competing_claim", "staff2"]]);
+  assert.deepEqual(await trail(wrong.id), [[seen, "staff1"], ["checks_approved:competing_claim", "staff2"], ["approval_revoked", "staff1"]]);
+});
+
+test("two staff approve rival claims at the same moment: one wins, every time, and the records agree", async () => {
+  for (const [n, name] of ["Paisley satchel with moth pin", "Gingham rucksack with newt badge", "Quilted holdall with ibex toggle"].entries()) {
+    await newDay();
+    const { item: bag, wrong, right } = await rivals("bags", name, "plum");
+    await ok(200, "staff1", ...act(wrong.id, "verify", contestedChecks)); await ok(200, "staff2", ...act(right.id, "verify", contestedChecks));
+    const both = await Promise.all([api("staff2", ...act(wrong.id, "approve", contestedChecks)), api("staff1", ...act(right.id, "approve", contestedChecks))]);
+    assert.deepEqual(both.map(({ status }) => status).sort(), [200, 409], "round " + n);
+    assert.deepEqual((await stored(wrong.id, right.id)).sort(), ["approved", "rejected"]);
+    const events = (await admin.from("case_events").select("event_kind").in("entity_id", [wrong.id, right.id])).data.map((e) => e.event_kind);
+    assert.deepEqual([events.filter((k) => k === "claim_approved").length, events.filter((k) => k === "claim_rejected").length], [1, 1]);
+    const [kept, who] = both[0].status === 200 ? [wrong.id, "ben"] : [right.id, "ana"];
+    const token = (await ok(201, who, ...act(kept, "issue_pickup"))).token;
+    const hands = await Promise.all(["staff1", "staff2", "staff1", "staff2"].map((s) => api(s, "/api/recovery/pickup/redeem", { institutionId: A, token, identityChecked: true })));
+    assert.deepEqual(hands.map(({ status }) => status).sort(), [200, 409, 409, 409], "one pass, one handover");
+    const after = (await admin.from("case_events").select("event_kind").eq("entity_id", kept).eq("event_kind", "returned")).data;
+    const used = (await admin.from("handover_authorizations").select("consumed_at").eq("claim_id", kept).not("consumed_at", "is", null)).data;
+    assert.deepEqual([after.length, used.length, (await admin.from("found_items").select("status").eq("id", bag).single()).data.status], [1, 1, "returned"]);
+  }
+});
+
+test("the database refuses the same things without the app: approvals, passes and other people's cases", async () => {
+  await newDay();
+  const { item: bag, wrong, right } = await rivals("bottles", "Speckled flask with kiwi cap", "teal");
+  const rpc = async (name, fn, args = {}) => (await (name ? people[name].db : createClient(url, anon)).rpc(fn, { p_institution_id: A, ...args })).error?.code ?? "allowed";
+  const approve = (id) => ({ p_claim_id: id, p_action: "approve", p_checks: ["details_match", "context_match", "provenance_verified", "conflict_resolved"], p_reason: null });
+  assert.equal(await rpc("staff2", "cf_review_claim", approve(wrong.id)), "CF409", "one person, called directly");
+  for (const name of ["ana", "ben", "outsider", "visitor", null]) {
+    for (const [fn, args] of [["cf_review_claim", approve(wrong.id)], ["cf_reopen_claim", { p_claim_id: right.id }], ["cf_cancel_claim", { p_claim_id: right.id, p_action: "revoke" }],
+      ["cf_claim_staff_detail", { p_claim_id: right.id }], ["cf_redeem_pickup", { p_token: "a".repeat(64), p_identity_checked: true }], ["cf_claim_history", {}], ["cf_claim_timeline", { p_claim_id: right.id }]]) {
+      assert.equal(await rpc(name, fn, args), "42501", name + " " + fn);
+    }
+  }
+  assert.equal(await rpc("outsider", "cf_claim_staff_detail", { p_institution_id: B, p_claim_id: right.id }), "42501");
+  assert.equal(await rpc("ben", "cf_cancel_claim", { p_claim_id: right.id, p_action: "withdraw" }), "42501");
+  assert.equal(await rpc("ben", "cf_issue_pickup", { p_claim_id: right.id }), "42501");
+  assert.equal(await rpc("staff1", "cf_issue_pickup", { p_claim_id: right.id }), "42501");
+  // Another student and another campus see nothing of the case, through the app or around it.
+  for (const name of ["ben", "visitor", "outsider"]) {
+    await ok(403, name, "/api/recovery/claims/" + right.id + q);
+    assert.deepEqual((await people[name].db.from("claims").select("id").eq("id", right.id)).data, []);
+    assert.deepEqual((await people[name].db.from("lost_reports").select("id").eq("id", right.report)).data, []);
+  }
+  for (const [name, table] of [["ben", "claim_evidence"], ["staff1", "claim_evidence"], ["staff1", "found_evidence"], ["staff1", "handover_authorizations"]]) {
+    for (const change of [people[name].db.from(table).insert({ institution_id: A }), people[name].db.from(table).delete().eq("institution_id", A)]) assert.ok((await change).error, name + " " + table);
+  }
+  // Even the server's own key can't write a pass for a claim without its approval.
+  const forged = await admin.from("handover_authorizations").insert({ institution_id: A, claim_id: wrong.id, found_item_id: bag, token_digest: "b".repeat(64), expires_at: new Date(Date.now() + 60_000).toISOString() });
+  assert.equal(forged.error?.code, "CF409");
+  assert.deepEqual(await stored(wrong.id, right.id), ["submitted", "submitted"]);
+});
+
+test("photos can't be listed, signed, replaced or read by anyone who isn't staff of the campus", async () => {
+  const path = (await admin.from("item_images").select("object_path").eq("institution_id", A).limit(1).single()).data.object_path, folder = path.split("/").slice(0, -1).join("/");
+  const image = await sharp(png).resize(16, 16, { fit: "fill" }).jpeg().toBuffer();
+  assert.equal((await admin.storage.getBucket("campusfound-items")).data.public, false);
+  for (const db of [people.ana.db, people.outsider.db, people.visitor.db, createClient(url, anon)]) {
+    const bucket = db.storage.from("campusfound-items");
+    assert.deepEqual((await bucket.list(folder)).data ?? [], []);
+    for (const tried of [bucket.createSignedUrl(path, 60), bucket.download(path), bucket.update(path, image, { contentType: "image/jpeg" }), bucket.move(path, folder + "/moved.jpg")]) assert.ok((await tried).error);
+    await bucket.remove([path]);
+  }
+  assert.ok((await fetch(url + "/storage/v1/object/public/campusfound-items/" + path)).status >= 400);
+  assert.ok((await admin.storage.from("campusfound-items").download(path)).data, "the photo is still there");
+});
+
 test("evidence and pickup codes never reach the server log", () => {
-  for (const secret of [token, "Initials inside", "Small dent", "Shop receipt"]) assert.ok(!log.includes(secret), "leaked");
+  for (const secret of [token, "Initials inside", "Small dent", "Shop receipt", "dinosaur", "yellow star"]) assert.ok(!log.includes(secret), "leaked");
 });

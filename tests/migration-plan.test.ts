@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-// Captured read-only hosted ledger, 2026-12-25, after the mentor corrections were applied. Refresh it before deploying.
+// Captured read-only hosted ledger, 2026-12-26, after the contested claims rule was applied. Refresh it before deploying.
 const observed = [
   { version: "20261220183702", sha256: "7fb83aab626387c40643d692aafbdef729bfb48974559aedb008419740ac8c61" },
   { version: "20261220183703", sha256: "175280bc84736288d4c05cd5abd6e633da250b05ee8b52379dc9c1df651f1e0d" },
@@ -14,17 +14,18 @@ const observed = [
   { version: "20261224072544", sha256: "fac9b25329bb862c4422a09efd58d0525215a2271ed77de8c881f9bd3449e485" },
   { version: "20261224072631", sha256: "50eb56ef5276d429db60d87579faf2651636a4ddb7f115ea7505490944c728f2" },
   { version: "20261225003356", sha256: "f06a3c98238add92ae3f071f4fae1188b47f9dd0af51af0e931cddf9d2c643db" },
+  { version: "20261226022935", sha256: "49be83642bdff9a949c37fd4585348878170fb63145d8110366ad99b13471044" },
 ];
 // Tested locally only. It needs the project owner's own approval once the new app is stable. It waits outside supabase/migrations, where no
 // migration command can find it.
-const waiting = "20261224080000_require_request_key.sql";
-const release = ["20261224072429", "20261224072544", "20261224072631", "20261225003356"];
+const waiting = ["20261224080000_require_request_key.sql"];
+const release = ["20261224072429", "20261224072544", "20261224072631", "20261225003356", "20261226022935"];
 test("every migration of this release has a way back", async () => {
   const reversible = (await readdir("supabase/migrations")).filter((x) => release.some((v) => x.startsWith(v))).sort();
-  assert.deepEqual((await readdir("supabase/rollback")).sort(), [...reversible, waiting].sort());
-  assert.deepEqual(await readdir("supabase/pending"), [waiting]);
+  assert.deepEqual((await readdir("supabase/rollback")).sort(), [...reversible, ...waiting].sort());
+  assert.deepEqual((await readdir("supabase/pending")).sort(), waiting);
 });
-test("the nine hosted migrations are unchanged, and no other can be applied by accident", async () => {
+test("the ten hosted migrations are unchanged, and no other can be applied by accident", async () => {
   const dir="supabase/migrations";
   const files=(await readdir(dir)).filter(x=>x.endsWith(".sql")).sort();
   assert.deepEqual(files, [
@@ -37,6 +38,7 @@ test("the nine hosted migrations are unchanged, and no other can be applied by a
     "20261224072544_retry_safe_saves.sql",
     "20261224072631_recorder_cannot_approve_alone.sql",
     "20261225003356_mentor_corrections.sql",
+    "20261226022935_contested_claims_need_two.sql",
   ]);
   const versions=files.map(f=>{
     const m=f.match(/^(\d{14})_.+\.sql$/); assert.ok(m, "valid 14-digit filename");

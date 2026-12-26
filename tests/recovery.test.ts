@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { neededChecks, tagNumber } from "../src/features/recovery/client";
+import { neededChecks, needsTwoPeople, tagNumber } from "../src/features/recovery/client";
 import { demoClient, rank, resetDemo, seed, switchDemoStaff } from "../src/features/recovery/demo";
 import { Candidate } from "../src/types/contracts";
 
@@ -34,6 +34,8 @@ test("student views never contain the desk's hidden detail", async () => {
 const bag = ["details_match", "context_match"] as const;
 const approveMine = async () => {
   const id = (await c.cases())[0].report.id, claim = (await c.claims()).find((x) => x.reportId === id)!;
+  await c.review(claim.id, { action: "verify", checks: [...bag, "conflict_resolved"] });
+  switchDemoStaff(); // Two students claim this bag, so it takes two people.
   await c.review(claim.id, { action: "approve", checks: [...bag, "conflict_resolved"] });
   return { id, claim };
 };
@@ -41,9 +43,21 @@ test("one approval reserves the item and closes the other claim", async () => {
   const [a, b] = (await c.claims()).filter((x) => x.item.description.startsWith("Black backpack"));
   await assert.rejects(c.createPass(a.reportId));
   await assert.rejects(c.review(a.id, { action: "approve", checks: [...bag] }), "two claims need the extra check");
-  await c.review(a.id, { action: "approve", checks: [...bag, "conflict_resolved"] });
+  const checks = [...bag, "conflict_resolved"] as const;
+  await assert.rejects(c.review(a.id, { action: "approve", checks: [...checks] }), "a contested bag needs two people");
+  await c.review(a.id, { action: "verify", checks: [...checks] });
+  switchDemoStaff();
+  await c.review(a.id, { action: "approve", checks: [...checks] });
   assert.equal((await c.claimById(b.id)).status, "rejected");
-  await assert.rejects(c.review(b.id, { action: "approve", checks: [...bag, "conflict_resolved"] }));
+  await assert.rejects(c.review(b.id, { action: "approve", checks: [...checks] }));
+  // Taking it back returns the other claim to the queue. It still needs two people.
+  await c.revoke(a.id);
+  assert.deepEqual([(await c.claimById(a.id)).status, (await c.claimById(b.id)).status, (await c.claimById(b.id)).firstCheck], ["rejected", "submitted", null]);
+  await assert.rejects(c.review(b.id, { action: "approve", checks: [...checks] }), "a rejected rival still counts");
+});
+test("who has to check a claim", () => {
+  assert.deepEqual([needsTwoPeople("low", [], true), needsTwoPeople("medium", [], false), needsTwoPeople("medium", [], true), needsTwoPeople("high", [], false),
+    needsTwoPeople("low", ["competing_claim"], false), needsTwoPeople("medium", ["competing_claim"], false)], [false, false, true, true, true, true]);
 });
 test("a valuable item needs two different staff members", async () => {
   const claim = (await c.claims()).find((x) => x.item.category === "electronics")!;

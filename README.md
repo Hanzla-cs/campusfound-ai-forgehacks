@@ -1,185 +1,218 @@
+<p align="center"><img src="docs/images/banner.png" alt="CampusFound AI logo. Find. Verify. Recover. AI recommends. Evidence verifies. Staff decide." width="820"></p>
+
 # CampusFound AI
 
-**Find. Verify. Recover.**
+**Find. Verify. Recover.** A lost-and-found that proves whose item it is before anyone hands it over.
 
-ForgeHacks December 2026, Open Innovation track, team of four.
+ForgeHacks December 2026, Open Innovation track. An independent project by a team of four. It is a working prototype on invented data, and no school uses or endorses it.
 
-CampusFound helps a campus desk return lost property to the right person. AI suggests which found item matches a student's report. Private proof and staff approval decide who gets it, and a single-use pass controls the handover.
-
-It is a working prototype on synthetic data. No campus has used it or endorsed it.
+| Watch | Try | Read |
+| --- | --- | --- |
+| The demo video is on our Devpost page. Its matching is simulated. The [live AI results](#independent-ai-validation) come from separate tests | **[Open the interactive demo](https://campusfound-demo.vercel.app)**. No account needed. It uses synthetic records, and fixed matching and workflow rules that run in your browser. The full hosted prototype uses Cohere and enforces its rules in the database. You can also [run it locally](#run-it-locally) without keys | [Engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf) |
 
 ## The problem
 
-A campus lost-and-found has two jobs: finding the item, and proving whose it is. A public noticeboard helps with the first and hurts the second. Once everyone can read "black backpack, library", anyone can claim it.
+A lost-and-found has two jobs: finding the item, and proving whose it is. A public noticeboard helps with the first and hurts the second. Once everyone can read "black backpack, library", anyone can claim it.
 
-## How a recovery works
+## Our answer
 
-1. Staff receive the item and record a hidden detail that students never see.
-2. The student describes the loss in their own words and can add a photo for one search.
-3. The system suggests up to three items, or says there is no match.
-4. The student claims an item and sends proof that only desk staff can read.
-5. Staff compare the proof with the hidden detail. Electronics, wallets, keys and "something else" need two different staff members. For bags and clothing, whoever recorded the item can't approve the claim alone.
-6. The approved student gets a pickup pass that lasts ten minutes and works once.
-7. Staff check identity in person and confirm. The case history records each step.
+<img src="docs/images/problem-and-solution.png" alt="The problem: reports, desk shelves and messages sit in different places, and anyone who reads 'yellow backpack, library' can say 'That's mine.' The solution in four steps: a student reports the loss, AI recommends possible matches, private evidence is compared with a hidden desk record, and staff decide. A shelf of found items shows two people claiming the same yellow backpack. Object photos are illustrative. App screens are real, in demo mode." width="100%">
 
-## How AI is used
+**AI recommends. Evidence verifies. Staff decide.**
 
-- The server sends item descriptions and photos to Cohere's pre-trained `embed-v4.0` model and compares the results. We did not train a model.
-- It combines photo, words, place, time and color with starting weights of 40, 30, 15, 10 and 5 percent. When a signal is missing, the others are rescaled.
-- Fixed minimum scores must be passed before anything is suggested.
-- Word rules then look for contradictions. If both descriptions name a brand on the list for that type of item, and the brands differ, the item isn't suggested, however high the score. A clearly different color holds an item back unless the rest matches closely.
-- If a text search can't reach the AI, a rules matcher in the database takes over, and the screen says so.
-- The matching code can store suggestions. It has no path to approve a claim or release an item, and proof and hidden details are never sent to the AI.
+| On a public noticeboard | In CampusFound |
+| --- | --- |
+| Students scroll through every item | AI suggests up to three items, or says there is no match |
+| Details are public, so anyone can repeat them | Staff record a hidden detail that students never see |
+| The first person to ask may get it | Rival claims are flagged, and two staff members must agree |
+| Nobody can show who collected it | A pickup pass works once, and each step is recorded |
 
-## Try it without any keys
+## See it work
 
-You need Node.js 24.
+<img src="docs/images/recovery-journey.png" alt="One yellow backpack in six steps: report the loss, staff intake, matching, private proof, approval by two staff members, and pickup with a one-time pass. Each step shows a real app screen in demo mode. The pickup code is hidden. Scanning with a real Android phone is not tested yet." width="100%">
 
-1. Run `npm ci`.
-2. Create a file named `.env.local` in the project folder with this one line:
+Two students claim the same backpack. The app screens are real and in demo mode: the data is invented, and simple rules stand in for live AI.
 
-   ```
-   NEXT_PUBLIC_CF_DEMO=1
-   ```
+<details>
+<summary>Each screen on its own, with the rival claim and a used pass that is refused</summary>
+<br>
 
-3. Run `npm run dev`.
+These screenshots follow a black backpack in the same demo mode.
 
-Open http://localhost:3000/student for the student side and http://localhost:3000/staff for the campus desk. The sign-in page doesn't work in this mode, because there is no database. This demo mode uses invented data and simple rules, **not** live AI, and the data stays in your browser.
+| 1. Possible matches | 2. Private proof | 3. Pickup pass |
+| --- | --- | --- |
+| <img src="docs/images/student-match.png" alt="Phone screen: two items could be yours, each with the reasons it was suggested" width="250"> | <img src="docs/images/student-proof.png" alt="Phone screen: the student describes a blue ink stain that only the owner would know. Only desk staff can read this" width="250"> | <img src="docs/images/student-pass.png" alt="Phone screen: a pickup pass that works once and has ten minutes left. The code is hidden in this picture" width="250"> |
 
-## Run the full app
+**The desk compares each claim with its own hidden record.** One student knows about the ink stain. The other doesn't.
 
-Start with an empty Supabase project of your own.
+| The owner's claim | The rival claim |
+| --- | --- |
+| <img src="docs/images/desk-owner-claim.png" alt="Desk screen: the student's proof names the blue ink stain that the desk recorded" width="400"> | <img src="docs/images/desk-rival-claim.png" alt="Desk screen: the rival's proof says only that the bag is black and has school books in it" width="400"> |
 
-1. Run the nine files in `supabase/migrations` in filename order. Leave out the file in `supabase/pending`.
+| One person can't decide a contested item alone | A used pass is refused |
+| --- | --- |
+| <img src="docs/images/desk-second-check.png" alt="Desk screen: the first check is saved and the claim waits for a second staff member" width="400"> | <img src="docs/images/desk-used-pass.png" alt="Desk screen: this pass was already used, don't hand anything over" width="400"> |
+
+**The case history after the handover**
+
+<img src="docs/images/desk-history.png" alt="Desk screen: every step from intake to return, with who did it and when" width="560">
+
+</details>
+
+## Architecture
+
+<img src="docs/images/technical-architecture.png" alt="Technical architecture. The student app and campus desk use Next.js API routes on Vercel. The AI matching layer uses Cohere embed-v4.0 and only suggests items. There is no path from a match score to an approval. PostgreSQL functions enforce independent approvals, one decision at a time, private evidence, campus isolation, one-time pickup passes and recorded history. Separate row-level security policies limit which rows a signed-in person can read." width="100%">
+
+<details>
+<summary>The same structure as a text diagram</summary>
+
+```mermaid
+flowchart LR
+  S["Student app<br/>phone first"] --> API
+  D["Campus desk<br/>desktop first"] --> API
+  API["Next.js API routes<br/>session, origin and input checks"]
+  API -->|"item details and photos,<br/>never proof"| M["Matching engine<br/>up to 3 suggestions"]
+  M --> C["Cohere embed-v4.0"]
+  API -->|"signed-in user"| DB[("PostgreSQL<br/>claims, approvals, passes,<br/>history, rules matching")]
+  M -->|"suggestions only"| DB
+  API --> F[("Private photo storage")]
+```
+
+</details>
+
+Staff decide who owns an item, and the database enforces the rules, whatever the screens or the AI say. The matching engine can only store suggestions. More in [architecture](docs/ARCHITECTURE.md).
+
+**Built with:** Next.js 16, React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, sign-in, private storage), Cohere `embed-v4.0` and Vercel.
+
+## How the AI works
+
+- **Matching:** Cohere's pre-trained `embed-v4.0` compares descriptions and photos. The score combines photo, words, place, time and color with weights of 40, 30, 15, 10 and 5 percent. We did not train a model.
+- **Limits:** a suggestion must pass fixed minimum scores. Listed brands that contradict each other rule an item out, however high its score.
+- **Rules fallback:** if a text search can't reach the AI, a rules matcher in the database takes over and the screen says so. If a student's photo should be compared with a desk photo and that fails, nothing is suggested, because rules can't see photos.
+- **What the AI never gets:** hidden details, claim proof or identities. It can't approve a claim or release an item.
+
+## Security and ownership safeguards
+
+- **Two staff members** must agree when an item is valuable, when several students claim it, or when two claims carry the same proof. PostgreSQL enforces this.
+- **Rival approvals:** the item can be reserved only once. An approval that is taken back returns the other claims to the queue.
+- **Pickup passes** are random, last ten minutes and work once. Staff also check identity in person.
+- **Two different database safeguards:** PostgreSQL functions make every change to claims, approvals and passes, and check the rules. Row-level security policies separately limit which rows a signed-in user can read.
+- **Access** is checked by role and campus in the API, in those functions and in those policies.
+- **Photos:** desk photos are private, and a student's search photo is never stored.
+
+More in the [security model](docs/SECURITY_MODEL.md).
+
+## What we tested
+
+<img src="docs/images/engineering-validation.png" alt="Independently Tested, Conditional Acceptance. Automated: 172 of 172 unit cases and 38 of 38 PostgreSQL cases. Local: 111 of 116 acceptance scenarios, with 3 failed and 2 blocked. Hosted: 91 of 91 unauthorized requests refused. Mocked: 11 of 11 photo search scenarios. Independent: five clear passes, two qualified passes and one partial failure. Open issues include contradictory photos, lookalikes, old photo reasons after 'Bring back', and untested Android scanning." width="100%">
+
+Each result says how it was obtained. The suites overlap, so don't add them up. The test tool prints 173 and 39 for the first two rows, because it also counts one enclosing group in each.
+
+| How it was tested | Check | Result |
+| --- | --- | --- |
+| **Automated**, run by GitHub, no AI | Unit tests | 172 of 172 cases passed |
+| | PostgreSQL and race tests | 38 of 38 cases passed |
+| | Browser tests of sign-in | 18 of 18 passed |
+| **Local copy**, scripted, no live AI | End-to-end tests, and browser tests of recovery | 17 of 17 and 8 of 8 passed |
+| | Acceptance scenarios | 111 of 116 passed, 3 failed, 2 blocked |
+| **Mocked AI**, a stand-in for Cohere | Photo search privacy and failures | 11 of 11 passed. Proves access rules, not accuracy |
+| **Live AI**, real Cohere | Photographs of 10 real objects, earlier version | 9 of 10 found, 0 of 10 wrong photos accepted |
+| | Drawing of a different bag, hosted test site | **Wrongly accepted** |
+| **Hosted test site** | Unauthorized requests | 91 of 91 refused |
+| | Separate isolation checks | 18 of 18 returned no unauthorized data |
+| **Independent testers** | Two rival claims, earlier version | **Defect found**, then fixed |
+| | Eight AI scenarios on the hosted site | 5 clear passes, 2 qualified passes, **1 partial failure**. See [below](#independent-ai-validation) |
+
+An AI coding assistant wrote and ran everything except the independent tests. Other results that testers reported to us are listed separately in the [release evidence](docs/RELEASE_EVIDENCE.md#testing-by-an-outside-mentor), with what we could confirm.
+
+- **The three failures** are reworded reports that the rules miss. **The two blocked scenarios** need live AI and a real Android phone. The four that need AI passed once with live Cohere, on an earlier version. The phone scan is still open.
+- **The defect:** one staff member could approve the wrong one of two rival claims. The final release requires two people for every contested item, and the hosted test site refused each attempt to approve alone.
+- **Approvals at the same moment** are proven by local race tests that make two requests compete for the same database lock. On the hosted site, the second request arrived just after the first had finished and was refused.
+
+Versions, dates and every open point are in the [release evidence](docs/RELEASE_EVIDENCE.md) and [live AI validation](docs/LIVE_AI_VALIDATION.md).
+
+## Independent AI validation
+
+On December 26, 2026 our mentor ran eight scenarios on the hosted prototype with invented records and live AI.
+
+<img src="docs/ai-validation.png" alt="Independent AI testing results for the CampusFound AI ForgeHacks 2026 prototype, tested December 26, 2026 on hosted release ce446ad with synthetic records. Of 8 scenarios, 5 were clear passes (AI-03, 04, 05, 06, 08), 2 were qualified passes (AI-02, a provisional pass our team later verified internally, and AI-07, a pass with limitation) and 1 was a partial failure (AI-01). These are shares of 8 scenarios, not AI accuracy. AI-05 and AI-06 passed the sequences tested, but a stale photo evidence defect remains unresolved. In AI-08 staff rejected the incorrect claim, no pickup pass was issued and the student's report stayed open. Conclusion: independently tested, conditional acceptance. Object photos are illustrative examples." width="100%">
+
+**[Read the engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf).** The object pictures are illustrative examples, not the original test photographs ([credits](docs/IMAGE_CREDITS.md)).
+
+| Result | Scenarios |
+| --- | --- |
+| **5 clear passes** (62.5%) | AI-03 wrong photo refused. AI-04 correct photo matched. AI-05 old photo evidence gone after a new search. AI-06 photo removed. AI-08 wrong ownership claim rejected. AI-05 and AI-06 cover the tested steps only |
+| **2 qualified passes** (25%) | AI-02 returned item left out: a provisional pass by the mentor, later verified by us. AI-07 a lookalike backpack was suggested, a false positive, but ownership was not confirmed |
+| **1 partial failure** (12.5%) | AI-01 a photo that contradicted the words was not flagged. The desk had no photo to compare it with. The fix waits until after the competition |
+
+- **These percentages count eight scenarios. They are not an accuracy rate,** and they are separate from the automated tests above.
+- **No fabricated visual evidence was observed in these tests.**
+- **AI-08:** staff rejected the claim because the private proof was wrong, although the match score was 0.94. No pickup pass was issued, and the student's report stayed open.
+- **Still unresolved:** AI-05 and AI-06 passed their tested sequences, but they did not cover the old photo evidence defect described under known limitations.
+
+What we checked ourselves is listed separately in [live AI validation](docs/LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release).
+
+## Known limitations
+
+- **Lookalikes can fool the AI.** On the hosted site, a drawing of a square burgundy bag was accepted for a round yellow one because the words matched. In a mentor test, a different but similar backpack was suggested too. Staff still have to compare the proof.
+- **Two people can be wrong together.** The database asks for a second person, but it doesn't judge the proof.
+- **A photo that contradicts the words isn't flagged.** An independent test sent a red shoe photo with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone, because the desk had no photos of them.
+- **Old photo evidence can come back.** If a student rules out a photo match and brings it back without a new search, its earlier photo reason returns, also after a refresh or a new sign-in. The mentor's tests didn't cover these steps, and it isn't fixed.
+- **Small samples.** Ten real objects and invented descriptions don't predict results on a real campus.
+- **Not ready for real student data.** Our AI account is a trial, some hardening is open, and pickup hasn't been tested on a real Android phone.
+
+[All known limitations](docs/KNOWN_LIMITATIONS.md)
+
+## Run it locally
+
+You need Node.js 24. This starts demo mode, with invented data, simple rules and no live AI:
+
+```sh
+npm ci
+echo "NEXT_PUBLIC_CF_DEMO=1" > .env.local
+npm run dev
+```
+
+In Windows PowerShell, create `.env.local` in a text editor instead. Then open the student side at http://localhost:3000/student and the campus desk at http://localhost:3000/staff. Sign-in doesn't work in this mode, because there is no database.
+
+<details>
+<summary>Run the full app with your own Supabase project and live AI</summary>
+
+1. Run the ten files in `supabase/migrations` in filename order on an empty project. Leave out the file in `supabase/pending`. The tenth still says "PROPOSED, NOT APPROVED" in its first line, because we keep it exactly as it was applied to our test database.
 2. Create test accounts and data by following [Supabase setup](docs/SUPABASE_SETUP.md).
 3. Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Remove `NEXT_PUBLIC_CF_DEMO` if you set it.
 4. For live AI matching, also set `COHERE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `CF_AI_MATCHING=on`. Without them the app uses rules matching.
 5. Run `npm run dev`.
 
 Never commit keys or real student data.
+</details>
 
-## Checks
+Checks: `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`. GitHub Actions also runs the PostgreSQL recovery and race tests.
 
-```sh
-npm run typecheck
-npm run lint
-npm test
-npm run build
-```
+## What we built during the hackathon
 
-GitHub Actions also runs the PostgreSQL recovery and race tests.
+Before submissions opened on December 20, the team had the idea, planning documents, a small HTML mockup and a new database project. We found no evidence of earlier application code.
 
-## Results so far
+During the event we built the application: the student app and campus desk, the PostgreSQL recovery engine, sign-in and campus separation, private claims with two-person approval, single-use passes, live AI matching for words and photos, the tests, and a deployment to a protected test site.
 
-All rows are for the final release, `635913b`, unless the row names another version.
+[Full account of earlier work](docs/DISCLOSURES.md#work-before-the-event), including what carried over from the mockup.
 
-| Test | Where | Result |
+## Team
+
+These are the accounts with access to the team's repository. Members are credited by GitHub username where no full name was provided. The work listed is what the commit history shows, so work outside the code isn't covered.
+
+| Member | Commits | Work in this repository |
 | --- | --- | --- |
-| Unit tests | Release code | 172 of 172 passed |
-| Database and race tests | Local PostgreSQL | 34 of 34 passed |
-| 116 acceptance scenarios | Local copy, rules matching without AI | 111 passed, 3 failed, 2 blocked |
-| Hosted check | Protected test site, live Cohere | 56 of 56 passed, in one run |
-| The 3 failed scenarios and 1 blocked one, with live Cohere | Script on an earlier version, `ebc2bed` | 4 of 4 passed, one try each |
-| Held-out descriptions, live Cohere | Script on an earlier version, `93146f5` | 52 of 52 found, 0 of 28 wrong suggestions |
-
-- **An AI coding assistant wrote and ran these tests.** They are not independent.
-- **The hosted check** used invented items, drawn photos and simulated phone sizes. A first attempt stopped early because one test account's password was refused. It had 13 passes and 2 failures. The full run followed the same evening.
-- **The 3 failures** are reworded reports that rules matching misses. The other blocked scenario needs a real Android phone.
-- **The held-out descriptions** were written by our team. That row is not campus accuracy, and it was measured before the brand and color rules were added.
-- **An outside mentor** tested an earlier version, `00d1919`, and found defects. We fixed the confirmed ones. The mentor has since tested part of the final release.
-  - **Reported as passed, and the saved records agree:** wrong proof wasn't approved, a claim could be rejected and reopened, and the history was kept.
-  - **Only partly proven:** the block on repeat claims, hiding items that staff haven't checked, and the daily report limit.
-  - **Reported as passed, not confirmed by us:** staff saw a warning about competing claims, compared the proof side by side and opened the other claim. The records show the two claims and a first staff check, but not what was on the screen. The mentor also reported that one account couldn't open another's pages. A refused visit leaves no record.
-  - **Not run by the mentor:** the automatic rejection of the losing claim. The saved records show it working once for a member of our team, on another item.
-  - **Still open:** the mentor's reports about AI matching. In one, a photo of an unrelated item was reported to show "Strong visual similarity" to a backpack. We haven't reproduced it or found the cause. In a second try, the mentor reported no match, and the server logs show a finished photo comparison.
-- **Testing by our own team** on the final release isn't finished, so it isn't counted in the table.
-
-## Known limitations
-
-- No real phone has been tested, and nobody has been timed using Quick Drop-off.
-- Item descriptions and photos go to Cohere. The training opt-out isn't available on our trial account, so don't use real student data.
-- AI can suggest a lookalike. A match score doesn't show who the owner is.
-- The brand and color rules use fixed word lists. A report that names only another object's brand, such as "headphones left next to a Dell monitor", can hide the right item. The lists also depend on the type of item. Dell isn't on the list for bags, so a report of a Dell backpack can still bring up a Samsonite bag.
-- AI usage limits are kept in each server's memory, so they aren't a firm spending cap.
-- Staff can't correct an item's description or found date after saving it.
-
-## Built with
-
-Next.js 16, React 19, TypeScript, Tailwind CSS, Supabase (PostgreSQL, sign-in and private storage), Cohere and Vercel.
-
-Images and fonts: [image credits](docs/IMAGE_CREDITS.md).
-
-More detail: [architecture](docs/ARCHITECTURE.md), [security model](docs/SECURITY_MODEL.md), [recovery workflow](docs/RECOVERY_WORKFLOW.md), [database schema](docs/DATABASE_SCHEMA.md), [live AI validation](docs/LIVE_AI_VALIDATION.md).
-
-## Team contributions
-
-Hanzla Ali, a university student, leads a team of four. The other three names: **TO CONFIRM.**
-
-The table counts the 106 commits up to the final release. Later commits only edit documents for judges.
-
-| GitHub name | Commits | What the commits cover |
-| --- | --- | --- |
-| Hanzla-Ali | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
+| Hanzla Ali (Hanzla-cs, commits as Hanzla-Ali) | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
 | Rg9906 | 3 | AI matching engine, fallback, evaluation cases and threshold checks |
 | ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
-| BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
-| Claude | 75 | AI coding assistant, working at the team's direction |
-| Codex | 1 | AI coding assistant. First version of the recovery engine |
+| Submitted by ImmortalBobik, with the author name BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
+| yillx | 0 | Repository collaborator. No contribution is recorded in the repository |
 
-ChatGPT has no commits, because it was used outside the repository. Its part is described below.
+We could not confirm whether BeagelDars is a separate person. That name has no access of its own to the repository.
 
-## Disclosures
+**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
 
-- **AI-assisted development:** the team used Claude, Codex and ChatGPT.
-  - **Claude and Codex** wrote 76 of the 106 commits, at the team's direction. Other commits also name Claude as a co-author where it helped. Claude also wrote and ran the automated tests and most of the documentation.
-  - **ChatGPT** helped with product strategy, architecture, workflow design, security requirements, development planning, testing strategy, analysis of the defects our mentor found, checks of the GitHub work and preparation for this competition.
-  - **The sign-in page** follows a mockup that ChatGPT generated: its layout and most of its wording. The page was then written as code. The mockup picture and the library scene in it are not in this repository.
-- **AI in the product:** Cohere `embed-v4.0`, pre-trained.
-- **This repository** is a copy of the team's private repository, made for judging. Commit authors, dates and order are unchanged. We changed the following in every commit, so the commit IDs are different:
-  - Removed the files about running our own test site: release, backup and migration notes, tester instructions, account setup scripts, and records of the hosted tests.
-  - Replaced personal email addresses, test site addresses, test account names and internal project names with neutral ones.
-  - Removed links to private AI sessions from commit messages. The lines that credit Claude as a co-author are unchanged.
-  - Replaced the sign-in page's background photo with a plain color picture. Its Adobe Stock license doesn't cover passing on the file.
-- **The app's source code and database migrations are identical** to our final release, apart from that picture. In the documents, `635913b` means that release. Some documents and commit messages mention files that this copy leaves out.
-- **Work before the event:** an HTML mockup, three planning documents and a database project came first. The next sections separate them from the work done during the event.
-- **License:** none is given yet. You may read the code, but reuse needs the team's permission.
+## License
 
-### Work before the event
-
-Submissions opened on December 20, 2026 at 12:00 PM ET. The team had already prepared the idea, the design and an early HTML mockup. We read the source of the HTML mockup. The three planning documents are described by the project lead. None of these files is in this repository.
-
-| Made before the event | What it was |
-| --- | --- |
-| Standalone HTML workflow mockup | A clickable demonstration of lost and found forms, basic rules-based matching, ownership verification, staff approval and handover. It kept temporary data in memory and used a fixed demonstration token. It had no real AI, no shared storage, no staff sign-in and no secure handover on a server |
-| Build-Ready Packet, December 16 | Product requirements, screen specifications, a conceptual database schema, permission boundaries, matching strategy, architecture and acceptance criteria |
-| Day 1 Build Handoff, December 16 | Instructions for the first day. By the project lead's account, it told the team not to write or set up application code before the event started |
-| Product and Execution Blueprint, December 19 | Further technical planning, research, security design and implementation strategy. The code credits its starting weights for matching to a "ForgeHacks Blueprint" |
-| Supabase test project, December 20 at 9:48 AM ET | The database project, created before submissions opened. Its first recorded migration is dated 1:37 PM ET |
-
-### What carried over from the mockup
-
-We compared the mockup's source (6,453 bytes, dated December 16 by the project lead) with the first application commit, the final release and the file versions in the history between them.
-
-- **Code:** we found no copied functions, markup or screen text. The only matching code is common patterns, such as sorting by score or a three-column grid.
-- **Colors: three were reused exactly.** `#6236e8` (purple), `#19182e` (dark ink) and `#f6f5fc` (pale background) are in `src/app/globals.css` from the first application commit to the final release. They style the home page. The student and staff screens use their own palette, with a similar purple.
-- **Name:** "CampusFound AI" is the same. The mockup's tagline was different.
-- **Workflow: the same basic design.** Both go from a report to a suggested match, a private detail, staff approval and handover, and both keep a log of events. The mockup and the app's API document both say that a match score is not the probability of ownership. In the first application commit, only lost reports, found items and the event log worked. It had database tables and documents for the later steps, which were built in later commits.
-- **Matching rules: the same idea, written again.** The mockup gave 50 points for the same name, 30 for the category and 20 for the place, and needed 70. The app's rules use word overlap, color, place and time, with other weights and another minimum. The AI matching has no counterpart in the mockup.
-- **Not carried over:** the fixed pickup code, the sample "blue sticker" detail and the automatic check of that detail. In the app, staff compare the proof, and each pickup pass is random and works once.
-
-### Work during the event
-
-The working application was built during the event, on top of that design:
-
-- live AI matching with Cohere
-- a persistent PostgreSQL database with row-level security
-- sign-in, and separate rights for students, staff and campuses
-- private claims, and approval by two staff members for valuable items
-- single-use pickup passes and a history of every step
-- deployment to a protected test site, and the tests
-
-**What the records show:** GitHub created the original repository at 12:39 PM ET on December 20, with a two-line README. The first application code was committed at 1:34 PM ET. It held the project setup, sign-in, the first API routes, a database migration, tests and design documents.
-
-**No evidence of earlier application code:** the available records contain no evidence that the application itself was implemented before the event. We checked the full commit history, GitHub's own times, the database's migration list, the project folder and Codex sessions on the lead's computer, and the lead's ChatGPT history.
-
-**What this doesn't prove:** the exact time when the first application code was drafted. The records show when it was committed.
+All rights reserved. This is not an open-source project. ForgeHacks organizers and judges may read and run the code to judge this entry. Any other use needs the team's written permission. Packages, fonts and images keep their own terms: see [image credits](docs/IMAGE_CREDITS.md).
