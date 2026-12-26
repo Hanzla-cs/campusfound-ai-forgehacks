@@ -114,14 +114,14 @@ Versions, dates and every open point are in the [release evidence](docs/RELEASE_
 
 On December 26, 2026 our mentor ran eight scenarios on the hosted prototype with invented records and live AI.
 
-<img src="docs/ai-validation.png" alt="Independent AI testing results for the CampusFound AI ForgeHacks 2026 prototype, tested December 26, 2026 on hosted release ce446ad with synthetic records. Of 8 scenarios, 5 were clear passes (AI-02, 03, 04, 06, 08), 2 were qualified passes (AI-05, 07) and 1 was a partial failure (AI-01). These are shares of 8 scenarios, not AI accuracy. AI-05 and AI-06 passed the sequences tested, but a stale photo evidence defect remains unresolved. In AI-08 staff rejected the incorrect claim, no pickup pass was issued and the student's report stayed open. Conclusion: independently tested, conditional acceptance. Object photos are illustrative examples." width="100%">
+<img src="docs/ai-validation.png" alt="Independent AI testing results for the CampusFound AI ForgeHacks 2026 prototype, tested December 26, 2026 on hosted release ce446ad with synthetic records. Of 8 scenarios, 5 were clear passes (AI-03, 04, 05, 06, 08), 2 were qualified passes (AI-02, 07) and 1 was a partial failure (AI-01). These are shares of 8 scenarios, not AI accuracy. AI-05 and AI-06 passed the sequences tested, but a stale photo evidence defect remains unresolved. In AI-08 staff rejected the incorrect claim, no pickup pass was issued and the student's report stayed open. Conclusion: independently tested, conditional acceptance. Object photos are illustrative examples." width="100%">
 
 **[Read the engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf).** The object pictures are illustrative examples, not the original test photographs ([credits](docs/IMAGE_CREDITS.md)).
 
 | Result | Scenarios |
 | --- | --- |
-| **5 clear passes** (62.5%) | AI-02 returned item left out. AI-03 wrong photo refused. AI-04 correct photo matched. AI-06 photo removed. AI-08 wrong ownership claim rejected |
-| **2 qualified passes** (25%) | AI-05 old photo evidence, for the tested steps only. AI-07 a lookalike backpack was suggested, a false positive, but ownership was not confirmed |
+| **5 clear passes** (62.5%) | AI-03 wrong photo refused. AI-04 correct photo matched. AI-05 old photo evidence gone after a new search. AI-06 photo removed. AI-08 wrong ownership claim rejected. AI-05 and AI-06 cover the tested steps only |
+| **2 qualified passes** (25%) | AI-02 returned item left out: a provisional pass by the mentor, later verified by us. AI-07 a lookalike backpack was suggested, a false positive, but ownership was not confirmed |
 | **1 partial failure** (12.5%) | AI-01 a photo that contradicted the words was not flagged. The desk had no photo to compare it with. The fix waits until after the competition |
 
 - **These percentages count eight scenarios. They are not an accuracy rate,** and they are separate from the automated tests above.
