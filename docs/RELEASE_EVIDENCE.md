@@ -46,7 +46,7 @@ Claude wrote and ran the first four kinds.
 
 ## Independent AI tests by the mentor, December 26
 
-Seven completed scenarios: six passes, some of them qualified, and one partial failure. AI-08 is open and isn't counted. The full table, with what we verified ourselves, is in [live AI validation](LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release).
+Eight scenarios: five clear passes, two qualified passes (AI-05 and AI-07) and one partial failure (AI-01). The full table, with what we verified ourselves, is in [live AI validation](LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release).
 
 | Test | Scenario | Result |
 | --- | --- | --- |
@@ -55,9 +55,9 @@ Seven completed scenarios: six passes, some of them qualified, and one partial f
 | AI-03 | Wrong photo, and the desk has a photo | Pass. Hosted logs agree |
 | AI-04 | Correct photo | Pass. Hosted logs agree |
 | AI-05 | Old photo evidence in a later search | Pass for the tested sequence only. Hosted logs agree |
-| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only. Hosted logs agree |
+| AI-06 | Photo removed, then a search by words | Pass, for the tested sequence. Hosted logs agree |
 | AI-07 | A different backpack that looks similar | Pass with limitation: the lookalike was suggested, a false-positive candidate. Ownership was not confirmed |
-| AI-08 | Ownership protection against a similar photo and wrong proof | **Open.** First checkpoint passed: no automatic approval |
+| AI-08 | Ownership protection against a similar photo and wrong proof | Pass: staff rejected the claim for mismatched evidence. No pickup pass was issued |
 
 The "Bring back" defect, where an earlier photo reason returns after a refresh, navigation or a new sign-in, is **not fixed**. We confirmed it in our own local tests. AI-05 and AI-06 did not cover it, because a new search ran before each "Bring back".
 

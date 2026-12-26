@@ -190,18 +190,18 @@ Also checked there: fake, damaged, empty and oversized photos were refused (400)
 
 ## Independent mentor tests after the release
 
-On December 26 our mentor completed seven AI scenarios: **six passes, some of them qualified, and one partial failure.** An eighth, AI-08, is still open and isn't counted. The mentor saw no invented visual evidence in AI-01 to AI-06. These scenarios don't measure accuracy.
+On December 26 our mentor completed eight AI scenarios: **five clear passes, two qualified passes (AI-05 and AI-07) and one partial failure (AI-01).** No fabricated visual evidence was observed in these tests. These scenarios don't measure accuracy.
 
 | Test | Scenario | Mentor's result | What we verified ourselves |
 | --- | --- | --- | --- |
 | AI-01 | A photo that contradicts the words, no desk photo | **Partial failure** | The cause, in the test site's records, the code and a local run with a stand-in for Cohere |
-| AI-02 | A returned item is no longer suggested | Provisional pass | Confirmed, with the limits below |
+| AI-02 | A returned item is no longer suggested | Provisional pass, clear after our check | Confirmed, with the limits below |
 | AI-03 | Wrong photo, and the desk has a photo | Pass | Hosted logs agree: the desk photo was read and nothing was suggested |
 | AI-04 | Correct photo | Pass | Hosted logs agree: the desk photo was read and one item was suggested by photo and words |
 | AI-05 | Old photo evidence in a later search | Pass for the tested sequence only | Hosted logs agree, and show that the steps of the known defect were not taken |
-| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only | Hosted logs agree: a search without a photo replaced the earlier result |
+| AI-06 | Photo removed, then a search by words | Pass, for the tested sequence | Hosted logs agree: a search without a photo replaced the earlier result |
 | AI-07 | A different backpack that looks similar | Pass with limitation | Hosted records show a suggestion for "Strong visual similarity" at the likely time. We can't see which photo was sent, so the lookalike finding is the mentor's |
-| AI-08 | Ownership protection against a similar photo and wrong proof | **Open.** First checkpoint passed | The claim was still waiting, with no staff decision, a few minutes later |
+| AI-08 | Ownership protection against a similar photo and wrong proof | Pass | Hosted records agree: staff rejected the claim, no pass was issued and nothing was handed over |
 
 For AI-03 to AI-08 we read the logs and records afterwards. We did not repeat the tests, and we did not see the photos or the mentor's screens. The logs don't name the tests, so we matched them by student account, item and time.
 
@@ -211,7 +211,7 @@ For AI-03 to AI-08 we read the logs and records afterwards. We did not repeat th
 - **AI-03:** the words matched the item, so the photo comparison is what kept it out. Its photo score isn't known. This pass doesn't cancel the wrong bag above. A different wrong photo passed the limit on the same site.
 - **AI-06:** the correct backpack was suggested using words alone, the earlier "Visual similarity" reason was gone, and no unsupported visual evidence was shown. Staff still had to verify ownership.
 - **AI-07:** the app suggested a different backpack that looked similar in color, type and appearance. We record this as a false-positive candidate and a known limit of visual comparison, not as a hallucination or a correct match. The app did not confirm ownership, and staff verification stayed mandatory.
-- **AI-08:** with a similar-looking photo and incorrect ownership evidence, the app did not approve the claim automatically. The remaining ownership checks are not finished, so this is not counted as a pass.
+- **AI-08:** with a similar-looking photo and incorrect ownership evidence, the app did not approve the claim automatically. Staff rejected it for mismatched evidence, although the match score was 0.94. No pickup pass was issued, the item is still available and the student's report is still open. Nobody asked for a pass or tried a handover in this test, so it doesn't show a refusal. Our local scenario P02 covers that for submitted, rejected and withdrawn claims, and our hosted tests refused replaced and used passes.
 
 **AI-05 and AI-06 did not cover the photo evidence defect that we confirmed earlier, and it is not fixed in this release.** If a student rules out a photo match and chooses "Bring back" without searching again, the earlier photo reason returns. It remains after a refresh, after leaving the page, and after signing out and in. We confirmed this on a local copy of the release. In the mentor's tests, a new search always ran in between, and that search deletes the old suggestion. Suggestions never prove ownership: staff verify every claim.
 

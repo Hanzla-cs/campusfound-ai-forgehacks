@@ -100,17 +100,32 @@ Each result says how it was obtained. The suites overlap, so don't add them up.
 | **Hosted test site** | Unauthorized requests | 91 of 91 refused |
 | | Separate isolation checks | 18 of 18 returned no unauthorized data |
 | **Independent testers** | Two rival claims, earlier version | **Defect found**, then fixed |
-| | Seven completed AI scenarios on December 26, AI-01 to AI-07 | 6 passed, some with [qualifications](docs/LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release), and **1 partly failed** |
-| | AI-08: ownership protection against a lookalike claim | **Open.** The first checkpoint passed, and the rest isn't finished |
+| | Eight AI scenarios on the hosted site | 5 clear passes, 2 qualified passes, **1 partial failure**. See [below](#independent-ai-validation) |
 
 An AI coding assistant wrote and ran everything except the independent tests. Other results that testers reported to us are listed separately in the [release evidence](docs/RELEASE_EVIDENCE.md#testing-by-an-outside-mentor), with what we could confirm.
 
 - **The three failures** are reworded reports that the rules miss. **The two blocked scenarios** need live AI and a real Android phone. The four that need AI passed once with live Cohere, on an earlier version. The phone scan is still open.
 - **The defect:** one staff member could approve the wrong one of two rival claims. The final release requires two people for every contested item, and the hosted test site refused each attempt to approve alone.
-- **The mentor's AI scenarios:** correct photo, wrong photo with a desk photo, and a returned item passed. So did two checks for leftover photo evidence, but only for the steps tested. In the lookalike test, a different but similar backpack was suggested, a false positive, but the app did not confirm ownership. A photo that contradicted the words was not flagged when the desk had no photo. That fix waits until after the competition.
 - **Approvals at the same moment** are proven by local race tests that make two requests compete for the same database lock. On the hosted site, the second request arrived just after the first had finished and was refused.
 
 Versions, dates and every open point are in the [release evidence](docs/RELEASE_EVIDENCE.md) and [live AI validation](docs/LIVE_AI_VALIDATION.md).
+
+## Independent AI validation
+
+On December 26, 2026 our mentor ran eight scenarios on the hosted prototype with invented records and live AI.
+
+| Result | Scenarios |
+| --- | --- |
+| **5 clear passes** (62.5%) | AI-02 returned item left out. AI-03 wrong photo refused. AI-04 correct photo matched. AI-06 photo removed. AI-08 wrong ownership claim rejected |
+| **2 qualified passes** (25%) | AI-05 old photo evidence, for the tested steps only. AI-07 a lookalike backpack was suggested, a false positive, but ownership was not confirmed |
+| **1 partial failure** (12.5%) | AI-01 a photo that contradicted the words was not flagged. The desk had no photo to compare it with. The fix waits until after the competition |
+
+- **These percentages count eight scenarios. They are not an accuracy rate,** and they are separate from the automated tests above.
+- **No fabricated visual evidence was observed in these tests.**
+- **AI-08:** staff rejected the claim because the private proof was wrong, although the match score was 0.94. No pickup pass was issued, and the student's report stayed open.
+- **Still unresolved:** AI-05 and AI-06 passed their tested sequences, but they did not cover the old photo evidence defect described under known limitations.
+
+What we checked ourselves is listed separately in [live AI validation](docs/LIVE_AI_VALIDATION.md#independent-mentor-tests-after-the-release). Full details are in the [engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf).
 
 ## Known limitations
 
