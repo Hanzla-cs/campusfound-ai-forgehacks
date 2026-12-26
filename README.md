@@ -8,7 +8,7 @@ ForgeHacks December 2026, Open Innovation track. An independent project by a tea
 
 | Watch | Try | Read |
 | --- | --- | --- |
-| Demo video: **LINK TO COME**. Its matching is simulated. The [live AI results](#independent-ai-validation) come from separate tests | **[Open the interactive demo](https://campusfound-demo.vercel.app)**. No account needed. It uses synthetic records, and fixed matching and workflow rules that run in your browser. The full hosted prototype uses Cohere and enforces its rules in the database. You can also [run it locally](#run-it-locally) without keys | [Engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf) |
+| The demo video is on our Devpost page. Its matching is simulated. The [live AI results](#independent-ai-validation) come from separate tests | **[Open the interactive demo](https://campusfound-demo.vercel.app)**. No account needed. It uses synthetic records, and fixed matching and workflow rules that run in your browser. The full hosted prototype uses Cohere and enforces its rules in the database. You can also [run it locally](#run-it-locally) without keys | [Engineering validation report (PDF)](docs/CampusFound-AI-Final-Engineering-Validation-Report.pdf) |
 
 ## The problem
 
@@ -16,7 +16,7 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 
 ## Our answer
 
-<img src="docs/images/problem-and-solution.png" alt="The problem: reports, desk shelves and messages sit in different places, and anyone who reads 'yellow backpack, library' can say 'That's mine.' The solution in four steps: a student reports the loss, AI recommends possible matches, private evidence is compared with a hidden desk record, and staff decide. People are AI-generated pictures. App screens are real, in demo mode." width="100%">
+<img src="docs/images/problem-and-solution.png" alt="The problem: reports, desk shelves and messages sit in different places, and anyone who reads 'yellow backpack, library' can say 'That's mine.' The solution in four steps: a student reports the loss, AI recommends possible matches, private evidence is compared with a hidden desk record, and staff decide. A shelf of found items shows two people claiming the same yellow backpack. Object photos are illustrative. App screens are real, in demo mode." width="100%">
 
 **AI recommends. Evidence verifies. Staff decide.**
 
@@ -29,9 +29,9 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 
 ## See it work
 
-<img src="docs/images/recovery-journey.png" alt="One yellow backpack in six steps: report the loss, staff intake, matching, private proof, approval by two staff members, and pickup with a one-time pass. Each step shows a real app screen in demo mode. People are AI-generated pictures. The pickup code is hidden. Scanning with a real Android phone is not tested yet." width="100%">
+<img src="docs/images/recovery-journey.png" alt="One yellow backpack in six steps: report the loss, staff intake, matching, private proof, approval by two staff members, and pickup with a one-time pass. Each step shows a real app screen in demo mode. The pickup code is hidden. Scanning with a real Android phone is not tested yet." width="100%">
 
-Two students claim the same backpack. The app screens are real and in demo mode: the data is invented, and simple rules stand in for live AI. The people are AI-generated pictures.
+Two students claim the same backpack. The app screens are real and in demo mode: the data is invented, and simple rules stand in for live AI.
 
 <details>
 <summary>Each screen on its own, with the rival claim and a used pass that is refused</summary>
@@ -199,17 +199,19 @@ During the event we built the application: the student app and campus desk, the 
 
 ## Team
 
-**TO CONFIRM BEFORE SUBMISSION:** the names, the contributions, any work outside the code, and who made the commits under the name BeagelDars. The table lists the accounts with access to the team's repository. Its work column comes only from the commit history.
+These are the accounts with access to the team's repository. Members are credited by GitHub username where no full name was provided. The work listed is what the commit history shows, so work outside the code isn't covered.
 
-| Member | GitHub account | Commits | Work in this repository |
-| --- | --- | --- | --- |
-| Hanzla Ali | Hanzla-cs, commits as Hanzla-Ali | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
-| **NAME TO CONFIRM** | Rg9906 | 3 | AI matching engine, fallback, evaluation cases and threshold checks |
-| **NAME TO CONFIRM** | ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
-| | Submitted by ImmortalBobik, with the author name BeagelDars | 4 | Sign-in redesign, date checks, found item filters. **Author to confirm** |
-| **NAME TO CONFIRM** | yillx | 0 | No commits. **Contribution to confirm** |
+| Member | Commits | Work in this repository |
+| --- | --- | --- |
+| Hanzla Ali (Hanzla-cs, commits as Hanzla-Ali) | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
+| Rg9906 | 3 | AI matching engine, fallback, evaluation cases and threshold checks |
+| ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
+| Submitted by ImmortalBobik, with the author name BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
+| yillx | 0 | Repository collaborator. No contribution is recorded in the repository |
 
-**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures, and the people and campus scenes in the README images, are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
+We could not confirm whether BeagelDars is a separate person. That name has no access of its own to the repository.
+
+**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
 
 ## License
 
