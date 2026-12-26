@@ -123,7 +123,7 @@ Each result says how it was obtained. The suites overlap, so don't add them up. 
 | **Independent testers** | Two rival claims, earlier version | **Defect found**, then fixed |
 | | Eight AI scenarios on the hosted site | 5 clear passes, 2 qualified passes, **1 partial failure**. See [below](#independent-ai-validation) |
 
-An AI coding assistant wrote and ran everything except the independent tests. Other results that testers reported to us are listed separately in the [release evidence](docs/RELEASE_EVIDENCE.md#testing-by-an-outside-mentor), with what we could confirm.
+An AI coding assistant wrote and ran everything except the independent tests. A team member took the photographs of the 10 objects. Team members also [reported their own tests](docs/RELEASE_EVIDENCE.md#tests-reported-by-team-members), including on an iPhone 14 Pro. They aren't in this table, because we haven't verified them independently. Other results that testers reported to us are listed separately in the [release evidence](docs/RELEASE_EVIDENCE.md#testing-by-an-outside-mentor), with what we could confirm.
 
 - **The three failures** are reworded reports that the rules miss. **The two blocked scenarios** need live AI and a real Android phone. The four that need AI passed once with live Cohere, on an earlier version. The phone scan is still open.
 - **The defect:** one staff member could approve the wrong one of two rival claims. The final release requires two people for every contested item, and the hosted test site refused each attempt to approve alone.
@@ -199,19 +199,19 @@ During the event we built the application: the student app and campus desk, the 
 
 ## Team
 
-These are the accounts with access to the team's repository. Members are credited by GitHub username where no full name was provided. The work listed is what the commit history shows, so work outside the code isn't covered.
-
-| Member | Commits | Work in this repository |
+| Member | Role | Contributions |
 | --- | --- | --- |
-| Hanzla Ali (Hanzla-cs, commits as Hanzla-Ali) | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
-| Rg9906 | 3 | AI matching engine, fallback, evaluation cases and threshold checks |
-| ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
-| Submitted by ImmortalBobik, with the author name BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
-| yillx | 0 | Repository collaborator. No contribution is recorded in the repository |
+| **Hanzla Ali** ([Hanzla-cs](https://github.com/Hanzla-cs)) | Project Lead & Backend Engineering | System architecture, backend development, database safeguards, multimodal integration, release management, engineering validation and submission coordination |
+| **Saran Vishakan RG** ([Rg9906](https://github.com/Rg9906)) | AI Matching, Evaluation & Security Testing | AI matching engine, evaluation, security auditing and testing |
+| **Mikhail Vetrov** ([ImmortalBobik](https://github.com/ImmortalBobik)) | Frontend Engineering & API Integration | Student application, staff website, staff dashboard, API integration, date validation fix, clickable inventory, shelf fix (PR 19, see below) and second-staff approval testing |
+| **Yasmin Turki Alharbi** ([yillx](https://github.com/yillx)) | Quality Assurance, Mobile Testing & Dataset Preparation | Mobile testing on an iPhone 14 Pro with Safari: navigation, reporting, matching, image uploads and workflows with several accounts. Photographed the 20 benchmark images, organized the dataset and prepared its ZIP file. Defect identification, quality assurance, test documentation, structured Excel test reports and consolidated results |
 
-We could not confirm whether BeagelDars is a separate person. That name has no access of its own to the repository.
+- **The project lead confirmed these contributions.** Much of this work, such as testing, photography and coordination, leaves no commits, so commit counts don't measure it.
+- **Mikhail's commits** appear under two names, ImmortalBobik and BeagelDars. Both are the same person.
+- **The shelf fix (PR 19)** is written but not merged. It needs a database change, so it isn't in the final release, and the [shelf limitation](docs/KNOWN_LIMITATIONS.md) still applies.
+- **Tests by team members** are reported by them, not independently verified. They are [listed separately](docs/RELEASE_EVIDENCE.md#tests-reported-by-team-members) from the results above.
 
-**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
+**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team members, 14 also name Claude as co-author. Claude wrote most of the tests and documents. Mikhail used Claude Code, and Saran used Antigravity. ChatGPT helped with planning, design and review. The demo video's voice and backpack pictures are AI-generated too. See the [disclosures](docs/DISCLOSURES.md).
 
 ## License
 

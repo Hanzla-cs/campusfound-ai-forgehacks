@@ -4,13 +4,13 @@ Part of the release acceptance criteria. Tested code: `9df2fc9d50d38c076b3b987e9
 
 The 15 emulated checks were repeated on the final application code (`ce446ad`) on December 25 and passed. WebKit was not repeated.
 
-**No physical phone has been used yet.** Every PASS below comes from software on a computer. The release is not proven on a phone until the last section is filled in.
+**Every PASS below comes from software on a computer.** Separately, Yasmin Turki Alharbi of our team reported testing the app on an iPhone 14 Pro with Safari. We have no record here of the version, steps or results, so the Phone column stays "Not tested". The release is not proven on a phone until the last section is filled in.
 
 | Label | What it means |
 | --- | --- |
 | Emulated | Chromium set to a phone's screen size, touch and browser name. It is not Android and not an iPhone |
 | WebKit | WebKitGTK 2.52 on Linux. It shares its engine with Safari, but it has no iPhone camera, home screen or toolbar |
-| Phone | A real device. **Not tested yet** |
+| Phone | A real device, following the steps in the last section. **Not recorded yet** |
 
 Emulated and WebKit runs used a disposable local database and a stand-in for Cohere, so they say nothing about AI accuracy or the hosted site.
 
@@ -85,7 +85,7 @@ Write down the phone model, the system version, the browser version, the site's 
 | Phone | System and browser | Commit | P1 to P18 | Tester and time |
 | --- | --- | --- | --- | --- |
 | Android | | | Not tested | |
-| iPhone | | | Not tested | |
+| iPhone | Reported: iPhone 14 Pro, Safari | Not recorded | Not recorded step by step | Yasmin Turki Alharbi, time not recorded |
 
 ## Sources
 

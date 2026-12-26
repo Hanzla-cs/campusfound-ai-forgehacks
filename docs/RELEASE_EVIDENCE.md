@@ -119,4 +119,14 @@ This section covers the earlier rounds. The mentor tested `00d1919` and part of 
 - **Explained in part:** a boot was reported to show "Strong visual similarity" to a backpack. "Bring back" shows an earlier reason without a new search, which we reproduced. The two original photos are missing, so the first search stays unexplained.
 - **Not investigated:** a duplicate sign-in message after a session expired.
 
-Tests by our own team members are not counted in these tables.
+## Tests reported by team members
+
+The project lead confirmed that these tests were done. They are reported by team members, not independently verified, and they aren't counted in any table above. Their reports are not in this repository, so we give no pass counts here.
+
+| Member | Reported testing | What the records here show |
+| --- | --- | --- |
+| Yasmin Turki Alharbi | Mobile testing on an iPhone 14 Pro with Safari: navigation, reporting, matching, image uploads and workflows with several accounts. Results are in structured Excel reports | No record of the version, steps or results of the phone tests. The 20 benchmark photographs were used in the [photo test](LIVE_AI_VALIDATION.md#the-teams-photographs), whose results are recorded |
+| Mikhail Vetrov | Approval by a second staff member | No record of this member's own tests. The same rule passed our scripted database and hosted tests |
+| Saran Vishakan RG | Security auditing and testing | No record of this member's own audit. The security results above come from our scripted tests |
+
+No one has reported scanning a pickup pass with a real Android phone.
