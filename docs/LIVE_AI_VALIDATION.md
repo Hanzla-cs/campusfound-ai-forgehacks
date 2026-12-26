@@ -110,9 +110,9 @@ Bold scores are below a limit that every suggestion must pass.
 - The benchmark is 80 synthetic English descriptions written by this team. It does not predict accuracy on a real campus.
 - Development split, 20 cases: Cohere 13/13, rules 12/13, no false suggestions from either.
 
-### Member 4's photographs
+### The team's photographs
 
-Member 4 took 20 photographs of 10 objects, two of each. Member 4 agreed to Cohere processing them. This set is separate from the mentor's 100 acceptance scenarios.
+Yasmin Turki Alharbi of our team took 20 photographs of 10 objects, two of each, and agreed to Cohere processing them. This set is separate from the mentor's 100 acceptance scenarios.
 
 - The originals are outside Git, unchanged, with checksums. The evaluation copies are resized to 1600 pixels and saved as JPEG at quality 85, the same settings the app uses, with all metadata removed. The originals held no location.
 - The first photo of each object is the desk photo and the second is the student's. This was fixed before any run.
