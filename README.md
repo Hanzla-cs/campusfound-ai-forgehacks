@@ -169,7 +169,7 @@ ChatGPT has no commits, because it was used outside the repository. Its part is 
   - Replaced the sign-in page's background photo with a plain color picture. Its Adobe Stock license doesn't cover passing on the file.
 - **The app's source code and database migrations are identical** to our final release, apart from that picture. The documents keep the original commit IDs, so `c8c7ab1` and the others in the results above don't exist here. Some documents and commit messages mention files that this copy leaves out.
 - **Work before the event:** an HTML mockup, three planning documents and a database project came first. The next sections separate them from the work done during the event.
-- **License: TO CONFIRM BEFORE SUBMISSION.** None is given yet. You may read the code, but reuse needs the team's permission.
+- **License:** all rights reserved. This is not an open-source project, and no license to reuse it is given. ForgeHacks organizers and judges may read and run the code to judge this entry. Any other use needs the team's written permission. The open-source packages it uses keep their own licenses.
 
 ### Work before the event
 
