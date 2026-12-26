@@ -31,6 +31,19 @@ The commit IDs in this copy are different, because we removed private material f
 
 `supabase/pending` holds one more file. It would make the database refuse a save without a request key. The app already sends the key. The file is **not applied**, so leave it out.
 
+## How to read the results
+
+| Kind | What it means here |
+| --- | --- |
+| Automated | Run by a script on a local copy or in GitHub's checks, without AI |
+| Mocked | A stand-in answered instead of Cohere. It proves access rules and failure handling, never matching quality |
+| Live AI | Real Cohere, through a script or the hosted test site |
+| Hosted | Run on the protected test site |
+| Independent | Done by an outside tester, with a record or a cause that we could check |
+| Reported | A tester told us the result, and we could not confirm it |
+
+Claude wrote and ran the first four kinds. AI-01 and AI-02, the two independent tests after the release, are in [live AI validation](LIVE_AI_VALIDATION.md#two-tests-after-the-release).
+
 ## Hosted acceptance of `ce446ad`, December 26
 
 The project lead signed in to each account, and Claude ran the checks in the browser with invented items.

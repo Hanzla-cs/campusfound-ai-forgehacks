@@ -191,7 +191,7 @@ Also checked there: fake, damaged, empty and oversized photos were refused (400)
 ## Two tests after the release
 
 - **AI-01, partial failure:** an independent tester sent a photo of a red shoe with the words "Blue Adidas sports bag" to the test site. The app suggested two navy backpacks on words alone and noted that desk photos were missing. It did not flag that the photo contradicted the words.
-  - **Cause:** a student's photo is compared only with desk photos, and neither backpack had one. Nothing checks the photo against the student's own description. This is not corrected in the release, and it is separate from the wrong bag above.
+  - **Cause:** a student's photo is compared only with desk photos, and neither backpack had one. Nothing checks the photo against the student's own description. The project owner deferred the fix until after the competition. Limits, weights and the AI design stay as they are, and it is separate from the wrong bag above.
 - **AI-02, pass:** a search with the same description as a returned backpack did not suggest it. Only items marked available are searched. The hosted logs don't name the report, so the search was linked to it by student account and time. A local comparison used a stand-in for Cohere.
 
 ## Other checks

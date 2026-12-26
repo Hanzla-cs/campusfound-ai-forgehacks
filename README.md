@@ -86,20 +86,27 @@ More in the [security model](docs/SECURITY_MODEL.md).
 
 ## What we tested
 
-An AI coding assistant wrote and ran most of these tests, so they are not independent. The suites overlap, so don't add them up.
+Each result says how it was obtained. The suites overlap, so don't add them up.
 
-| Check | Result |
-| --- | --- |
-| Unit tests | 173 of 173 passed |
-| PostgreSQL and race tests | 38 of 38 cases passed |
-| End-to-end and browser tests, local copy | 17 of 17 and 26 of 26 passed |
-| Acceptance scenarios, local copy without AI | 111 of 116 passed, 3 failed, 2 blocked |
-| Unauthorized requests, hosted test site | 91 of 91 refused. 18 separate isolation checks returned no unauthorized data |
-| Real photographs of 10 objects, live Cohere, earlier version | 9 of 10 found, 0 of 10 wrong photos accepted |
+| How it was tested | Check | Result |
+| --- | --- | --- |
+| **Automated**, no AI | Unit tests | 173 of 173 passed |
+| | PostgreSQL and race tests | 38 of 38 cases passed |
+| | End-to-end tests, and browser tests of sign-in and recovery | 17 of 17, 18 of 18 and 8 of 8 passed |
+| | Acceptance scenarios on a local copy | 111 of 116 passed, 3 failed, 2 blocked |
+| **Mocked AI**, a stand-in for Cohere | Photo search privacy and failures | 11 of 11 passed. Proves access rules, not accuracy |
+| **Live AI**, real Cohere | Photographs of 10 real objects, earlier version | 9 of 10 found, 0 of 10 wrong photos accepted |
+| | Drawing of a different bag, hosted test site | **Wrongly accepted** |
+| **Hosted test site** | Unauthorized requests | 91 of 91 refused |
+| | Separate isolation checks | 18 of 18 returned no unauthorized data |
+| **Independent testers** | Two rival claims, earlier version | **Defect found**, then fixed |
+| | AI-01: a photo that contradicts the words | **Partly failed.** The fix waits until after the competition |
+| | AI-02: a returned item is no longer suggested | Passed, with [limits on the evidence](docs/LIVE_AI_VALIDATION.md#two-tests-after-the-release) |
 
-- **The three failures** are reworded reports that the rules miss. They passed once with live AI, on an earlier version.
-- **The two blocked scenarios** need live AI, which passed once on that earlier version, and a real Android phone, which is still open.
-- **Our mentor found a serious defect.** One staff member could approve the wrong one of two rival claims. The final release requires two people for every contested item, and the hosted test site refused each attempt to approve alone.
+An AI coding assistant wrote and ran everything except the independent tests. Other results that testers reported to us are listed separately in the [release evidence](docs/RELEASE_EVIDENCE.md#testing-by-an-outside-mentor), with what we could confirm.
+
+- **The three failures** are reworded reports that the rules miss. **The two blocked scenarios** need live AI and a real Android phone. The four that need AI passed once with live Cohere, on an earlier version. The phone scan is still open.
+- **The defect:** one staff member could approve the wrong one of two rival claims. The final release requires two people for every contested item, and the hosted test site refused each attempt to approve alone.
 - **Approvals at the same moment** are proven by local race tests that make two requests compete for the same database lock. On the hosted site, the second request arrived just after the first had finished and was refused.
 
 Versions, dates and every open point are in the [release evidence](docs/RELEASE_EVIDENCE.md) and [live AI validation](docs/LIVE_AI_VALIDATION.md).
