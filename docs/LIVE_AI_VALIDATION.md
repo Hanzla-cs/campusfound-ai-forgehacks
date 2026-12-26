@@ -196,18 +196,20 @@ On December 26 our mentor ran six AI scenarios: **five passes, some of them qual
 | --- | --- | --- | --- |
 | AI-01 | A photo that contradicts the words, no desk photo | **Partial failure** | The cause, in the test site's records, the code and a local run with a stand-in for Cohere |
 | AI-02 | A returned item is no longer suggested | Provisional pass | Confirmed, with the limits below |
-| AI-03 | Wrong photo, and the desk has a photo | Pass | Not checked separately |
-| AI-04 | Correct photo | Pass | Not checked separately |
-| AI-05 | Old photo evidence in a later search | Pass for the tested sequence only | The related defect below is still open |
-| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only | The related defect below is still open |
+| AI-03 | Wrong photo, and the desk has a photo | Pass | Hosted logs agree: the desk photo was read and nothing was suggested |
+| AI-04 | Correct photo | Pass | Hosted logs agree: the desk photo was read and one item was suggested by photo and words |
+| AI-05 | Old photo evidence in a later search | Pass for the tested sequence only | Hosted logs agree, and show that the steps of the known defect were not taken |
+| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only | Hosted logs agree: a search without a photo replaced the earlier result |
+
+For AI-03 to AI-06 we read the logs and records afterwards. We did not repeat the tests, and we did not see the photos or the mentor's screens. The logs don't name the tests, so we matched them by student account, item and time.
 
 - **AI-01:** a photo of a red shoe was sent with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone and noted that desk photos were missing. It did not flag that the photo contradicted the words.
   - **Cause:** a student's photo is compared only with desk photos, and neither backpack had one. Nothing checks the photo against the student's own description. The project owner deferred the fix until after the competition. Limits, weights and the AI design stay as they are, and it is separate from the wrong bag above.
 - **AI-02:** a search with the same description as a returned backpack did not suggest it. Only items marked available are searched. The hosted logs don't name the report, so the search was linked to it by student account and time. A local comparison used a stand-in for Cohere.
-- **AI-03:** this pass doesn't cancel the wrong bag above. A different wrong photo passed the limit on the same site.
+- **AI-03:** the words matched the item, so the photo comparison is what kept it out. Its photo score isn't known. This pass doesn't cancel the wrong bag above. A different wrong photo passed the limit on the same site.
 - **AI-06:** the correct backpack was suggested using words alone, the earlier "Visual similarity" reason was gone, and no unsupported visual evidence was shown. Staff still had to verify ownership.
 
-**AI-05 and AI-06 don't show that the old photo evidence defect is fixed.** We confirmed that defect in our own local tests of the final release: when a student brings back a suggestion they had ruled out, its earlier photo reason returns without a new comparison. It is still there after a refresh, after leaving the page and coming back, and after signing in again. A partial fix was tested and deferred, so the defect remains in this release.
+**AI-05 and AI-06 did not cover the photo evidence defect that we confirmed earlier, and it is not fixed in this release.** If a student rules out a photo match and chooses "Bring back" without searching again, the earlier photo reason returns. It remains after a refresh, after leaving the page, and after signing out and in. We confirmed this on a local copy of the release. In the mentor's tests, a new search always ran in between, and that search deletes the old suggestion. Suggestions never prove ownership: staff verify every claim.
 
 ## Other checks
 

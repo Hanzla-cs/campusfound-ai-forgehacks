@@ -52,12 +52,12 @@ Five passes, some of them qualified, and one partial failure. The full table, wi
 | --- | --- | --- |
 | AI-01 | A photo that contradicts the words, no desk photo | **Partial failure.** Cause verified, fix deferred until after the competition |
 | AI-02 | A returned item is no longer suggested | Provisional pass by the mentor, then confirmed by us |
-| AI-03 | Wrong photo, and the desk has a photo | Pass |
-| AI-04 | Correct photo | Pass |
-| AI-05 | Old photo evidence in a later search | Pass for the tested sequence only |
-| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only |
+| AI-03 | Wrong photo, and the desk has a photo | Pass. Hosted logs agree |
+| AI-04 | Correct photo | Pass. Hosted logs agree |
+| AI-05 | Old photo evidence in a later search | Pass for the tested sequence only. Hosted logs agree |
+| AI-06 | Photo removed, then a search by words | Pass for the tested sequence only. Hosted logs agree |
 
-The "Bring back" defect, where an earlier photo reason returns after a refresh, navigation or a new sign-in, is **not fixed**. We confirmed it in our own local tests.
+The "Bring back" defect, where an earlier photo reason returns after a refresh, navigation or a new sign-in, is **not fixed**. We confirmed it in our own local tests. AI-05 and AI-06 did not cover it, because a new search ran before each "Bring back".
 
 ## Hosted acceptance of `ce446ad`, December 26
 

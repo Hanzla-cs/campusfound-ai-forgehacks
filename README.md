@@ -116,7 +116,7 @@ Versions, dates and every open point are in the [release evidence](docs/RELEASE_
 - **Lookalikes can fool the AI.** On the hosted site, a drawing of a square burgundy bag was accepted for a round yellow one because the words matched. Staff still have to compare the proof.
 - **Two people can be wrong together.** The database asks for a second person, but it doesn't judge the proof.
 - **A photo that contradicts the words isn't flagged.** An independent test sent a red shoe photo with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone, because the desk had no photos of them.
-- **Old photo evidence can come back.** If a student restores a suggestion they had ruled out, its earlier photo reason returns without a new comparison, also after a refresh or a new sign-in.
+- **Old photo evidence can come back.** If a student rules out a photo match and brings it back without a new search, its earlier photo reason returns, also after a refresh or a new sign-in. The mentor's tests didn't cover these steps, and it isn't fixed.
 - **Small samples.** Ten real objects and invented descriptions don't predict results on a real campus.
 - **Not ready for real student data.** Our AI account is a trial, some hardening is open, and pickup hasn't been tested on a real Android phone.
 
