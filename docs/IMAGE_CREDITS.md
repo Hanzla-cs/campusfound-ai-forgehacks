@@ -11,7 +11,7 @@ The team made every image file in this repository, with AI assistance. Two of th
 | `docs/images/problem-and-solution.png` | Layout, icons and logo drawn as code, with one demo-mode app screenshot. The seven object photos are from Amazon Berkeley Objects, used as illustrative examples | Photos © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Same dataset authors as above. Changed as listed below |
 | `docs/images/technical-architecture.png` | Drawn as code. No photos | None known |
 | `docs/images/recovery-journey.png` | Layout drawn as code, with cropped screenshots of this app in demo mode | None known |
-| The other files in `docs/images` | Screenshots of this app in demo mode, with invented data. Desk pictures are cropped | None known |
+| The other files in `docs/images` | Screenshots of this app in demo mode, with invented data. Desk pictures are cropped, and the pickup code in `student-pass.png` is hidden | None known |
 
 - **Drawings in the app** are SVG shapes written in `src/features/ui/parts.tsx`.
 - **The font** is Archivo, under the SIL Open Font License. The build downloads it from Google Fonts, and it isn't stored here.

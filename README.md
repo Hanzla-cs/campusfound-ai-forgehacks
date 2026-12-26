@@ -39,7 +39,7 @@ Two students claim the same black backpack. These are screenshots of the real ap
 
 | 1. Possible matches | 2. Private proof | 3. Pickup pass |
 | --- | --- | --- |
-| <img src="docs/images/student-match.png" alt="Phone screen: two items could be yours, each with the reasons it was suggested" width="250"> | <img src="docs/images/student-proof.png" alt="Phone screen: the student describes a blue ink stain that only the owner would know. Only desk staff can read this" width="250"> | <img src="docs/images/student-pass.png" alt="Phone screen: a QR pickup pass that works once and has ten minutes left" width="250"> |
+| <img src="docs/images/student-match.png" alt="Phone screen: two items could be yours, each with the reasons it was suggested" width="250"> | <img src="docs/images/student-proof.png" alt="Phone screen: the student describes a blue ink stain that only the owner would know. Only desk staff can read this" width="250"> | <img src="docs/images/student-pass.png" alt="Phone screen: a pickup pass that works once and has ten minutes left. The code is hidden in this picture" width="250"> |
 
 **The desk compares each claim with its own hidden record.** One student knows about the ink stain. The other doesn't.
 
