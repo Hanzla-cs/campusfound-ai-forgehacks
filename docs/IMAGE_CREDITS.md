@@ -1,6 +1,6 @@
 # Image credits
 
-The team made every image file in this repository, with one exception: `docs/ai-validation.png` contains third-party photos under CC BY 4.0. Keep their attribution with the file.
+The team made every image file in this repository, with AI assistance. Two of them contain third-party photos under CC BY 4.0: `docs/ai-validation.png` and `docs/images/problem-and-solution.png`. Keep their attribution with the files.
 
 | File | Source | Third-party rights |
 |---|---|---|
@@ -8,6 +8,9 @@ The team made every image file in this repository, with one exception: `docs/ai-
 | `public/images/campus-library.webp`, on the sign-in page | A plain color gradient made for this copy. The team's own site uses an Adobe Stock photo here, which can't be passed on as a file | None |
 | `docs/images/banner.png` | The logo, name and tagline, drawn as code and saved as a picture | None known |
 | `docs/ai-validation.png` | Layout, icons and logo drawn as code. The six object photos are from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html), used as illustrative examples. They are not the original test photographs | Photos © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Dataset by Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng, Himanshu Arora, Jasmine Collins and Jitendra Malik. Changed as listed below |
+| `docs/images/problem-and-solution.png` | Layout, icons and logo drawn as code, with one demo-mode app screenshot. The seven object photos are from Amazon Berkeley Objects, used as illustrative examples | Photos © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Same dataset authors as above. Changed as listed below |
+| `docs/images/technical-architecture.png` | Drawn as code. No photos | None known |
+| `docs/images/recovery-journey.png` | Layout drawn as code, with cropped screenshots of this app in demo mode | None known |
 | The other files in `docs/images` | Screenshots of this app in demo mode, with invented data. Desk pictures are cropped | None known |
 
 - **Drawings in the app** are SVG shapes written in `src/features/ui/parts.tsx`.
@@ -30,3 +33,17 @@ The team made every image file in this repository, with one exception: `docs/ai-
 All were also resized, and the yellow backpack is tilted once in AI-04. The red shoe in AI-03 is illustrative: the mentor's original photo was not retrieved.
 
 The font in this image is Inter, under the SIL Open Font License.
+
+## Object photos in `docs/images/problem-and-solution.png`
+
+| Object | Source image | Dataset item ID | Changes |
+|---|---|---|---|
+| Bottle | [71UZhoi1MpL](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/c8/c8fad2cc.jpg) | B07ZVK5GW1 | Background removed |
+| Headphones | [615J8KC5psL](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/b8/b8fce278.jpg) | B010NZKKZQ | Background removed |
+| Umbrella | [61DQzvS159L](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/4b/4b70e5e9.jpg) | B00WTHJ7HO | Background removed |
+| Wallet | [91yIzFu9q4L](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/07/0727b188.jpg) | B083RBVWDK | Background and maker's mark removed |
+| Notebook | [71BvqR5EnqL](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/c1/c1751966.jpg) | B01JHDEC0E | Background and maker's mark removed |
+| Black backpack | [91cjHJE3JDL](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/d3/d32855df.jpg) | B013TGEJEE | Background removed |
+| Red shoe | [812IOa8zB0L](https://amazon-berkeley-objects.s3.amazonaws.com/images/original/c1/c1cf1183.jpg) | B07XRGD4QT | Background removed |
+
+All were also resized. The three supporting images also use Inter, and their app screens use Archivo. Both are under the SIL Open Font License. None of them contains an AI-generated picture.

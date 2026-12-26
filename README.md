@@ -16,6 +16,8 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 
 ## Our answer
 
+<img src="docs/images/problem-and-solution.png" alt="The problem: two students both say a black backpack on a found-items shelf is theirs. The solution: CampusFound AI suggests possible matches, the student sends private proof, staff compare it with a hidden desk record, and a one-time pass completes the pickup. Object photos are illustrative." width="100%">
+
 **AI recommends. Evidence verifies. Staff decide.**
 
 | On a public noticeboard | In CampusFound |
@@ -27,7 +29,13 @@ A lost-and-found has two jobs: finding the item, and proving whose it is. A publ
 
 ## See it work
 
+<img src="docs/images/recovery-journey.png" alt="Eight app screens follow one black backpack: report the loss, record the found item, see matches, send private proof, compare rival claims, second staff check, pickup pass, and recorded handover. Screens use demo mode, invented records and simple rules instead of live AI." width="100%">
+
 Two students claim the same black backpack. These are screenshots of the real app in demo mode: the data is invented, and simple rules stand in for live AI.
+
+<details>
+<summary>Each screen on its own, with the rival claim and a used pass that is refused</summary>
+<br>
 
 | 1. Possible matches | 2. Private proof | 3. Pickup pass |
 | --- | --- | --- |
@@ -43,13 +51,18 @@ Two students claim the same black backpack. These are screenshots of the real ap
 | --- | --- |
 | <img src="docs/images/desk-second-check.png" alt="Desk screen: the first check is saved and the claim waits for a second staff member" width="400"> | <img src="docs/images/desk-used-pass.png" alt="Desk screen: this pass was already used, don't hand anything over" width="400"> |
 
-<details>
-<summary>The case history after the handover</summary>
-<br>
+**The case history after the handover**
+
 <img src="docs/images/desk-history.png" alt="Desk screen: every step from intake to return, with who did it and when" width="560">
+
 </details>
 
 ## Architecture
+
+<img src="docs/images/technical-architecture.png" alt="Technical architecture. The student app and campus desk call Next.js API routes. A separate matching engine uses Cohere embed-v4.0 to suggest items and cannot approve a claim. PostgreSQL functions enforce two staff approvals, one-time passes, campus separation and recorded history. Tests passed: 172 of 172 unit cases and 38 of 38 PostgreSQL cases." width="100%">
+
+<details>
+<summary>The same structure as a text diagram</summary>
 
 ```mermaid
 flowchart LR
@@ -62,6 +75,8 @@ flowchart LR
   M -->|"suggestions only"| DB
   API --> F[("Private photo storage")]
 ```
+
+</details>
 
 Staff decide who owns an item, and the database enforces the rules, whatever the screens or the AI say. The matching engine can only store suggestions. More in [architecture](docs/ARCHITECTURE.md).
 
