@@ -61,7 +61,7 @@ These screenshots follow a black backpack in the same demo mode.
 
 ## Architecture
 
-<img src="docs/images/technical-architecture.png" alt="Technical architecture. The student app and campus desk use Next.js API routes on Vercel. The AI matching layer uses Cohere embed-v4.0 and only suggests items. There is no path from a match score to an approval. PostgreSQL functions enforce independent approvals, one decision at a time, private evidence, campus isolation, one-time pickup passes and recorded history." width="100%">
+<img src="docs/images/technical-architecture.png" alt="Technical architecture. The student app and campus desk use Next.js API routes on Vercel. The AI matching layer uses Cohere embed-v4.0 and only suggests items. There is no path from a match score to an approval. PostgreSQL functions enforce independent approvals, one decision at a time, private evidence, campus isolation, one-time pickup passes and recorded history. Separate row-level security policies limit which rows a signed-in person can read." width="100%">
 
 <details>
 <summary>The same structure as a text diagram</summary>
