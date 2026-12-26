@@ -1,6 +1,6 @@
 # Live AI validation
 
-Status on December 26, 2026: **text matching passed its held-out benchmark. Photo matching found 9 of 10 real objects in a small test, and one wrong photo was accepted on the test site.** Lookalike real items have never been measured. AI matching is off unless `CF_AI_MATCHING=on`.
+Status on December 26, 2026: **text matching passed its held-out benchmark. Photo matching found 9 of 10 real objects in a small test, and one wrong photo was accepted on the test site.** In one mentor test, a lookalike backpack was suggested. How often that happens has never been measured. AI matching is off unless `CF_AI_MATCHING=on`.
 
 ## What the audit fixed
 
@@ -190,7 +190,7 @@ Also checked there: fake, damaged, empty and oversized photos were refused (400)
 
 ## Independent mentor tests after the release
 
-On December 26 our mentor ran six AI scenarios: **five passes, some of them qualified, and one partial failure.** The mentor saw no invented visual evidence in any of them. Six scenarios don't measure accuracy.
+On December 26 our mentor completed seven AI scenarios: **six passes, some of them qualified, and one partial failure.** An eighth, AI-08, is still open and isn't counted. The mentor saw no invented visual evidence in AI-01 to AI-06. These scenarios don't measure accuracy.
 
 | Test | Scenario | Mentor's result | What we verified ourselves |
 | --- | --- | --- | --- |
@@ -200,14 +200,18 @@ On December 26 our mentor ran six AI scenarios: **five passes, some of them qual
 | AI-04 | Correct photo | Pass | Hosted logs agree: the desk photo was read and one item was suggested by photo and words |
 | AI-05 | Old photo evidence in a later search | Pass for the tested sequence only | Hosted logs agree, and show that the steps of the known defect were not taken |
 | AI-06 | Photo removed, then a search by words | Pass for the tested sequence only | Hosted logs agree: a search without a photo replaced the earlier result |
+| AI-07 | A different backpack that looks similar | Pass with limitation | Hosted records show a suggestion for "Strong visual similarity" at the likely time. We can't see which photo was sent, so the lookalike finding is the mentor's |
+| AI-08 | Ownership protection against a similar photo and wrong proof | **Open.** First checkpoint passed | The claim was still waiting, with no staff decision, a few minutes later |
 
-For AI-03 to AI-06 we read the logs and records afterwards. We did not repeat the tests, and we did not see the photos or the mentor's screens. The logs don't name the tests, so we matched them by student account, item and time.
+For AI-03 to AI-08 we read the logs and records afterwards. We did not repeat the tests, and we did not see the photos or the mentor's screens. The logs don't name the tests, so we matched them by student account, item and time.
 
 - **AI-01:** a photo of a red shoe was sent with the words "Blue Adidas sports bag". The app suggested two navy backpacks on words alone and noted that desk photos were missing. It did not flag that the photo contradicted the words.
   - **Cause:** a student's photo is compared only with desk photos, and neither backpack had one. Nothing checks the photo against the student's own description. The project owner deferred the fix until after the competition. Limits, weights and the AI design stay as they are, and it is separate from the wrong bag above.
 - **AI-02:** a search with the same description as a returned backpack did not suggest it. Only items marked available are searched. The hosted logs don't name the report, so the search was linked to it by student account and time. A local comparison used a stand-in for Cohere.
 - **AI-03:** the words matched the item, so the photo comparison is what kept it out. Its photo score isn't known. This pass doesn't cancel the wrong bag above. A different wrong photo passed the limit on the same site.
 - **AI-06:** the correct backpack was suggested using words alone, the earlier "Visual similarity" reason was gone, and no unsupported visual evidence was shown. Staff still had to verify ownership.
+- **AI-07:** the app suggested a different backpack that looked similar in color, type and appearance. We record this as a false-positive candidate and a known limit of visual comparison, not as a hallucination or a correct match. The app did not confirm ownership, and staff verification stayed mandatory.
+- **AI-08:** with a similar-looking photo and incorrect ownership evidence, the app did not approve the claim automatically. The remaining ownership checks are not finished, so this is not counted as a pass.
 
 **AI-05 and AI-06 did not cover the photo evidence defect that we confirmed earlier, and it is not fixed in this release.** If a student rules out a photo match and chooses "Bring back" without searching again, the earlier photo reason returns. It remains after a refresh, after leaving the page, and after signing out and in. We confirmed this on a local copy of the release. In the mentor's tests, a new search always ran in between, and that search deletes the old suggestion. Suggestions never prove ownership: staff verify every claim.
 
