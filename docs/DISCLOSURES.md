@@ -3,7 +3,7 @@
 How AI was used to build CampusFound AI, what this copy leaves out, and what existed before the event.
 
 - **AI-assisted development:** the team used Claude, Codex and ChatGPT.
-  - **Claude and Codex** wrote 81 of the 111 commits, at the team's direction. Other commits also name Claude as a co-author where it helped. Claude also wrote and ran the automated tests and most of the documentation.
+  - **Claude and Codex** wrote 81 of the 111 commits, at the team's direction. Of the other 30 commits, 14 also name Claude as a co-author. Claude also wrote and ran the automated tests and most of the documentation.
   - **ChatGPT** has no commits, because it was used outside the repository. It helped with product strategy, architecture, workflow design, security requirements, development planning, testing strategy, analysis of the defects our mentor found, checks of the GitHub work and preparation for this competition.
   - **The sign-in page** follows a mockup that ChatGPT generated: its layout and most of its wording. The page was then written as code. The mockup picture and the library scene in it are not in this repository.
 - **AI in the product:** Cohere `embed-v4.0`, pre-trained.

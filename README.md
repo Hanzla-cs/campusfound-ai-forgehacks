@@ -157,6 +157,8 @@ During the event we built the application: the student app and campus desk, the 
 
 ## Team
 
+**TO CONFIRM BEFORE SUBMISSION:** the names, the contributions, any work outside the code, and whether ImmortalBobik and BeagelDars are two people. One account pushed the commits of both. This table comes only from the commit history.
+
 | Member | GitHub | Commits | Work in this repository |
 | --- | --- | --- | --- |
 | Hanzla Ali | Hanzla-Ali | 18 | Project lead. Shared foundation and contracts, photo matching, release integration |
@@ -164,7 +166,7 @@ During the event we built the application: the student app and campus desk, the 
 | **NAME TO CONFIRM** | ImmortalBobik | 5 | Student phone app, staff website and connection to the live API |
 | **NAME TO CONFIRM** | BeagelDars | 4 | Sign-in redesign, date checks, found item filters |
 
-**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction, and Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. See the [disclosures](docs/DISCLOSURES.md).
+**AI assistance:** Claude (80) and Codex (1) wrote 81 of the release's 111 commits at the team's direction. Of the 30 commits by team accounts, 14 also name Claude as co-author. Claude wrote most of the tests and documents. ChatGPT helped with planning, design and review. See the [disclosures](docs/DISCLOSURES.md).
 
 ## License
 
